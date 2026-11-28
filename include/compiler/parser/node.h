@@ -116,6 +116,8 @@ int createLoop(struct Node *root, const char *kind, int condition, int body);
  * init (assignment) dieksekusi sekali sebelum loop. */
 int createLoopInit(struct Node *root, const char *kind, int init, int condition,
                    int body);
+/* `for c in chars: ...` — iterName = binding, iterable = ekspresi array. */
+int createLoopIn(struct Node *root, const char *iterName, int iterable, int body);
 int createFunctionDecl(struct Node *root, int name, int *params, int paramLength, int body,
                        int returnType);
 /* Varian pub (design fn): `pub a() {}` — deklarasi publik; default

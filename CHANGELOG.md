@@ -2,9 +2,118 @@
 
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] — 2026-11-27
+
+### Changed
+
+- **Alokasi memori pindah ke API C-style `mc` / `mcc` / `remc`** —
+  `mc(n)` = malloc `n` byte (tidak di-zero, elemen 1 byte),
+  `mcc(count, size)` = calloc `count` elemen sebesar `size` byte
+  (zeroed), `remc(ptr, n)` = realloc ke `n` byte dengan isi terkopi.
+  Ketiganya builtin global tanpa import dan bekerja di interpreter
+  maupun backend `-o`. `remc` mempertahankan metadata elemen bila
+  ukuran baru masih kelipatan ukuran elemen lama, jadi hasil `mcc` dan
+  `new T()` tetap bisa diindeks.
+
+- **`new Contract()` dan `new Recontract()` dihapus** — alokasi tidak
+  lagi diturunkan dari anotasi; ukuran selalu eksplisit dalam byte di
+  call. `new T()` (mis. `new Number(4)`, `new People()`) dan
+  `new ClassName()` tetap dipertahankan untuk blok bertipe dan
+  instansiasi class; `new T()` kini juga mencatat tipe elemen di
+  registry sehingga anotasi `p: People = new People()` memeriksa tipe
+  dengan benar. Test lama dimigrasikan ke `mc/mcc/remc` atau `new T()`.
+
+### Added
+
+- **Anonymous function (arrow) `(x) => ...`** — fungsi tanpa nama kini
+  bisa ditulis sebagai ekspresi: `f = (x) => x * 2`, body blok
+  `(a, b) => { return a + b }`, tanpa parameter `() => 42`, atau satu
+  parameter `x => x + 1`. Parameter boleh beranotasi (`(x: number) =>`)
+  dan closure menangkap environment saat ekspresi dievaluasi, jadi
+  rekursi lewat binding nama dan callback inline keduanya bekerja.
+  Node AST memakai `NODE_FUNCTION_DECL` dengan `name = -1`; interpreter
+  mengembalikan `VALUE_FUNCTION`, IR/backend `-o` memakai trampoline
+  `IR_INTERP` sehingga semantiknya sama. Formatter mencetak kembali
+  bentuk `=>`.
+
+- **`collections` menjadi native module** — `map`, `filter`, `reduce`,
+  `find`, `some`, `every`, `sum`, `unique`, `sort`, dan `chunk` pindah
+  dari `rupamod/collections` (Rupa) ke `bade/src/collections.c`
+  (native), tetap diimpor dengan `import collections from rupa`.
+  Callback boleh fungsi Rupa bernama, arrow anonymous, atau native
+  function; native memanggilnya lewat API baru
+  `interpretCallValue()`. `rupamod/collections` dihapus agar tidak
+  membayangi modul bawaan.
+
+- **Method array `arr.map(...)`, `arr.filter(...)`, dst.** — sepuluh
+  fungsi `collections` kini juga tersedia sebagai method pada tipe
+  array: `map`, `filter`, `reduce`, `find`, `some`, `every`, `sum`,
+  `unique`, `sort`, dan `chunk`. Receiver otomatis menjadi argumen
+  pertama, jadi `arr.map(x => x * 2)` setara dengan
+  `collections.map(arr, x => x * 2)` dan keduanya memakai implementasi
+  native yang sama. Chaining seperti
+  `arr.filter(x => x % 2 == 0).map(x => x * 10)` bekerja, `reduce`
+  boleh tanpa nilai awal, dan array asli tidak berubah (kecuali
+  `push`/`pop`). Pemanggilan di jalur `-o` mengikuti trampoline
+  method call yang sudah ada.
+
+- **Fix parser: colon di argumen call** — argumen call yang memuat
+  object literal atau body blok arrow (mis.
+  `assertEq(rows.map(x => { return { v: x } }).map(o => o.v), ...)`)
+  tidak lagi salah ditafsirkan sebagai anotasi tipe; pemindai `:`
+  parameter kini mengabaikan colon di dalam `(...)`, `[...]`, dan
+  `{...}`.
+
+- **`for c in array` — loop iterasi elemen** — bentuk baru `for <nama> in
+  <ekspresi>: body` (atau dengan blok `{ }`) mengiterasi elemen array
+  secara berurutan, jadi `for c in chars: print(c.name)` mencetak field
+  tiap objek tanpa indeks manual. Iterable dievaluasi sekali (snapshot),
+  `break`/`continue` bekerja seperti loop lain. Binding implisit
+  mengikuti aturan loop Rupa: dilepas setelah loop bila belum ada
+  sebelumnya, tetap hidup dengan nilai iterasi terakhir bila sudah ada.
+  Didukung di interpreter, IR, dan backend C (`-o`) dengan semantik yang
+  sama; iterable non-array = TypeError. Parser menerima `in` sebagai
+  identifier biasa sehingga tidak ada keyword baru.
+
 ## [Unreleased] — 2026-09-28
 
 ### Added
+
+- **`os.exec(cmd, callback?)` — output streaming tanpa `print` pembungkus** —
+  argumen kedua opsional berupa fungsi; callback dipanggil per baris
+  (newline ikut) selagi command berjalan, jadi `print(line)` langsung
+  terlihat tanpa menunggu command selesai. Tanpa callback, `os.exec`
+  tetap mengembalikan seluruh output sebagai string. Stderr command
+  kini digabung ke output (`2>&1`), parameter callback beranotasi
+  (`line: string`) ikut terikat, dan stdout di-flush per baris agar
+  streaming juga bekerja saat output di-pipe/redirect. Salah satu
+  pemakaian: `os.exec(cmd, log)` menggantikan `print(os.exec(cmd))`
+  pada perintah build panjang (mis. matrix compile satria).
+
+- **Default private untuk surface module (tutup kebocoran import)** —
+  file tanpa `pub` dan tanpa `export` sekarang TIDAK menerbitkan apa
+  pun; `import term` pada file seperti itu = ImportError (sebelumnya
+  seluruh binding ikut whole-env dan bisa diakses publik). Binding
+  non-pub diterbitkan null + nilai asli di `_private`, jadi akses luar
+  = PrivateError dan import member private = ImportError. Import
+  antar-file **se-package** (directory dengan `index.rp`) tetap boleh
+  memakai member private; `export ... from ./X` tetap menjadi cap
+  publikasi (member privat X yang disebut diekspor dengan nilai asli).
+  Sintaks `export pub hello = "hello"` kini setara `pub hello = "hello"`.
+  Implementasi: `buildWholeEnvValue` selalu filter `isPub`, helper
+  `modObjectLookup`/`modPublishObject`/`modObjectInternal`
+  (loader_export.c), label `__package` di module cache, validasi
+  private di `interpretModImport`, dan metadata disembunyikan di
+  konversi teks object (binary.c textOf).
+- **Argumen program `RUPA_ARGC` / `RUPA_ARGS` + `main(argc, args)`** —
+  `rupa app.rp x y` kini menangkap argumen setelah nama file. Binding
+  global `RUPA_ARGC` (jumlah) dan `RUPA_ARGS` (array string) tersedia
+  di interpreter dan binary hasil `-o`; `main` dengan dua parameter
+  otomatis dipanggil dengan keduanya (zero-param tetap tanpa argumen).
+  IRFunction entry program di-rename `__program` agar user `main`
+  tidak bertabrakan di backend C; runner menangkap argumen
+  (runnerSetProgramArgs) dan mengikatnya per env eksekusi
+  (runnerBindArgs).
 
 - **`rupa profile --optimizer [root]`** — deteksi pekerjaan duplikasi
   lintas file: pindai file .rp (rekursif, default cwd), jalankan
@@ -108,6 +217,17 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   runner.c.
 - Jalur mati di `run()` (blok interpreter lama setelah return backend
   IR) dihapus.
+
+### Fixed
+
+- **Param beranotasi hilang dari `IRFunction` (binary `-o` tidak mengikat argumen)** —
+  `f(a: string, b: number)` didaftarkan dengan `param_count` 0 karena nama
+  param diambil lewat `nodeName` yang hanya mengenal identifier polos,
+  sehingga parameter beranotasi dilewati. Akibatnya binary hasil
+  `rupa x.rp -o x` membaca param sebagai `undefined` (dan interpolasi
+  `{param}` jadi `null`) sementara interpreter benar. `buildFunctionDecl`
+  kini memakai `irParamName` (sudah sadar `NODE_ANNOTATION`), jadi IR,
+  `irexec`, dan hasil `-o` mengikat param dengan nilai yang sama.
 
 ### Changed
 
@@ -242,8 +362,8 @@ got 'number'` (sebelumnya hanya `void` yang di-enforce). Validasi
     jatuh ke marker `<op ?>` (tidak pernah dicetak diam).
   - Header modul: jumlah function/block/instruction + histogram opcode
     (`; opcodes: add x3 ...`).
-- **Build library `librupa.a` + `librupa.so`** — rbot diperbarui
-  (v0.1.2, di repo tools/rbot) mendukung produksi library dari object
+- **Build library `librupa.a` + `librupa.so`** — satria diperbarui
+  (v0.1.2, di repo tools/satria) mendukung produksi library dari object
   build yang sama (`output.libraryName` / `libraryShared` / `libDir`,
   `-fPIC` otomatis saat shared aktif, `exclude` untuk melepas `main.c`
   dari pengemasan tanpa memengaruhi binary). Buildfile rupa kini

@@ -1,0 +1,24 @@
+// for-in (array) di backend C: IR member_get length + index_get +
+// IR_PROBE_ABSENT/IR_UNBIND untuk binding implisit.
+chars = [
+  {
+    name: "wizard"
+  },
+  {
+    name: "goblin"
+  }
+]
+
+for c in chars: print(c.name + "\n")
+
+for n in [1, 2, 3, 4] {
+  if n == 2: continue
+  if n == 4: break
+  print(n)
+}
+print("\n")
+
+v = 0
+for v in [7, 8] { }
+print(v)
+print("\n")

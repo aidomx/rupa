@@ -40,6 +40,11 @@ extern void execute(const char *code);
  * membandingkan output interpreter vs binary hasil backend C). */
 extern int runnerCaptureStdoutTo(const char *outPath, const char *paths[], int length);
 
+/* Argumen program (`rupa file.rp x y`) — dipakai runway RUPA_ARGC /
+ * RUPA_ARGS. runnerBindArgs dipanggil setiap env eksekusi dibuat. */
+extern void runnerSetProgramArgs(const char *const *args, int count);
+extern void runnerBindArgs(RuntimeEnv *env);
+
 /* test.c — syntax, exec, and REPL tests */
 extern void test(const char *paths[], int length);
 extern void testAst(const char *paths[], int length);

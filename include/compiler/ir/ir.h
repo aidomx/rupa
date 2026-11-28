@@ -88,7 +88,7 @@ struct IRInstruction {
       IRType *type;
       IRValue *count;
       int zeroed;
-      int elemSize; /* > 0: calloc custom new Contract(count, elemsize) */
+      int elemSize; /* > 0: alokasi pointer khusus (legacy) */
     } alloc;
     struct {
       IRValue *pointer;
@@ -98,7 +98,7 @@ struct IRInstruction {
       IRValue *pointer;
     } free;
     /* String slot (design/str_memory.txt): baca/tulis char* di dalam
-     * handle Contract string — read/write-through pada variable. */
+     * handle string — read/write-through pada variable. */
     struct {
       IRValue *pointer;
     } strslot_get;

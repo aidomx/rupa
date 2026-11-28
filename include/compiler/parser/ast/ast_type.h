@@ -227,6 +227,10 @@ struct AstLoop {
    * `rev i=10; i > 0: ...` — init dieksekusi sekali sebelum loop.
    * -1 bila tidak ada. */
   int init;
+  /* `for c in chars: ...` (kind "forin"): iterName = binding per
+   * elemen, condition = ekspresi iterable (array). NULL bila bukan
+   * for-in. */
+  char *iterName;
 };
 
 struct AstFunctionDecl {

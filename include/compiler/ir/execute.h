@@ -5,7 +5,7 @@
 /**
  * Mengeksekusi IRModule hasil rewrite().
  *
- * Fungsi "main" (hasil rewrite NODE_PROGRAM) dijalankan di environment
+ * Fungsi entry "__program" (hasil rewrite NODE_PROGRAM) dijalankan di environment
  * baru yang sudah terisi stdlib + builtins. Parameter ast adalah pool
  * AST sumber, dibutuhkan trampoline IR_INTERP (NODE_MOD import/export/
  * namespace dievaluasi via interpretNode). Nama executeIR dipakai agar

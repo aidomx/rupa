@@ -1,0 +1,38 @@
+// for-in: iterasi elemen array (`for c in chars`).
+chars = [
+  {
+    name: "wizard"
+  },
+  {
+    name: "goblin"
+  }
+]
+
+names = ""
+for c in chars: names = names + c.name + ","
+assertEq(names, "wizard,goblin,")
+
+// break / continue per elemen
+total = 0
+for n in [1, 2, 3, 4] {
+  if n == 2: continue
+  if n == 4: break
+  total = total + n
+}
+assertEq(total, 4)
+
+// Binding implisit = milik loop, dilepas setelah loop.
+for x in [1, 2]: y = x
+assertEq(y, 2)
+
+// Binding yang sudah ada tetap hidup dengan nilai iterasi terakhir.
+v = 0
+for v in [7, 8] { }
+assertEq(v, 8)
+
+// Ekspresi iterable dievaluasi sekali.
+seen = 0
+for e in [10, 20, 30] {
+  seen = seen + e
+}
+assertEq(seen, 60)

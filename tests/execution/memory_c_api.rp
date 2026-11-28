@@ -1,0 +1,40 @@
+// Alokasi C-style: mc(malloc byte), mcc(calloc count, size), remc(realloc byte).
+
+// mc: blok byte mentah, indeks per byte, tidak di-zero.
+bytes = mc(16)
+bytes[0] = 1
+bytes[15] = 2
+assertEq(bytes[0], 1)
+assertEq(bytes[15], 2)
+assertEq(sizeof(bytes), 16)
+
+// mcc: count elemen sebesar size byte, zeroed.
+arr = mcc(4, sizeof(number))
+assertEq(arr[0], 0)
+assertEq(sizeof(arr), 4 * sizeof(number))
+arr[3] = 9
+assertEq(arr[3], 9)
+
+// remc: realloc ke byte; isi & metadata elemen dipertahankan.
+grown = remc(arr, 8 * sizeof(number))
+assertEq(grown[0], 0)
+assertEq(grown[3], 9)
+grown[7] = 7
+assertEq(grown[7], 7)
+assertEq(sizeof(grown), 8 * sizeof(number))
+
+// remc juga bekerja pada handle new T().
+typed = new Number(2)
+typed[0] = 5
+typed[1] = 6
+resized = remc(typed, 4 * sizeof(number))
+assertEq(resized[0], 5)
+assertEq(resized[1], 6)
+assertEq(sizeof(resized), 4 * sizeof(number))
+
+// del menerima handle hasil mc/mcc/remc.
+del(bytes)
+del(grown)
+del(resized)
+
+print("memory_c_api: all assertions passed")

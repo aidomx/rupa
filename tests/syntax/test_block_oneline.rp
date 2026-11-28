@@ -1,3 +1,7 @@
 import db from ./database
 
-async db.getUser() => { print("a\n"); print("b\n"); print("c\n") } -> 5000
+loader() {
+  print("a\n"); print("b\n"); print("c\n")
+}
+
+async db.getUser() -> {loader,5000}

@@ -26,7 +26,7 @@ struct GarbageCollector {
   void **items;         // Daftar referensi alokasi yang berada dalam konteks runtime
   size_t *sizes;        // Registry v2: ukuran blok per alokasi (bytes)
   size_t *elems;        // Registry v2: jumlah elemen per alokasi (calloc/reallocarray)
-  char **types;         // Registry v3: nama tipe elemen per alokasi (new/Contract)
+  char **types;         // Registry v3: nama tipe elemen per alokasi (new T())
   char **vheads;        // Registry v4: kepala rantai view per slot owner (gc.c)
   int capacity;         // Batas maksimum referensi yang dapat ditampung
   int count;            // Jumlah referensi aktif dalam konteks ini
@@ -61,7 +61,7 @@ size_t gcelem(void *ptr);
 void gcsetsize(void *ptr, size_t size);
 void gcsetelem(void *ptr, size_t count);
 
-/* Registry v3 — nama tipe elemen (new T()/Contract). String didup via
+/* Registry v3 — nama tipe elemen (new T()). String didup via
  * gcstrdup; gcregtype return true bila tercatat. */
 const char *gcregtype(void *ptr);
 bool gcregsettype(void *ptr, const char *type);

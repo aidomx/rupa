@@ -1,0 +1,18 @@
+// IR_INTERP trampoline: struct/class declaration dieksekusi lewat
+// interpretNode() di binary hasil compile (bukan IR murni).
+PointType {
+  x: number
+  y: number
+}
+
+Point: PointType {
+  construct() {
+    this.set({x: 2, y: 3})
+  }
+  sum() {
+    return this.x + this.y
+  }
+}
+
+p = new Point()
+print("%d\n", p.sum())

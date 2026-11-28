@@ -1,22 +1,29 @@
-// new Recontract(src, n) — realloc handle GC (raw maupun Contract)
-// new Contract(count, elemsize) — calloc custom ukuran elemen eksplisit
+// mc(n) — malloc n byte; mcc(count, size) — calloc zeroed;
+// remc(ptr, n) — realloc ke n byte (elemen dipertahankan bila kelipatan).
 main() {
-  n: number[] = new Contract(4)
+  n = mcc(4, sizeof(number))
   n[0] = 11
-  m = new Recontract(n, 8)
+  m = remc(n, 8 * sizeof(number))
   m[7] = 22
   print(m[0], " ", m[7])
   print("\n")
 
+  // remc juga bekerja pada handle new T()
   raw = new Number(4)
   raw[0] = 3
-  q = new Recontract(raw, 8)
+  q = remc(raw, 8 * sizeof(number))
   q[7] = 5
   print(q[0], " ", q[7])
   print("\n")
 
-  c = new Contract(3, sizeof(number))
+  c = mcc(3, sizeof(number))
   c[2] = 9
   print(c[2])
+  print("\n")
+
+  // mc: blok byte mentah, indeks per byte
+  bytes = mc(8)
+  bytes[1] = 65
+  print(bytes[1])
   print("\n")
 }

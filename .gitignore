@@ -21,14 +21,15 @@ modules
 .env.local
 
 # Node modules
-docs/node_modules
+rupadocs/node_modules
 package-lock.json
 
-# Design, problems, todos for internal usage
+# Design, maps, problems, todos for internal usage
 design/*
 !.gitkeep
 !README.md
 
+maps
 problems
 todos
 

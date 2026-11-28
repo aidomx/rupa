@@ -11,6 +11,11 @@ InterpreterResult interpretFunction(Node *node, AstNode *ast, RuntimeEnv *env,
                                     Error *error);
 InterpreterResult interpretCall(Node *node, AstNode *ast, RuntimeEnv *env,
                                 Error *error);
+/* Panggil function value dari C (native module / callback). Function
+ * Rupa dijalankan di frame baru dari closure-nya; FLOW_RETURN
+ * dinormalkan menjadi nilai biasa. */
+InterpreterResult interpretCallValue(RuntimeValue fn, RuntimeValue *args, int argc,
+                                     RuntimeEnv *env, Error *error);
 InterpreterResult interpretUpdate(Node *node, AstNode *ast, RuntimeEnv *env,
                                   Error *error);
 InterpreterResult interpretSubscript(Node *node, AstNode *ast, RuntimeEnv *env,

@@ -1,0 +1,24 @@
+// Arrow anonymous function di backend C (trampoline IR_INTERP) dan
+// collections native.
+double = (x) => x * 2
+print(double(4))
+print("\n")
+
+base = 10
+withBase = (x) => { return base + x }
+print(withBase(5))
+print("\n")
+
+import collections from rupa
+print(collections.sum(collections.map([1, 2, 3], (x) => x * 2)))
+print("\n")
+print(collections.filter([1, 2, 3, 4], (x) => x % 2 == 0).length)
+print("\n")
+
+// Pola JS: arrow satu parameter tanpa tanda kurung.
+print(collections.map([1, 2, 3], x => x >= 2).length)
+print("\n")
+print(collections.reduce([1, 2, 3], (a, b) => a + b, 10))
+print("\n")
+print(collections.reduce([1, 2, 3], (a, b) => a + b))
+print("\n")

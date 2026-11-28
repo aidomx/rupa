@@ -9,14 +9,14 @@ Data {
 }
 
 peopleInit(n: number): People[] {
-  people: People[] = new Contract(10)
+  people: People[] = new People(10)
   people[n].name = null
   people[n].age = 0
   return people
 }
 
 dataInit(): Data {
-  data: Data = new Contract()
+  data: Data = new Data()
   data.people = peopleInit(data.length)
   data.length = 0
   return data

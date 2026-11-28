@@ -25,7 +25,7 @@ Outer {
 assertEq(sizeof(Inner), 8)
 assertEq(sizeof(Outer), 16)
 
-o: Outer = new Contract()
+o: Outer = new Outer()
 o.y = 7
 assertEq(o.y, 7)
 o.inner.x = 42
@@ -43,7 +43,7 @@ Top {
 }
 assertEq(sizeof(Top), 24)
 
-u: Top = new Contract()
+u: Top = new Top()
 u.mid.m = 1
 u.mid.deep.k = 77
 assertEq(u.mid.m, 1)
@@ -54,7 +54,7 @@ Point {
   x: number
   y: number
 }
-arr: Point = new Contract(4)
+arr: Point = new Point(4)
 assertEq(sizeof(arr), 64)
 arr[0].x = 5
 arr[1].x = 8
@@ -63,10 +63,10 @@ assertEq(arr[1].x, 8)
 assertEq(arr[3].x, 0)
 
 // salin field antar instance — b.x tak menyentuh a
-a: Point = new Contract()
+a: Point = new Point()
 a.x = 3
 a.y = 4
-b: Point = new Contract()
+b: Point = new Point()
 b.x = a.x
 b.y = a.y
 b.x = 9

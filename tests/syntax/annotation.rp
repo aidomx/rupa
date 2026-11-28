@@ -4,3 +4,4 @@ price: float
 
 x: number = 1
 name: string = "Rupa"
+print(name)

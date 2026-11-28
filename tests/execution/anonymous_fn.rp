@@ -1,0 +1,42 @@
+// Anonymous function (arrow) + closure.
+double = (x) => x * 2
+assertEq(double(4), 8)
+
+add = (a, b) => a + b
+assertEq(add(2, 3), 5)
+
+unit = () => 42
+assertEq(unit(), 42)
+
+// Satu parameter tanpa parentheses.
+inc = x => x + 1
+assertEq(inc(1), 2)
+
+// Arrow yang mengembalikan arrow lain.
+adder = (a) => (b) => a + b
+assertEq(adder(2)(3), 5)
+
+// Body blok + return eksplisit.
+base = 10
+withBase = (x) => {
+  return base + x
+}
+assertEq(withBase(5), 15)
+
+// Rekursi lewat binding nama.
+fact = (n) => {
+  if n <= 1: return 1
+  return n * fact(n - 1)
+}
+assertEq(fact(5), 120)
+
+// Anonymous function sebagai argumen, juga fungsi bernama.
+apply = (f, v) => f(v)
+assertEq(apply((x) => x + 1, 4), 5)
+
+triple(x) { return x * 3 }
+assertEq(apply(triple, 2), 6)
+
+// Parameter beranotasi.
+typed = (x: number) => x + 1
+assertEq(typed(1), 2)

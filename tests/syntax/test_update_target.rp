@@ -1,10 +1,10 @@
-// Update target kompleks: ++ -- += pada handle Contract & array
+// Update target kompleks: ++ -- += pada handle struct & array
 // Grammar: E.m++ -> E.m = E.m + 1 (desugar), E.m += v, E[i]--
 Counter {
   count: number
 }
 
-c: Counter = new Contract()
+c: Counter = new Counter()
 c.count = 10
 
 c.count++
@@ -33,7 +33,7 @@ arr[2]--
 print("arr: ", arr[1], " ", arr[2])
 print("\n")
 
-// Elemen handle Contract via view subscript
+// Elemen handle struct via view subscript
 Box {
   size: number
 }
@@ -41,10 +41,10 @@ Store {
   boxes: Box[]
 }
 boxInit(n: number): Box[] {
-  boxes: Box[] = new Contract(n)
+  boxes: Box[] = new Box(n)
   return boxes
 }
-s: Store = new Contract()
+s: Store = new Store()
 s.boxes = boxInit(3)
 s.boxes[0].size = 5
 s.boxes[0].size++

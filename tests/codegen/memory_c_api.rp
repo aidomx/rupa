@@ -1,0 +1,27 @@
+// mc/mcc/remc di backend C (native function call).
+bytes = mc(8)
+bytes[0] = 65
+bytes[7] = 66
+print(bytes[0], " ", bytes[7], " ", sizeof(bytes))
+print("\n")
+
+arr = mcc(4, sizeof(number))
+arr[0] = arr[0] // zeroed
+arr[2] = 7
+print(arr[0], " ", arr[2], " ", sizeof(arr))
+print("\n")
+
+grown = remc(arr, 8 * sizeof(number))
+grown[7] = 99
+print(grown[0], " ", grown[2], " ", grown[7], " ", sizeof(grown))
+print("\n")
+
+typed = new Number(2)
+typed[0] = 5
+resized = remc(typed, 4 * sizeof(number))
+print(resized[0], " ", sizeof(resized))
+print("\n")
+
+del(bytes)
+del(grown)
+del(resized)

@@ -1,5 +1,5 @@
-// String slot first-class pada handle Contract (design/str_memory.txt)
-// name: string = new Contract() — assignment write-through, pembacaan
+// String slot first-class pada handle string (new String()) (design/str_memory.txt)
+// name: string = new String() — assignment write-through, pembacaan
 // read-through: handle transparan penuh sebagai string.
 
 People {
@@ -8,7 +8,7 @@ People {
 }
 
 // Slot string kosong — zeroed
-name: string = new Contract()
+name: string = new String()
 assertEq(name, "")
 
 // Write-through: assignment string biasa menulis ke slot
@@ -28,8 +28,8 @@ assertEq(name, "kartika")
 // compare membaca slot
 assertEq(compare(name, "kartika"), 0)
 
-// Reassignment handle Contract string (handle swap)
-other: string = new Contract()
+// Reassignment handle string (new String()) string (handle swap)
+other: string = new String()
 other = "kita"
 name = other
 assertEq(name, "kita")
@@ -40,7 +40,7 @@ assertEq(name, "second")
 assertEq(other, "kita") // handle lain tidak ikut berubah
 
 // Field string pada struct handle — first-class (bukan snapshot)
-data: People = new Contract()
+data: People = new People()
 data.age = 30
 data.name = "ayu"
 assertEq(data.name, "ayu")

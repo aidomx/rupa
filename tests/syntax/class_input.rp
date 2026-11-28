@@ -38,4 +38,9 @@ Monster: MonsterType {
   }
 }
 
-print("ready")
+main extends Monster {
+  construct() {
+    m = new Monster()
+    print("name: %s\nhealth: %d\n", m.get("name"), m.get("health"))
+  }
+}
