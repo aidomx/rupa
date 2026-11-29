@@ -23,7 +23,53 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   registry sehingga anotasi `p: People = new People()` memeriksa tipe
   dengan benar. Test lama dimigrasikan ke `mc/mcc/remc` atau `new T()`.
 
+### Removed
+
+- **`pincmp`, `dupin`, `maxdupin` dipensiunkan** — ketiganya masih
+  terdaftar di `rupaMemoryInit()` sebagai nama legacy yang tidak
+  terdokumentasi. Penggantinya sudah tersedia dan lebih aman:
+  `compare(a, b, n)` untuk `pincmp`, `dupl(str)` / `dupl(str, n)` untuk
+  `dupin` / `maxdupin`. Tidak ada alias kompatibilitas, jadi pemanggil
+  lama langsung gagal dengan `TypeError`.
+
 ### Added
+
+- **Buffer source dinamis untuk `-e` dan mode file** — `state->buffer`
+  dan `input->content` sekarang tumbuh via `gcrealloc` mengikuti ukuran
+  source, alih-alih dibatasi `MAX_BUFFER_SIZE` (64 KB). File dan kode
+  `-e`/`-e --` yang lebih besar dari 64 KB berjalan utuh; batas praktis
+  hanya `INT_MAX` (plus kegagalan alokasi). REPL masih memakai batas
+  buffer editor yang lama.
+
+- **`rupa -e --` — eksekusi kode dari stdin** — penanda `--` setelah `-e`
+  membuat program dibaca dari stdin sampai EOF, sehingga bisa dipakai
+  dengan heredoc atau pipe: `rupa -e -- <<RP ... RP`. `-e <code>` tetap
+  berperilaku sama. Batas ukuran mengikuti buffer state (64 KB) dan
+  kelebihan dilaporkan, bukan dipotong diam-diam.
+
+- **`snprint(dest, size, fmt, ...)` — format ke buffer GC** — function
+  bawaan global (tanpa import) dengan semantik `snprintf` C: `size`
+  termasuk slot NUL, hasil selalu NUL-terminated bila `size > 0`,
+  return jumlah karakter tanpa NUL (bisa lebih besar dari `size - 1`
+  saat terpotong), dan `snprint(null, 0, fmt, ...)` menjadi mode hitung
+  panjang. Konversi sama dengan `print` (`%s/%d/%f/...`, `%%` → `%`),
+  `%s` merender semua tipe Rupa, arg berlebih dipisah spasi. Guard:
+  `dest` wajib handle GC (view ditolak = `MemoryError`), `size` tidak
+  boleh melebihi ukuran blok (`RangeError`) — divalidasi sebelum buffer
+  ditulis. Interpolasi `{x}` tidak dilakukan (C-like); `{{ ... }}`
+  sudah dievaluasi parser sebelum argumen diterima. Native function,
+  jadi berlaku sama di interpreter, mesin IR, dan backend `-o`.
+
+- **`println(...)` — print dengan newline otomatis** — function bawaan
+  global (tanpa import) yang menerima argumen sama persis dengan
+  `print`: multi-arg, printf-style (`%s/%d/%f/...`), stream target
+  (`stdout`/`stderr`), dan color (`U_RED`, ...). Satu `\n` selalu
+  ditulis di stream yang sama setelah output dirender — juga untuk
+  `println()` tanpa argumen — dengan reset ANSI sebelum newline dan
+  return `null`. Native function variadic, jadi otomatis berlaku di
+  interpreter, mesin IR, dan backend `-o` tanpa node/keyword baru.
+  Newline manual di format (`println("hi\n")`) tetap dihitung, jadi
+  menghasilkan dua newline.
 
 - **Anonymous function (arrow) `(x) => ...`** — fungsi tanpa nama kini
   bisa ditulis sebagai ekspresi: `f = (x) => x * 2`, body blok
@@ -74,6 +120,48 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Didukung di interpreter, IR, dan backend C (`-o`) dengan semantik yang
   sama; iterable non-array = TypeError. Parser menerima `in` sebagai
   identifier biasa sehingga tidak ada keyword baru.
+
+### Fixed
+
+- **Komentar `//` di ekor statement menelan statement itu** — lexer
+  memancarkan komentar sebagai dua token (`/` + `COMMENT`), sehingga
+  parser membaca `/` sebagai operator pembagian. `x = 1 // c` diurai
+  menjadi `x = 1 / <komentar>`, ekspresinya gagal, lalu grammar komentar
+  mengambil seluruh baris: `SyntaxError` dan `x = 1` hilang dari AST.
+  Yang kena: assignment/declarasi yang berakhir dengan nilai (`x = 1`,
+  `buf = []`, `o = {a: 1}`, `buf[0] = 1`). Kini komentar adalah SATU
+  token `COMMENT` (tanpa token `/` pembuka), grammar komentar hanya
+  cocok bila komentar membuka statement, dan ekspresi membuang token
+  komentar di kedua ujung rentangnya. Pembagian biasa (`x = 8 / 2`) dan
+  komentar blok (`/* */`) tidak berubah; formatter tetap
+  mempertahankan komentar ekor apa adanya.
+
+- **`rupa fmt` tidak merapikan spasi di dalam baris** — formatter
+  berbasis source hanya menormalkan indentasi, baris kosong, dan object
+  literal; spasi antar-token tidak pernah disentuh, sehingga `x=1`,
+  `for j=i; j < 20:` dan `println(i,j)` lolos apa adanya (padahal
+  dokumentasi menjanjikan `x = 1`). Sekarang ada pass spasi
+  token-level: satu spasi di sekitar operator biner (`=`, `?=`, `->`,
+  `==`, `&&`, `+`, ...), setelah `,` dan `:`, tanpa spasi di dalam
+  `(...)`/`[...]` dan di sekitar `.`, dengan operator unary
+  (`-1`, `!x`, `&x`, `i++`) tetap menempel. String, komentar, path
+  (`../modules.x`), dan indentasi awal baris tidak diubah.
+
+- **Body colon-form tidak pernah diindentasi** — `for i < 3:` dan
+  `if x:` diikuti statement di baris berikutnya dibiarkan rata kiri
+  karena penghitung indentasi hanya melihat `{`/`}`. Kini body colon
+  mendapat satu level indentasi (rantai header bersarang menambah satu
+  level per baris), dan `else:` yang mengikuti body tetap sejajar.
+
+- **`fmt` merusak heap & mengacak file berisi object literal** —
+  `fmtCollapseObjects` menulis object inline yang lebih panjang dari
+  sumber (`{a:1}` → `{ a: 1 }`) ke buffer berukuran `len + 1` lalu
+  menghitung `curLen -= oldEnd - newEnd` dengan selisih negatif pada
+  `size_t`, sehingga panjang membengkak dan ekor baris ikut tertimpa.
+  Akibatnya `rupa fmt` bisa abort (`malloc(): invalid size`) atau
+  menghasilkan `} }` dan menggabungkan dua baris. Buffer kini tumbuh
+  sesuai kebutuhan, ekor dipindah sebelum object ditulis, dan panjang
+  dihitung ulang dengan aritmetika yang benar.
 
 ## [Unreleased] — 2026-09-28
 
