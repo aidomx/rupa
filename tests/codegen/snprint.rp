@@ -1,0 +1,31 @@
+// snprint — hasil harus identik antara interpreter dan binary -o.
+buf = mc(64)
+
+n = snprint(buf, 64, "%s=%d", "x", 5)
+println(n, " ", buf)
+
+n = snprint(buf, 5, "hello")
+println(n, " ", buf)
+
+n = snprint(buf, 1, "hello")
+println(n, " ", compare(buf, ""))
+
+n = snprint(null, 0, "%d", 42)
+println(n)
+
+n = snprint(buf, 64, "%5d|%-5d|%.2f", 42, 42, 3.14159)
+println(n, " ", buf)
+
+n = snprint(buf, 64, "%s", [1, 2])
+println(n, " ", buf)
+
+n = snprint(buf, 64, "%d", 1, 2, 3)
+println(n, " ", buf)
+
+n = snprint(buf, 64, "100%%")
+println(n, " ", buf)
+
+n = snprint(buf, 64, "50%")
+println(n, " ", buf)
+
+del(buf)

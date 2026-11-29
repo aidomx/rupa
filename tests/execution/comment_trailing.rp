@@ -1,0 +1,34 @@
+// Komentar `//` di ekor statement tidak boleh menelan statement-nya.
+// Regresi: lexer dulu memancarkan token '/' + COMMENT, sehingga parser
+// membaca '/' sebagai operator pembagian dan seluruh baris jatuh ke
+// grammar komentar (`x = 1 // c` -> SyntaxError, `buf[0] = 1 // c` hilang).
+x = 1 // angka
+assertEq(x, 1)
+
+buf = [] // array kosong
+buf[0] = 1 // assignment subscript
+assertEq(buf[0], 1)
+
+buf[1] = 2 // assignment subscript kedua
+assertEq(buf[1], 2)
+assertEq(len(buf), 2)
+
+items = [3, 4] // literal array
+assertEq(items[1], 4)
+
+config = { port: 8080 } // literal object
+assertEq(config.port, 8080)
+
+total = 1 + 2 // ekspresi biner
+assertEq(total, 3)
+
+s = "rupa" // string
+assertEq(s, "rupa")
+
+// Komentar utuh satu baris tetap statement sendiri, bukan bagian kode.
+hitung(n) {
+    return n * 2 // di dalam block
+}
+assertEq(hitung(4), 8)
+
+assertEq(x + 1, 2) // komentar pada pemanggilan

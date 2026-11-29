@@ -1,0 +1,41 @@
+// println — return value null + tidak error untuk semua pola print.
+
+// === tanpa argumen: tetap satu newline ===
+assertEq(println(), null)
+
+// === pola 2: multi-arg dipisah spasi ===
+assertEq(println("a"), null)
+assertEq(println("a", 1, true), null)
+
+// === pola 3: printf-style ===
+assertEq(println("%d + %d = %d", 1, 2, 3), null)
+assertEq(println("%s", [1, 2]), null)
+assertEq(println("no conversion 50%"), null)
+
+// === pola 4: stream target ===
+assertEq(println(stdout, "ok"), null)
+assertEq(println(stderr, "err"), null)
+
+// === color: escape + teks + reset, newline di akhir ===
+assertEq(println(U_RED, "warn"), null)
+
+// === newline manual di format = dua newline (didokumentasikan) ===
+assertEq(println("hi\n"), null)
+
+// === return value selalu null, juga saat dipakai sebagai expression ===
+x = println("v")
+assertEq(x, null)
+assertEq(type(x), "null")
+
+// === di dalam loop / if / fungsi: satu newline per call ===
+each() {
+  for i in [1, 2, 3] {
+    println("i =", i)
+  }
+  return null
+}
+assertEq(each(), null)
+
+if (true) {
+  println("branch")
+}

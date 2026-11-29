@@ -1,0 +1,7 @@
+// println — native function print + newline otomatis
+println()
+println("hello")
+println("x =", 1, true)
+println("%d + %d = %d", 1, 2, 3)
+x = println("value")
+println(x)

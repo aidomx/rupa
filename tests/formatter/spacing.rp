@@ -1,0 +1,12 @@
+// Formatter: spasi operator dan indentasi body colon bersarang
+for i < 10:
+  for j = i; j < 20: println(i, j)
+
+if x > 0:
+  x = 1
+
+x = 1
+y = primary | fallback | default
+z ?= true -> x
+o = { a: 1, b: [1, 2] }
+assertEq(x > 0 ? "ya" : "tidak", "ya")

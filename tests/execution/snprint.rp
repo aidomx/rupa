@@ -1,0 +1,64 @@
+// snprint(dest, size, fmt, ...) — paritas snprintf C: NUL selalu
+// ditulis bila size > 0, return jumlah karakter tanpa NUL.
+
+buf = mc(64)
+
+// === teks polos ===
+assertEq(snprint(buf, 64, "hello"), 5)
+assertEq(compare(buf, "hello"), 0)
+
+// === pas: size == panjang + 1 ===
+assertEq(snprint(buf, 6, "hello"), 5)
+assertEq(compare(buf, "hello"), 0)
+
+// === terpotong: hanya size-1 byte disalin, byte sesudah NUL utuh ===
+// (penanda 'A' di byte 5; komentar akhir baris tidak dipakai di sini
+// karena parser lama tidak mengeksekusi assignment subscript bila
+// barisnya berkomentar)
+buf[5] = 65
+assertEq(snprint(buf, 5, "hello"), 5)
+assertEq(compare(buf, "hell"), 0)
+assertEq(buf[5], 65)
+
+// === size 1: hanya NUL ===
+assertEq(snprint(buf, 1, "hello"), 5)
+assertEq(compare(buf, ""), 0)
+
+// === size 0: tidak menulis apa pun ===
+buf[0] = 90
+assertEq(snprint(buf, 0, "hello"), 5)
+assertEq(buf[0], 90)
+
+// === mode hitung panjang: dest null + size 0 ===
+assertEq(snprint(null, 0, "%d", 42), 2)
+assertEq(snprint(null, 0, "hello"), 5)
+
+// === konversi + return panjang ===
+assertEq(snprint(buf, 64, "%s=%d", "x", 5), 3)
+assertEq(compare(buf, "x=5"), 0)
+
+// === padding & presisi ===
+assertEq(snprint(buf, 64, "%5d|%-5d|%.2f", 42, 42, 3.14159), 16)
+assertEq(compare(buf, "   42|42   |3.14"), 0)
+
+// === %% dan string tanpa konversi valid ===
+assertEq(snprint(buf, 64, "100%%"), 4)
+assertEq(compare(buf, "100%"), 0)
+assertEq(snprint(buf, 64, "50%"), 3)
+assertEq(compare(buf, "50%"), 0)
+
+// === %s semua tipe Rupa (array, bukan alamat) ===
+assertEq(snprint(buf, 64, "%s", [1, 2]), 6)
+assertEq(compare(buf, "[1, 2]"), 0)
+
+// === arg berlebih dipisah spasi ===
+assertEq(snprint(buf, 64, "%d", 1, 2, 3), 5)
+assertEq(compare(buf, "1 2 3"), 0)
+
+// === tanpa newline otomatis ===
+assertEq(snprint(buf, 64, "a"), 1)
+assertEq(compare(buf, "a"), 0)
+
+del(buf)
+
+print("snprint: all assertions passed")

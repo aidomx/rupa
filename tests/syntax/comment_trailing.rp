@@ -1,0 +1,21 @@
+// Bentuk-bentuk komentar yang harus diterima parser.
+// Komentar = satu token di lexer (bukan '/' + COMMENT), jadi '/' di sini
+// tidak pernah dibaca sebagai pembagian.
+
+x = 1 // komentar ekor pada assignment
+y = x / 2 // pembagian sungguhan, lalu komentar
+buf = [] // literal kosong
+buf[0] = 1 // assignment subscript
+items = [1, 2, 3] // literal array
+obj = { a: 1 } // literal object
+obj.a = 2 // assignment member
+
+/* komentar blok satu baris */
+z = 3 /* blok di tengah */ + 4 // keduanya
+w = 8 / 2 /* blok setelah pembagian */
+
+// komentar utuh satu baris
+cetak() {
+  // komentar di awal block
+  println(x, y, z, w) // komentar di akhir block
+}

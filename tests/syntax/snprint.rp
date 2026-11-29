@@ -1,0 +1,6 @@
+// snprint — parse + runtime smoke test
+buf = mc(32)
+n = snprint(buf, 32, "%s=%d", "x", 5)
+print(n, " ", buf, "\n")
+snprint(null, 0, "count only")
+del(buf)

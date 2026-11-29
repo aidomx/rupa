@@ -1,0 +1,13 @@
+// println — output harus identik antara interpreter dan binary -o.
+println()
+println("a")
+println("a", 1, true)
+println("%d + %d = %d", 1, 2, 3)
+println("%s", [1, 2])
+println(stdout, "ok")
+println(stderr, "err")
+println(U_RED, "warn")
+println("hi\n")
+x = println("v")
+println(type(x))
+println("done")
