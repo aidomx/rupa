@@ -148,6 +148,7 @@ struct IRFunction {
   IRType *return_type;
 
   IRValue **params;
+  bool *param_const; /* sejajar params: true = parameter `const` */
   size_t param_count;
 
   IRBlock *first_block;

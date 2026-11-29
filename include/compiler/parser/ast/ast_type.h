@@ -236,6 +236,8 @@ struct AstLoop {
 struct AstFunctionDecl {
   int name;
   int *params;
+  bool *paramConst; /* sejajar params: true = parameter `const` (immutable).
+                       NULL bila tidak ada parameter const. */
   int paramLength;
   int body;
   int returnType; /* node id tipe kembalian (`foo(): void`) — -1 jika tanpa anotasi */

@@ -120,6 +120,10 @@ int createLoopInit(struct Node *root, const char *kind, int init, int condition,
 int createLoopIn(struct Node *root, const char *iterName, int iterable, int body);
 int createFunctionDecl(struct Node *root, int name, int *params, int paramLength, int body,
                        int returnType);
+/* Varian lengkap: paramConst sejajar params (true = parameter `const`),
+ * isPub = `pub a() {}`. Dipakai grammar yang mendukung `const args`. */
+int createFunctionDeclFull(struct Node *root, int name, int *params, bool *paramConst,
+                           int paramLength, int body, int returnType, bool isPub);
 /* Varian pub (design fn): `pub a() {}` — deklarasi publik; default
  * tanpa keyword = private (tidak ikut export otomatis). */
 int createFunctionDeclPub(struct Node *root, int name, int *params, int paramLength, int body,
