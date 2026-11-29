@@ -5,6 +5,7 @@
 struct Input {
   /*char *buffer;*/
   char *content;
+  int contentCapacity; /* kapasitas byte content (tumbuh via gcrealloc) */
   int capacity;
   int cursor;
   int length;
