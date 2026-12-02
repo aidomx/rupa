@@ -1,10 +1,10 @@
 import resources as r, renderDocument from rupa.view
-import esc from ./html
 
 /* Bungkus konten halaman dengan layout bersama (res/layout.rpx).
- * @document adalah elemen <html>; @pageTitle dan @page adalah slot
- * bersarang yang dirender oleh renderDocument(). */
+ * @document adalah elemen <html>; @pageTitle dibiarkan sebagai binding
+ * {{pageTitleText}} sehingga engine meng-escape judul, sedangkan @page
+ * menerima HTML halaman yang sudah dirender (tepercaya). */
 pub page(title, body) {
-  slots = { pageTitle: esc(title), page: body }
+  slots = { pageTitleText: title, page: body }
   return renderDocument(r.id.document, slots)
 }

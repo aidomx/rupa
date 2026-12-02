@@ -1,0 +1,78 @@
+<div id="@landing">
+  <section class="hero">
+    <div class="hero-copy">
+      <p class="badge">Rupa v1.0 · open source</p>
+      <h1>Bahasa yang <span class="grad">ringkas</span>,<br>jalan di mana saja.</h1>
+      <p class="lede">Tulis logika dan halaman web dalam satu bahasa. Compiler C, build tool satria, dan stdlib yang menempel di binary — tanpa runtime tambahan.</p>
+      <div class="actions">
+        <a class="btn primary" href="/dokumentasi">Mulai dalam 5 menit</a>
+        <a class="btn ghost" href="#fitur">Lihat fitur</a>
+      </div>
+      <ul class="meta"><li>Linux / POSIX</li><li>gcc atau clang</li><li>satu binary</li></ul>
+    </div>
+    <div class="terminal">
+      <div class="term-bar"><span></span><span></span><span></span><em>bash</em></div>
+      <pre><code><span class="cmt"># pasang build tool</span>
+curl -fsSL https://raw.githubusercontent.com/aidomx/satria/main/install.sh | sh
+
+<span class="cmt"># program pertama</span>
+./bin/rupa hello.rp
+<span class="ok">Halo, Rupa!</span></code></pre>
+    </div>
+  </section>
+
+  <section class="section" id="fitur">
+    <div class="section-head">
+      <p class="eyebrow">Fitur</p>
+      <h2>Yang sudah ada, tanpa perlu dirakit</h2>
+      <p>Bahasa, stdlib, build tool, dan dev server berada dalam satu repo.</p>
+    </div>
+    <div class="grid">
+      <article id="@featureCard" repeat="features" class="card">
+        <span class="card-no">{{no}}</span>
+        <h3>{{title}}</h3>
+        <p>{{body}}</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="section split" id="kode">
+    <div>
+      <p class="eyebrow">Contoh</p>
+      <h2>Dari skrip ke server</h2>
+      <p>Route <code>_</code> memakai halaman otomatis: <code>app/main.rp</code> dipanggil tiap request dan boleh mengembalikan HTML langsung.</p>
+      <ul class="check">
+        <li>Template <code>.rpx</code> dipindai otomatis dari <code>res/</code></li>
+        <li>Marker <code>id="@nama"</code> menjadi <code>r.id.nama</code></li>
+        <li>Hot reload memantau <code>app/</code> dan <code>serve.rp</code></li>
+      </ul>
+    </div>
+    <pre class="code"><code>{{codeSample}}</code></pre>
+  </section>
+
+  <section class="section" id="mulai">
+    <div class="section-head">
+      <p class="eyebrow">Mulai</p>
+      <h2>Tiga langkah, satu binary</h2>
+    </div>
+    <ol class="steps">
+      <li id="@stepCard" repeat="steps" class="step">
+        <span class="step-no">{{no}}</span>
+        <div>
+          <h3>{{title}}</h3>
+          <p>{{body}}</p>
+          <code id="@stepCmd" class="cmd" if="cmd">{{cmd}}</code>
+        </div>
+      </li>
+    </ol>
+  </section>
+
+  <section class="cta">
+    <h2>Sudah bisa menulis Rupa hari ini.</h2>
+    <p>Panduan instalasi, struktur project, dan referensi sintaks ada di dokumentasi.</p>
+    <div class="actions center">
+      <a class="btn primary" href="/dokumentasi">Buka dokumentasi</a>
+      <a class="btn ghost" href="https://aidomx.github.io/rupadocs/">rupadocs</a>
+    </div>
+  </section>
+</div>

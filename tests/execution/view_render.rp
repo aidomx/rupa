@@ -42,3 +42,12 @@ nested = "<section id=\"@sec\" title=\"" + o + o + "title" + c + c + "\">" +
   o + o + "n" + c + c + "</b></section>"
 assertEq(renderHtml(nested, {title: "T", items: [{n: "a"}]}),
   "<section id=\"@sec\" title=\"T\"><b id=\"@b\">T:a</b></section>")
+
+// Tag bernama sama bersarang: div di dalam div tetap utuh (matchClose
+// menghitung kedalaman, bukan tag tutup pertama).
+nesteddiv = "<div id=\"@outer\"><div class=\"inner\">" +
+  "<p id=\"@p\">" + o + o + "x" + c + c + "</p></div>" +
+  "<span>tail</span></div>"
+assertEq(renderHtml(nesteddiv, {x: "ok"}),
+  "<div id=\"@outer\"><div class=\"inner\"><p id=\"@p\">ok</p></div><span>tail</span></div>")
+

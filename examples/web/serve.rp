@@ -1,4 +1,5 @@
 import http, spec from rupa
+import resources as r, renderDocument from rupa.view
 
 app = http.createServer()
 
@@ -10,16 +11,9 @@ app.get("/dokumentasi")
  * terhadap path traversal). */
 app.static("/assets", "public")
 
-/* Halaman 404 kustom — body HTML, status tetap 404. */
+/* Halaman 404 kustom dari res/pages/not-found.rpx — tanpa string HTML. */
 notFoundPage(req, res) {
-  res.body = "<!doctype html><html lang=\"id\"><head><meta charset=\"utf-8\">"
-  res.body += "<title>Tidak ditemukan — Rupa</title>"
-  res.body += "<link rel=\"stylesheet\" href=\"/assets/style.css\"></head><body>"
-  res.body += "<main class=\"doc\"><p class=\"badge\">404</p>"
-  res.body += "<h1>Halaman tidak ditemukan</h1>"
-  res.body += "<p class=\"lede\">Path <code>" + req.path + "</code> tidak ada di contoh ini.</p>"
-  res.body += "<p class=\"doc-back\"><a href=\"/\">← Kembali ke beranda</a></p>"
-  res.body += "</main></body></html>"
+  res.body = renderDocument(r.id.notFound, {path: req.path})
 }
 
 app.notFound(notFoundPage)

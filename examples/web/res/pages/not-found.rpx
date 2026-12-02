@@ -1,0 +1,16 @@
+<html lang="id" id="@notFound">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tidak ditemukan — Rupa</title>
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  <main class="doc">
+    <p class="badge">404</p>
+    <h1>Halaman tidak ditemukan</h1>
+    <p class="lede">Path <code>{{path}}</code> tidak ada di contoh ini.</p>
+    <p class="doc-back"><a href="/">← Kembali ke beranda</a></p>
+  </main>
+</body>
+</html>

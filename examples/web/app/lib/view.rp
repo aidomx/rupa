@@ -1,0 +1,7 @@
+import resources as r, renderAll from rupa.view
+
+/* Render halaman berdasarkan nama marker (r.find) + data halaman.
+ * Markup sepenuhnya di res/; app/ hanya menyediakan data. */
+pub renderPage(name, data) {
+  return renderAll(r.find(name), data)
+}

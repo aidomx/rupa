@@ -1,0 +1,78 @@
+/* Data halaman contoh — tanpa satu pun tag HTML. Markup ada di res/. */
+
+pub data = {
+  features: [
+    {
+      no: "01",
+      title: "Sintaks ringkas",
+      body: "Assignment, kondisi, dan loop terbaca seperti pseudocode. Tanpa boilerplate untuk memulai."
+    },
+    {
+      no: "02",
+      title: "Modul bawaan",
+      body: "fs, os, strings, json, http, net, crypto, datetime, regex, collections — cukup import dari rupa."
+    },
+    {
+      no: "03",
+      title: "Web tanpa framework",
+      body: "http.createServer() dipadu view engine marker id=\"@name\". Route _ langsung memakai app/main.rp."
+    },
+    {
+      no: "04",
+      title: "Class dan objek",
+      body: "Bungkus state dan perilaku dalam class dengan construct(), lalu pakai dari halaman mana pun."
+    },
+    {
+      no: "05",
+      title: "Build dengan satria",
+      body: "Satu Buildfile mengurus kompilasi, link, dan embed stdlib ke dalam binary."
+    },
+    {
+      no: "06",
+      title: "Dev server hot reload",
+      body: "rupa go dev memantau app/ dan serve.rp. Simpan file, request berikutnya memakai versi baru."
+    }
+  ],
+
+  steps: [
+    {
+      no: "1",
+      title: "Pasang satria",
+      body: "Build tool yang membaca Buildfile dan memilih compiler yang tersedia.",
+      cmd: "curl -fsSL https://raw.githubusercontent.com/aidomx/satria/main/install.sh | sh"
+    },
+    {
+      no: "2",
+      title: "Tulis program pertama",
+      body: "Simpan sebagai hello.rp, lalu jalankan dengan binary rupa.",
+      cmd: "./bin/rupa hello.rp"
+    },
+    {
+      no: "3",
+      title: "Jalankan proyek web",
+      body: "Dari folder contoh: route, halaman, dan CSS langsung dilayani dev server.",
+      cmd: "rupa go dev"
+    }
+  ],
+
+  codeSample: "// hello.rp\nprint(\"Halo, Rupa!\")\n\n// serve.rp\nimport http, spec from rupa\n\napp = http.createServer()\napp.get(\"/\", _)          // app/main.rp\napp.listen(spec.settings.port)\n",
+
+  docs: {
+    modules: [
+      { name: "fs", body: "Baca, tulis, dan periksa file serta direktori." },
+      { name: "os", body: "Path, environment, direktori kerja, dan scriptdir." },
+      { name: "strings", body: "length, upper, lower, trim, replace, split, slice, dan lainnya." },
+      { name: "json", body: "Parse dan encode JSON." },
+      { name: "http", body: "createServer, route, app.listen, request/response." },
+      { name: "net", body: "Socket TCP mentah: listen dan accept." },
+      { name: "crypto", body: "Hash dan base64." },
+      { name: "datetime", body: "Waktu dan tanggal." },
+      { name: "regex", body: "Cocokkan, ganti, dan split dengan pola regex." },
+      { name: "collections", body: "map, filter, reduce, find, sort, unique, chunk." }
+    ],
+    install: "curl -fsSL https://raw.githubusercontent.com/aidomx/satria/main/install.sh | sh\ngit clone https://github.com/aidomx/rupa.git\ncd rupa && satria\n",
+    structure: "contoh/\n  .spec            konfigurasi project\n  serve.rp         route + dev server\n  app/main.rp      halaman \"/\"\n  app/dokumentasi.rp\n  app/lib/         helper dan data\n  res/layout.rpx   template marker id=\"@page\"\n  public/          aset statis (dilayani manual)\n",
+    pageSample: "import resources as r, render from rupa.view\n\nmain() \{\n  render(r.id.page, \"<h1>Halo dari app/main.rp</h1>\")\n\}\n",
+    run: "./bin/rupa test            # tests/syntax\n./bin/rupa test exec       # tests/execution\n./bin/rupa list -lt        # semua file test\n"
+  }
+}

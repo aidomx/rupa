@@ -2,7 +2,7 @@
 
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased] — 2026-11-27
+## [Unreleased] — 2026-12-02
 
 ### Added
 
@@ -27,6 +27,14 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   — merender banyak marker dalam satu pohon (layout multi-slot) dan
   menambahkan doctype untuk dokumen utuh.
 
+- **Binding view `{{path}}`/`{{{path}}}` + `repeat`/`if`** — body dan
+  nilai atribut `.rpx` menerima binding auto-escape (atau HTML mentah);
+  `repeat="slot"` menggandakan elemen per item array (`@index`/`@first`/
+  `@last`, fallback ke scope induk); `if="path"`/`if="!path"` membuang
+  elemen falsy. Atribut direktif dibuang dari output, `<include src>`
+  diperluas relatif ke `res/`, dan `renderHtml(source, slots)` memakai
+  jalur sintaks yang sama untuk string HTML langsung.
+
 - **`app.static(prefix, dir)` dan `app.notFound(handler)`** — penyajian file
   statis (dengan `Content-Type` dari ekstensi dan penolakan path traversal)
   serta handler 404 kustom di `http.createServer`.
@@ -39,6 +47,15 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `slice`). Nama lama `stdstring` tidak lagi didaftarkan, sehingga import
   dengan nama itu gagal dan harus diganti. Modul view (`resources`,
   `render`) dan dokumentasi ikut diperbarui.
+
+- **`examples/web` memisahkan markup dan logika (SOC)** — semua tag HTML
+  pindah ke `res/` (`layout.rpx`, `pages/landing.rpx`,
+  `pages/docs.rpx`, `pages/not-found.rpx`); `app/` hanya berisi data
+  (`lib/data.rp`), helper tipis `renderPage`, dan pemanggilan render.
+  `serve.rp` hanya route/static/notFound — halaman 404 dan daftar
+  fitur/langkah/modul dirender dari template dengan `repeat`. Dokumen
+  `view.md` (syntax + modules) diperbarui: nama marker ganda tidak lagi
+  menghentikan scan.
 
 - **Help stdin memakai `rupa -`** — `cmd.txt` kini mencantumkan `rupa -`
   sebagai bentuk utama membaca program dari stdin (heredoc/pipe);
@@ -74,6 +91,14 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   menolak `serve.rp` yang hanya berisi inisialisasi.
 
 ### Fixed
+
+- **View engine: teks literal sebelum binding dan atribut direktif** —
+  `applyBindings` dulu membuang teks literal sebelum `{{...}}` sehingga
+  `<p>Halo {{nama}}</p>` kehilangan `<p>Halo `; sekarang prefix ikut.
+  `stripAttr` juga tidak pernah membuang `repeat`/`if` (mencari kutip
+  kedua yang tidak ada), sehingga atribut direktif bocor ke output.
+  Pencocokan tag tutup kini menghitung sarang tag bernama sama, jadi
+  `<div id="@landing">` yang berisi `<div>` lain tetap utuh.
 
 - **Import modul gagal lex/parse tidak lagi menghasilkan object setengah
   jadi** — loader sekarang melaporkan `ImportError` yang menunjuk file dan

@@ -1,6 +1,12 @@
 import page from @lib.layout
-import landingPage from @lib.landing
+import renderPage from @lib.view
+import data from @lib.data
 
 pub main() {
-  return page("Rupa — bahasa pemrograman serbaguna", landingPage())
+  slots = {
+    features: data.features,
+    steps: data.steps,
+    codeSample: data.codeSample
+  }
+  return page("Rupa — bahasa pemrograman serbaguna", renderPage("landing", slots))
 }

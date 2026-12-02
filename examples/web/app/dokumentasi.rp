@@ -1,6 +1,14 @@
 import page from @lib.layout
-import docsPage from @lib.docs
+import renderPage from @lib.view
+import data from @lib.data
 
 pub main() {
-  return page("Dokumentasi — Rupa", docsPage())
+  slots = {
+    modules: data.docs.modules,
+    install: data.docs.install,
+    structure: data.docs.structure,
+    pageSample: data.docs.pageSample,
+    run: data.docs.run
+  }
+  return page("Dokumentasi — Rupa", renderPage("docs", slots))
 }
