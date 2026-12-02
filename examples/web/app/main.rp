@@ -1,7 +1,6 @@
-import resources as r, render from rupa.view
+import page from @lib.layout
+import landingPage from @lib.landing
 
-home(method, path) { 
-  render(r.id.title, "Hello rupa")
+pub main() {
+  return page("Rupa — bahasa pemrograman serbaguna", landingPage())
 }
-
-export home

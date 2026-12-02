@@ -1,7 +1,14 @@
-import render, resources as r from rupa.view
+import resources as r, render from rupa.view
+import h1_6 from @lib.headings
 
-card(msg) {
-  print(type(r.id.card))
+CardType { id: string }
+
+pub CardActivity: CardType {
+  construct() {
+    this.set({id: r.id.card})
+  }
+
+  list() {
+    render(this.id, h1_6())
+  }
 }
-
-export card

@@ -1,0 +1,117 @@
+import codeBlock from ./ui
+import esc from ./html
+
+article(data: object[]) {
+  id = 0
+  html = ""
+  for d in data {
+    id++
+    html += "{id}. {d.title}"
+  }
+  return html
+}
+
+moduleItem(m) {
+  item = "<li class=\"module\">"
+  item += "<code>" + esc(m.name) + "</code>"
+  item += "<span>" + esc(m.body) + "</span>"
+  item += "</li>"
+  return item
+}
+
+moduleList(modules) {
+  html = "<ul class=\"modules\">"
+  for m in modules {
+    html += moduleItem(m)
+  }
+  return html + "</ul>"
+}
+
+pub docsPage() {
+  modules = [
+    { name: "fs", body: "Baca, tulis, dan periksa file serta direktori." },
+    { name: "os", body: "Path, environment, direktori kerja, dan scriptdir." },
+    { name: "strings", body: "length, upper, lower, trim, replace, split, slice, dan lainnya." },
+    { name: "json", body: "Parse dan encode JSON." },
+    { name: "http", body: "createServer, route, app.listen, request/response." },
+    { name: "net", body: "Socket TCP mentah: listen dan accept." },
+    { name: "crypto", body: "Hash dan base64." },
+    { name: "datetime", body: "Waktu dan tanggal." },
+    { name: "regex", body: "Cocokkan, ganti, dan split dengan pola regex." },
+    { name: "collections", body: "map, filter, reduce, find, sort, unique, chunk." }
+  ]
+
+  install = "curl -fsSL https://raw.githubusercontent.com/aidomx/satria/main/install.sh | sh\n"
+  install += "git clone https://github.com/aidomx/rupa.git\n"
+  install += "cd rupa && satria\n"
+
+  structure = "contoh/\n"
+  structure += "  .spec            konfigurasi project\n"
+  structure += "  serve.rp         route + dev server\n"
+  structure += "  app/main.rp      halaman \"/\"\n"
+  structure += "  app/dokumentasi.rp\n"
+  structure += "  app/lib/         helper dan data\n"
+  structure += "  res/layout.rpx   template marker id=\"@page\"\n"
+  structure += "  public/          aset statis (dilayani manual)\n"
+
+  page = "import resources as r, render from rupa.view\n\n"
+  page += "main() {\n"
+  page += "  render(r.id.page, \"<h1>Halo dari app/main.rp</h1>\")\n"
+  page += "}\n"
+
+  run = "./bin/rupa test            # tests/syntax\n"
+  run += "./bin/rupa test exec       # tests/execution\n"
+  run += "./bin/rupa list -lt        # semua file test\n"
+
+  articles = [
+    {
+      title: "Build compiler"
+    },
+    {
+      title: "Struktur project web"
+    }
+  ]
+
+  html = "<article class=\"doc\">"
+  html += "<header class=\"doc-head\">"
+  html += "<p class=\"badge\">Dokumentasi</p>"
+  html += "<h1>Mulai dari sini</h1>"
+  html += "<p class=\"lede\">Ringkasan alur kerja Rupa. Referensi lengkap ada di "
+  html += "<a href=\"https://aidomx.github.io/rupadocs/\">rupadocs</a>.</p>"
+  html += "</header>"
+
+  html += "<section class=\"doc-section\">"
+  html += "<h2>1. Build compiler</h2>"
+  html += "<p>satria wajib terpasang. Build menghasilkan <code>bin/rupa</code>.</p>"
+  html += codeBlock(install)
+  html += "</section>"
+
+  html += "<section class=\"doc-section\">"
+  html += "<h2>2. Struktur project web</h2>"
+  html += "<p>Halaman dicari dari route: <code>/</code> memakai <code>app/main.rp</code>, "
+  html += "<code>/dokumentasi</code> memakai <code>app/dokumentasi.rp</code>.</p>"
+  html += codeBlock(structure)
+  html += "</section>"
+
+  html += "<section class=\"doc-section\">"
+  html += "<h2>3. Halaman dan template</h2>"
+  html += "<p><code>main</code> dipanggil tiap request. Expression statement terakhir "
+  html += "dipakai sebagai body, jadi <code>render(...)</code> cukup ditulis langsung.</p>"
+  html += codeBlock(page)
+  html += "</section>"
+
+  html += "<section class=\"doc-section\">"
+  html += "<h2>4. Modul bawaan</h2>"
+  html += "<p>Import langsung dari <code>rupa</code>, tanpa instalasi tambahan.</p>"
+  html += moduleList(modules)
+  html += "</section>"
+
+  html += "<section class=\"doc-section\">"
+  html += "<h2>5. Menjalankan test</h2>"
+  html += codeBlock(run)
+  html += "</section>"
+
+  html += "<p class=\"doc-back\"><a href=\"/\">← Kembali ke beranda</a></p>"
+  html += "</article>"
+  return html
+}

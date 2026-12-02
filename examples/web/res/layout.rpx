@@ -1,0 +1,36 @@
+<html lang="id" id="@document">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Rupa — bahasa pemrograman serbaguna dengan sintaks ringkas, modul bawaan, dan dev server hot reload.">
+  <title id="@pageTitle">Rupa</title>
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  <a class="skip" href="#@page">Lewati ke konten</a>
+
+  <header class="nav">
+    <a class="brand" href="/">rupa<span>.</span></a>
+    <nav class="nav-links">
+      <a href="/#fitur">Fitur</a>
+      <a href="/#kode">Kode</a>
+      <a href="/dokumentasi">Dokumentasi</a>
+      <a class="nav-cta" href="https://github.com/aidomx/rupa">GitHub</a>
+    </nav>
+  </header>
+
+  <main id="@page">
+  </main>
+
+  <footer class="foot">
+    <p><strong>Rupa</strong> v1.0 — dibuat dengan Rupa.</p>
+    <p>
+      <a href="/dokumentasi">Dokumentasi</a>
+      <span>·</span>
+      <a href="https://github.com/aidomx/rupa">GitHub</a>
+      <span>·</span>
+      <a href="https://aidomx.github.io/rupadocs/">rupadocs</a>
+    </p>
+  </footer>
+</body>
+</html>

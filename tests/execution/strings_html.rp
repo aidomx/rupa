@@ -1,0 +1,12 @@
+import strings, html from rupa
+
+// replaceAll: semua kemunculan; replace tetap satu kali.
+assertEq(strings.replaceAll("a-b-c", "-", "/"), "a/b/c")
+assertEq(strings.replaceAll("aaa", "a", "b"), "bbb")
+assertEq(strings.replaceAll("abc", "z", "x"), "abc")
+assertEq(strings.replace("a-b-c", "-", "/"), "a/b-c")
+assertEq(strings.replace("a-b-c", "-", "x"), "axb-c")
+
+// html.escape: lima karakter berbahaya.
+assertEq(html.escape("<a href=\"x\">&'"), "&lt;a href=&quot;x&quot;&gt;&amp;&#39;")
+assertEq(html.escape("plain"), "plain")

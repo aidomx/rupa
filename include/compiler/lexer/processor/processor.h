@@ -15,6 +15,9 @@ extern int processIdentifier(State *state, int start, int end, bool literal, int
 extern int processString(State *state, int start, int end, int *next, bool *waiting);
 extern int processNumber(State *state, int start, int end, int *next, bool *waiting);
 extern int processOperator(State *state, int start, int end, int *next, bool *waiting);
+/* True bila operator infix masih menunggu operand — NEWLINE setelahnya
+ * adalah line continuation, bukan batas statement. */
+extern bool tokenTypeContinuesLine(TokenType type);
 extern int processDelimiter(State *state, int start, int end, int *next, int *brace, int *bracket,
                             int *paren, bool *expectValue);
 #endif

@@ -1,0 +1,7 @@
+// Key object berkutip + akses subscript string (IR + backend C).
+a = {"nama-key": "rupa", "x": 1}
+print("%s\n", a["nama-key"])
+print("%d\n", a["x"])
+a["angka baru"] = 2
+print("%d\n", a["angka baru"])
+print("%s\n", a.x)

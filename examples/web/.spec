@@ -1,3 +1,23 @@
-rupa-spec-enc: sha256
-check: 4a6ef6f5fd04347c
-6f2423c248d43982152d82c4b9caa05b5b5ff5fc17aa88dc5b80c1bf47d84179e830d882f867176616b43c033d300b29fcb346c2ae122b0f9a072c9709a77c243c561a2152a0ead9b8ff9a5b7d6d4a55d2e59bb551e364bcc32e15c606a719448fe6
+root: .
+name: web
+author: -
+version: "1.0"
+
+target: web
+arch: unknown
+debug: true
+release: false
+settings: { host: "127.0.0.1", port: 8000 }
+
+hot.reload: true
+hot.list: [
+  "app",
+  "serve.rp",
+]
+
+alias_paths: {
+  "@app": "{root}/app",
+  "@components": "{root}/app/components"
+  "@lib": "{root}/app/lib"
+}
+

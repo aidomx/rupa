@@ -1,0 +1,51 @@
+// Class: prefix `pub` dan keyword `class` opsional.
+// Bentuk default (tanpa keyword) tetap sah, dan keduanya menghasilkan
+// class yang sama.
+
+BaseType {
+  name: string
+}
+
+// Default: tanpa `pub`, tanpa `class`.
+Monster: BaseType {
+  construct() {
+    this.set({name: "monster"})
+  }
+  describe() {
+    return this.name
+  }
+}
+
+// Keyword `class` eksplisit, masih tanpa `pub`.
+class Goblin: BaseType {
+  construct() {
+    this.set({name: "goblin"})
+  }
+}
+
+// `pub` tanpa keyword — deklarasi publik (export surface module).
+pub Slime: BaseType {
+  construct() {
+    this.set({name: "slime"})
+  }
+}
+
+// `pub class` — keduanya sekaligus.
+pub class Dragon: BaseType {
+  construct() {
+    this.set({name: "dragon"})
+  }
+}
+
+// Keyword `class` + extends tanpa `: Type`.
+class Boss extends Monster {
+  construct() {
+    super.construct()
+    this.set({name: "boss"})
+  }
+}
+
+d = new Dragon()
+b = new Boss()
+print(d.name)
+print(b.describe())

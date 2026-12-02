@@ -1,0 +1,6 @@
+import esc from ./html
+
+/* Potongan markup kecil yang dipakai landing page dan dokumentasi. */
+pub codeBlock(code) {
+  return "<pre class=\"code\"><code>" + esc(code) + "</code></pre>"
+}

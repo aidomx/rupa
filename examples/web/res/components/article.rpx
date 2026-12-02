@@ -1,0 +1,40 @@
+<article id="@article" class="doc">
+  <header class="doc-head">
+    <p class="badge">Dokumentasi</p>
+    <h1>Mulai dari sini</h1>
+    <p class="lede">Ringkasan alur kerja Rupa. Referensi lengkap ada di <a href="https://aidomx.github.io/rupadocs/">rupadocs</a>.</p>
+  </header>
+
+<section class="doc-section">
+<h2>1. Build compiler</h2>
+<p>satria wajib terpasang. Build menghasilkan <code>bin/rupa</code>.</p>
+   codeBlock(install)
+</section>
+
+<section class="doc-section">
+<h2>2. Struktur project web</h2>
+<p>Halaman dicari dari route: <code>/</code> memakai <code>app/main.rp</code>, 
+<code>/dokumentasi</code> memakai <code>app/dokumentasi.rp</code>.</p>
+   codeBlock(structure)
+</section>
+
+<section class="doc-section">
+<h2>3. Halaman dan template</h2>
+<p><code>main</code> dipanggil tiap request. Expression statement terakhir 
+dipakai sebagai body, jadi <code>render(...)</code> cukup ditulis langsung.</p>
+   codeBlock(page)
+</section>
+
+<section class="doc-section">
+<h2>4. Modul bawaan</h2>
+<p>Import langsung dari <code>rupa</code>, tanpa instalasi tambahan.</p>
+   moduleList(modules)
+</section>
+
+<section class="doc-section">
+<h2>5. Menjalankan test</h2>
+   codeBlock(run)
+</section>
+
+<p class="doc-back"><a href="/">← Kembali ke beranda</a></p>
+</article>

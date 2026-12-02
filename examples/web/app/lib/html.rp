@@ -1,0 +1,6 @@
+import html from rupa
+
+/* Alias lokal modul html.escape() — dipakai landing, dokumentasi, dan UI. */
+pub esc(text) {
+  return html.escape(text)
+}

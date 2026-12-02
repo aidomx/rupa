@@ -1,0 +1,6 @@
+import page from @lib.layout
+import docsPage from @lib.docs
+
+pub main() {
+  return page("Dokumentasi — Rupa", docsPage())
+}

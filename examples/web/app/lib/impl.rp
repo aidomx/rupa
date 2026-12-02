@@ -1,0 +1,6 @@
+h1_6() {                                            html = ""
+  for i < 6 {                                         id=i+1
+    html += "<h{id}>Heading{id}</h{id}>"
+  }
+  return html
+}

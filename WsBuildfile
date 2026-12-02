@@ -59,7 +59,7 @@ bademod.extract = /tmp/rupa-system
 bademod.pattern = .rp
 
 # core dan bade saling terikat lewat library (rupa <-> bade). Workspace
-# rbot menanganinya dengan DUA FASE: fase 1 (library pass) tiap proyek
+# satria menanganinya dengan DUA FASE: fase 1 (library pass) tiap proyek
 # mengemas lib<name>.a/.so tanpa link binary; fase 2 (binary pass) baru
 # link bin/rupa dan bin/bade setelah SEMUA library tersedia. Pada link
 # .so di fase library, artifact proyek lain otomatis dilewatkan.

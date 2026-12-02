@@ -1,0 +1,27 @@
+// Ekspresi multi-baris: NEWLINE setelah operator infix adalah lanjutan.
+
+total = 1 +
+  2 +
+  3
+assertEq(total, 6)
+
+pesan = "Halo, " +
+  "Rupa!"
+assertEq(pesan, "Halo, Rupa!")
+
+kondisi = 1 +
+  1 ==
+  2
+assertEq(kondisi, true)
+
+f(a) {
+  return a *
+    2
+}
+assertEq(f(3), 6)
+
+// Compound assignment juga boleh berlanjut.
+n = 0
+n +=
+  5
+assertEq(n, 5)

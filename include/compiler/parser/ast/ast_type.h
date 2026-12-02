@@ -266,12 +266,16 @@ struct AstEnumDecl {
 
 /* Class decl (design/new_class.txt): `Monster: MonsterType {}` — tanpa
  * keyword, penanda class adalah `: Type` (atau `extends`). TypeNode
- * kini terekam di AST (sebelumnya dibuang parser struct). */
+ * kini terekam di AST (sebelumnya dibuang parser struct).
+ * Keyword `class` opsional: `class Monster: MonsterType {}` sama sahnya
+ * dengan bentuk tanpa keyword (default). `pub` = export surface module. */
 struct AstClassDecl {
   int name;
   int type;  /* -1 tanpa `: Type` (class via extends) */
   int body;
   int parent; /* -1 tanpa extends; else parent class name node */
+  bool isPub; /* `pub Monster: MonsterType {}` — binding publik */
+  bool hasKeyword; /* `class` ditulis eksplisit (dipertahankan formatter) */
 };
 
 struct AstAnnotation {

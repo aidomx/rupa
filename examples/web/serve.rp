@@ -1,5 +1,27 @@
-import home from ./app.main
+import http, spec from rupa
 
-handle(method, path) { 
-  return home(method, path)
+app = http.createServer()
+
+/* Halaman otomatis: app/main.rp dan app/dokumentasi.rp. */
+app.get("/")
+app.get("/dokumentasi")
+
+/* Aset statis: /assets/style.css → public/style.css (rekursif, aman
+ * terhadap path traversal). */
+app.static("/assets", "public")
+
+/* Halaman 404 kustom — body HTML, status tetap 404. */
+notFoundPage(req, res) {
+  res.body = "<!doctype html><html lang=\"id\"><head><meta charset=\"utf-8\">"
+  res.body += "<title>Tidak ditemukan — Rupa</title>"
+  res.body += "<link rel=\"stylesheet\" href=\"/assets/style.css\"></head><body>"
+  res.body += "<main class=\"doc\"><p class=\"badge\">404</p>"
+  res.body += "<h1>Halaman tidak ditemukan</h1>"
+  res.body += "<p class=\"lede\">Path <code>" + req.path + "</code> tidak ada di contoh ini.</p>"
+  res.body += "<p class=\"doc-back\"><a href=\"/\">← Kembali ke beranda</a></p>"
+  res.body += "</main></body></html>"
 }
+
+app.notFound(notFoundPage)
+
+app.listen(spec.settings.port, "Server running on http://{{spec.settings.host}}:{{spec.settings.port}}")

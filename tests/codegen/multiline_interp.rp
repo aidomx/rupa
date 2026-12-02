@@ -1,0 +1,11 @@
+// Output harus identik antara interpreter dan binary -o.
+x = 1 +
+  2
+println(x)
+println("{x + 1}")
+println("{{x * 2}}")
+println("kurung \{x\} tetap teks")
+
+s = "a" +
+  "b"
+println(s)

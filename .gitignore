@@ -34,6 +34,8 @@ problems
 todos
 
 # Example app by rupa language
+!examples/web/app/lib/
+!examples/web/app/lib/**
 examples/*
 !calculator
 !web

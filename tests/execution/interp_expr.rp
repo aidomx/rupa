@@ -1,0 +1,18 @@
+// Interpolasi `{expression}` — binary, member, call, dan kurung literal.
+
+x = 1
+user = { name: "Rupa" }
+
+add(a, b) {
+  return a + b
+}
+
+assertEq("{x}", "1")
+assertEq("{x + 1}", "2")
+assertEq("{{x * 3}}", "3")       // bentuk lama tetap sama
+assertEq("{user.name}", "Rupa")
+assertEq("{add(1, 2)}", "3")
+
+// Escape kurung kurawal: teks biasa, bukan interpolasi.
+assertEq("\{x + 1\}", "\{x + 1\}")
+assertEq("a \{x\} b", "a \{x\} b")

@@ -4,7 +4,45 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased] — 2026-11-27
 
+### Added
+
+- **Interpolasi ekspresi `{expr}`** — kurung tunggal kini menerima ekspresi
+  penuh, bukan hanya nama variabel: `"{x + 1}"`, `"{user.name}"`,
+  `"{f()}"`. Bentuk lama `{{expr}}` tetap didukung. Kurung literal ditulis
+  dengan escape `\{` dan `\}`.
+
+- **Ekspresi multi-baris setelah operator** — baris baru setelah operator
+  infix (`+`, `-`, `*`, `/`, `%`, `|`, `&&`, `||`, perbandingan, `=`, dan
+  compound assignment) menjadi lanjutan ekspresi, bukan akhir statement.
+  Baris berikutnya wajib dimulai value; `}`/`)`/EOF tetap dianggap input
+  tidak lengkap.
+
+- **`strings.replaceAll(value, old, new)`** — mengganti semua kemunculan,
+  melengkapi `replace` yang tetap satu kali.
+
+- **Modul native `html`** — `html.escape(text)` meng-escape `& < > " '`
+  untuk menyisipkan teks ke markup.
+
+- **`renderAll(el, slots)` dan `renderDocument(el, slots)`** di `rupa.view`
+  — merender banyak marker dalam satu pohon (layout multi-slot) dan
+  menambahkan doctype untuk dokumen utuh.
+
+- **`app.static(prefix, dir)` dan `app.notFound(handler)`** — penyajian file
+  statis (dengan `Content-Type` dari ekstensi dan penolakan path traversal)
+  serta handler 404 kustom di `http.createServer`.
+
 ### Changed
+
+- **Modul native `stdstring` menjadi `strings`** — `import strings from rupa`
+  kini menjadi nama resmi modul string (`length`, `upper`, `lower`, `trim`,
+  `contains`, `startsWith`, `endsWith`, `replace`, `split`, `reverse`,
+  `slice`). Nama lama `stdstring` tidak lagi didaftarkan, sehingga import
+  dengan nama itu gagal dan harus diganti. Modul view (`resources`,
+  `render`) dan dokumentasi ikut diperbarui.
+
+- **Help stdin memakai `rupa -`** — `cmd.txt` kini mencantumkan `rupa -`
+  sebagai bentuk utama membaca program dari stdin (heredoc/pipe);
+  `rupa -e --` tetap didukung sebagai alias.
 
 - **Alokasi memori pindah ke API C-style `mc` / `mcc` / `remc`** —
   `mc(n)` = malloc `n` byte (tidak di-zero, elemen 1 byte),
@@ -23,6 +61,35 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   registry sehingga anotasi `p: People = new People()` memeriksa tipe
   dengan benar. Test lama dimigrasikan ke `mc/mcc/remc` atau `new T()`.
 
+- **`res.body` langsung terbaca tanpa `return res`** — dulu respons hanya
+  diambil dari object hasil `return` handler, sehingga
+  `res.body = "..."` lalu selesai menghasilkan body kosong. Sekarang field
+  `res.status`/`res.body` dibaca balik setelah handler (dan setelah
+  `main(req, res)` halaman) selesai, termasuk pada `http.server`.
+
+- **`serve.rp` tanpa `handle` tidak lagi gagal boot** — `handle(method, path)`
+  kini opsional. Tanpa handler, `rupa go dev` melayani teks `rupa` (perilaku
+  dev server default), sehingga `serve.rp` bisa dipakai hanya untuk
+  kustomisasi lain seperti import dan inisialisasi. Hot reload tidak lagi
+  menolak `serve.rp` yang hanya berisi inisialisasi.
+
+### Fixed
+
+- **Import modul gagal lex/parse tidak lagi menghasilkan object setengah
+  jadi** — loader sekarang melaporkan `ImportError` yang menunjuk file dan
+  pesan lexer/parser aslinya, alih-alih mengeksekusi token parsial lalu
+  memunculkan `TypeError: '<nama>' is not a function` di pemanggil.
+
+- **Status 404 kustom tidak lagi menjadi 200** — `app.notFound()` mengisi
+  body lewat `res.body`, dan snapshot status awal antrean (200) tidak lagi
+  menimpa status 404 yang sudah diset.
+
+- **Body respons `res.json()`/`res.send()` tertimpa isi sampah** — buffer
+  body respons tidak di-NUL-kan saat request di-enqueue, lalu snapshot
+  `res.body` (dibuat sebelum handler) menyalin memori sampah dan menimpa
+  body yang baru ditulis. Buffer sekarang diinisialisasi kosong, sehingga
+  `res.json({...})`/`res.json(42)` mengirim JSON yang benar.
+
 ### Removed
 
 - **`pincmp`, `dupin`, `maxdupin` dipensiunkan** — ketiganya masih
@@ -33,6 +100,93 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   lama langsung gagal dengan `TypeError`.
 
 ### Added
+
+- **`pub` dan keyword `class` opsional pada class** — deklarasi class
+  menerima prefix `pub` (`pub Name: Type {}`) sebagai export surface
+  module, dan keyword `class` boleh ditulis eksplisit
+  (`pub class Name: Type {}`, `class Name extends Parent {}`). Tanpa
+  keyword tetap sah dan menjadi bentuk default; formatter
+  mempertahankan keduanya.
+
+- **`children` pada `resources` (`rupa.view`)** — setiap elemen marker
+  membawa daftar marker yang berada di dalam html-nya (child langsung,
+  urut posisi), sehingga komponen/template bertingkat bisa dirangkai
+  tanpa parsing ulang body.
+
+- **Hot reload & alias import dari `.spec`** — parser `.spec` kini
+  mendukung key bertitik (`hot.reload`), list/map inline maupun multiline,
+  dan komentar `#` di dalamnya. `hot.reload` (default true) dan
+  `hot.list` mengatur file/direktori yang dipantau `rupa go dev`
+  (direktori rekursif untuk `*.rp`; kosong = `serve.rp` + entry).
+  `alias_paths` mendaftarkan `@nama` → direktori (template `{root}`),
+  dipakai resolver import dengan pencocokan berbatas segmen dan alias
+  terpanjang menang. Server gaya `http.createServer()` kini di-reload
+  penuh: semua server dihentikan, `serve.rp` dieksekusi ulang, lalu bind
+  kembali pada port yang sama.
+
+- **`modhelp(module?, NO_PRETTY?)`** — builtin global tanpa import untuk
+  introspeksi modul stdlib: `modhelp()` mencetak daftar modul,
+  `modhelp("http")` mencetak JSON pretty berisi `functions` (nama +
+  arity) dan `constants` (tipe/ukuran/nilai), sedangkan
+  `modhelp("http", NO_PRETTY)` mencetak satu baris. `NO_PRETTY` adalah
+  konstanta global `true`; modul tak dikenal = `ModuleError`.
+
+- **Route berparameter `:nama`** — `app.get('/card/:id', handler)` mengisi
+  `req.params.id` (string, belum di-decode); beberapa param per path
+  (`/user/:name/post/:id`) juga didukung. Rute exact selalu menang atas
+  pattern, lalu pattern dicoba sesuai urutan registrasi. Rute halaman `_`
+  melewati segmen `:param` saat mencari file (`/card/:id` →
+  `app/card/main.rp`). Path yang hanya cocok dengan method lain tetap 405.
+
+- **Key object berkutip** — `{"nama-key": nilai}` kini terdaftar dengan
+  key tanpa tanda kutip (unescape seperti string literal) di interpreter
+  maupun IR; akses lewat `obj["nama-key"]` juga bekerja di IR (dulu hanya
+  array). `a.x` tetap untuk key berbentuk identifier.
+
+- **`main()` halaman tanpa param + render sebagai statement** — halaman
+  app boleh `main()`, `main(req)`, atau `main(req, res)`; tanpa param,
+  `req`/`res` tersedia sebagai binding halaman. Body diambil dari
+  `res.body`, string hasil `return`, atau expression statement terakhir —
+  jadi `main(): void { render(...) }` sah tanpa `res.body =`/`return`
+  (yang bentrok dengan return type void). Handler route juga memakai
+  string hasil expression statement terakhir sebagai body.
+
+- **`http.createServer()` — app + route table (gaya Node)** —
+  `app.get/post/put/patch/delete/head/options(path, handler?)`, dengan
+  handler `(req, res)`, `(req)`, atau `()`. `app.listen(port, log?)` bind
+  di thread pemanggil (kegagalan bind jadi error Rupa, bukan server diam),
+  mencetak `log` (string atau fungsi), lalu memblokir seperti Node — tidak
+  perlu `thread.sleep()` dan `rupa go dev` otomatis mengambil alih server.
+  Route yang tidak ada menjawab `404`, path sama dengan method lain `405`;
+  body default `text/html`; `HEAD` mengirim header saja. Sekalian
+  konstanta ala Node yang bisa diterapkan: `http.METHODS`,
+  `http.STATUS_CODES` (juga dipakai untuk status text respons),
+  `http.maxHeaderSize`, `http.validateHeaderName`, dan
+  `http.validateHeaderValue` — `res.setHeader` memvalidasi nama/nilai yang
+  sama (CR/LF ditolak).
+
+- **Rute halaman otomatis: `app.get('/', _)`** — `_` (placeholder null
+  global) atau handler yang tidak diisi berarti file halaman dicari relatif
+  cwd: `/` → `app/main.rp`, `/about` → `app/about.rp` lalu
+  `app/about/main.rp`, `/a/b` → `app/a/b.rp` lalu `app/a/b/main.rp`.
+  Halaman di-parse ulang tiap request (simpan file = langsung dipakai) dan
+  `main(req, res)` dipanggil dengan konvensi yang sama seperti handler,
+  jadi `res.body` cukup diisi tanpa `return`. Handler yang `return` string
+  juga dipakai sebagai body bila `res.body` kosong.
+
+- **`serve.rp` dapat menentukan port dan mengambil alih server** — binding
+  `port = <angka>` di `serve.rp` menang atas `.spec.settings.port`; perubahan
+  port ikut diterapkan lewat rebind saat hot reload. Tanpa `handle`,
+  `serve.rp` boleh menjalankan server sendiri (`http.server(...)` atau loop
+  `net.accept`): runner tidak membuka listener, dan untuk `http.server`
+  runner hanya menjaga proses tetap hidup. Hot reload nonaktif di mode
+  ambil-alih.
+
+- **Import path `@` (relatif ke direktori kerja)** — `import x from @lib.util`
+  memuat `<cwd>/lib/util.rp`, berbeda dari `./`/`../` yang relatif ke file
+  pemanggil. Berlaku untuk semua bentuk import/export yang menerima `from`,
+  termasuk wildcard (`* as m`), selective, dan alias entry. Path tetap
+  ditulis `@...` di AST dan formatter.
 
 - **Buffer source dinamis untuk `-e` dan mode file** — `state->buffer`
   dan `input->content` sekarang tumbuh via `gcrealloc` mengikuti ukuran
