@@ -92,6 +92,15 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Argumen call multi-baris** — object/array literal multi-baris kini
+  boleh langsung menjadi argumen call: `g({\n a: 1\n})`, termasuk di RHS
+  assignment, `return`, call statement, method call, dan body `:`.
+  Span statement diperluas sampai delimiter tertutup
+  (`grammarCloseLineSpan`) alih-alih berhenti di pergantian baris, jadi
+  sisa properti tidak lagi dibaca sebagai statement liar (`SyntaxError`)
+  atau argumen diam-diam hilang (`return g({...})` mengembalikan nilai
+  salah).
+
 - **View engine: teks literal sebelum binding dan atribut direktif** —
   `applyBindings` dulu membuang teks literal sebelum `{{...}}` sehingga
   `<p>Halo {{nama}}</p>` kehilangan `<p>Halo `; sekarang prefix ikut.

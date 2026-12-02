@@ -1,0 +1,86 @@
+// Argumen call boleh object/array literal multi-baris.
+//
+// Dulu span statement dipotong di pergantian baris, sehingga `g({\n...\n})`
+// menyisakan properti object sebagai statement liar (SyntaxError) dan
+// `return g({...})` diam-diam mengembalikan nilai salah.
+
+pick(o): string {
+  return o.name
+}
+
+first(a) {
+  return a[0]
+}
+
+wrap(a, b): string {
+  return a + ":" + b
+}
+
+leaf(name, o): string {
+  return name + "=" + o.v
+}
+
+// RHS assignment dengan object multi-baris.
+x = pick({
+  name: "obj"
+})
+assertEq(x, "obj")
+
+// Array multi-baris sebagai argumen.
+y = first([
+  1,
+  2
+])
+assertEq(y, 1)
+
+// Rantai call bersarang (pola layout + page).
+z = wrap("t", leaf("l", {
+  v: 3
+}))
+assertEq(z, "t:l=3")
+
+// Return dengan object multi-baris.
+f(): string {
+  return pick({
+    name: "ret"
+  })
+}
+assertEq(f(), "ret")
+
+// Call statement (bukan assignment) dengan object multi-baris.
+box = { n: 0 }
+capture(o) {
+  box.n = o.v
+}
+capture({
+  v: 9
+})
+assertEq(box.n, 9)
+
+// Method call dengan object multi-baris.
+holder = new Object()
+holder.set("value", 0)
+setter(o) {
+  holder.set("value", o.v)
+}
+setter({
+  v: 11
+})
+assertEq(holder.get("value"), 11)
+
+// Body `:` satu baris juga menerima argumen multi-baris.
+if true: capture({
+  v: 13
+})
+assertEq(box.n, 13)
+
+// Object bertingkat di dalam argumen array.
+pickFirst(a): string {
+  return a[0].name
+}
+nested = pickFirst([
+  {
+    name: "n"
+  }
+])
+assertEq(nested, "n")

@@ -3,12 +3,11 @@ import renderPage from @lib.view
 import data from @lib.data
 
 pub main() {
-  slots = {
+  return page("Dokumentasi — Rupa", renderPage("docs", {
     modules: data.docs.modules,
     install: data.docs.install,
     structure: data.docs.structure,
     pageSample: data.docs.pageSample,
     run: data.docs.run
-  }
-  return page("Dokumentasi — Rupa", renderPage("docs", slots))
+  }))
 }

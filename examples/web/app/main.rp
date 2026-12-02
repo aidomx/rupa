@@ -3,10 +3,9 @@ import renderPage from @lib.view
 import data from @lib.data
 
 pub main() {
-  slots = {
+  return page("Rupa — bahasa pemrograman serbaguna", renderPage("landing", {
     features: data.features,
     steps: data.steps,
     codeSample: data.codeSample
-  }
-  return page("Rupa — bahasa pemrograman serbaguna", renderPage("landing", slots))
+  }))
 }

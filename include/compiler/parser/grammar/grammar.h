@@ -79,6 +79,13 @@ int grammarParseStatementBody(struct Request *r, int a, int b, int limit, int *p
 int grammarLineEnd(struct Token *t, int i);
 
 /**
+ * @brief Perpanjang batas statement `b` sampai kurung/kurawal/siku yang
+ *        dibuka di [a,b) tertutup (argumen multi-baris). Mengembalikan
+ *        posisi setelah penutup terluar, atau `limit` bila tidak seimbang.
+ */
+int grammarCloseLineSpan(struct Token *t, int a, int b, int limit);
+
+/**
  * @brief Cari index token penutup yang berpasangan dengan token pembuka di
  *        index `open` (menghitung depth bersarang).
  */
