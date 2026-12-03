@@ -41,7 +41,7 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- **View engine memakai jalur native `rupa.view2`** — `render`, `renderAll`,
+- **View engine memakai jalur native `rupa.rpx`** — `render`, `renderAll`,
   `renderDocument`, `renderHtml`, dan `resources.parse` kini didelegasikan
   ke modul native. API dan sintaks tidak berubah; buffer antara memakai
   `malloc`/`realloc`/`free`, jadi render berulang tidak lagi menumpuk arena
