@@ -76,6 +76,13 @@ bool gcregsettype(void *ptr, const char *type);
 void *gcregview(void *owner, size_t offset);
 void *gcregisview(void *addr);
 
+/* Collector konservatif (gc.c): menyapu blok registry yang tidak
+ * terjangkau dari stack/register/segmen-data. gcsuspend(delta) mencegah
+ * collection selama thread lain menjalankan kode Rupa. */
+void gccollect(void);
+void gcsetcollect(int on);
+void gcsuspend(int delta);
+
 // Utility functions (gc_extra.c)
 char *gcstrdup(const char *str);
 char *gcstrndup(const char *str, size_t n);
