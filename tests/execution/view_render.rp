@@ -1,4 +1,4 @@
-import renderHtml from rupa.view
+import resources as r, render, renderAll, renderDocument, renderHtml from rupa.view
 
 // Template dirakit dari potongan brace: string literal Rupa
 // menginterpolasi `{...}`, jadi `{{path}}` tidak bisa ditulis literal.
@@ -50,4 +50,25 @@ nesteddiv = "<div id=\"@outer\"><div class=\"inner\">" +
   "<span>tail</span></div>"
 assertEq(renderHtml(nesteddiv, {x: "ok"}),
   "<div id=\"@outer\"><div class=\"inner\"><p id=\"@p\">ok</p></div><span>tail</span></div>")
+
+// resources.parse kini memakai parser native; object hasilnya tetap bisa
+// dirender lewat renderAll/render/renderDocument.
+parsed = r.parse("<div id=\"@card\"><h1>" + o + o + "title" + c + c + "</h1></div>")
+assertEq(parsed.length, 1)
+assertEq(parsed[0].name, "card")
+assertEq(parsed[0].tag, "div")
+assertEq(renderAll(parsed[0], {title: "Hai"}),
+  "<div id=\"@card\"><h1>Hai</h1></div>")
+assertEq(render(parsed[0], "<b>x</b>"),
+  "<div id=\"@card\"><b>x</b></div>")
+assertEq(renderDocument(parsed[0], {title: "Hai"}),
+  "<!doctype html>\n<div id=\"@card\"><h1>Hai</h1></div>")
+
+// @first / @last tersedia di dalam repeat.
+flags = "<ul id=\"@flags\"><li id=\"@f\" repeat=\"items\">" +
+  o + o + "@index" + c + c + ":" + o + o + "@first" + c + c + ":" +
+  o + o + "@last" + c + c + "</li></ul>"
+assertEq(renderHtml(flags, {items: ["a", "b"]}),
+  "<ul id=\"@flags\"><li id=\"@f\">0:true:false</li>" +
+  "<li id=\"@f\">1:false:true</li></ul>")
 

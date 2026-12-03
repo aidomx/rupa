@@ -41,6 +41,13 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **View engine memakai jalur native `rupa.view2`** — `render`, `renderAll`,
+  `renderDocument`, `renderHtml`, dan `resources.parse` kini didelegasikan
+  ke modul native. API dan sintaks tidak berubah; buffer antara memakai
+  `malloc`/`realloc`/`free`, jadi render berulang tidak lagi menumpuk arena
+  GC. Benchmark template landing 3 KB, n=2000: ~8.2k render/detik (baseline
+  Node ~1.1k), RSS ~29 MB.
+
 - **Modul native `stdstring` menjadi `strings`** — `import strings from rupa`
   kini menjadi nama resmi modul string (`length`, `upper`, `lower`, `trim`,
   `contains`, `startsWith`, `endsWith`, `replace`, `split`, `reverse`,
