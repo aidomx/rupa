@@ -7,6 +7,8 @@ RuntimeValue valueNumber(long long value);
 RuntimeValue valueDecimal(double value);
 RuntimeValue valueBoolean(bool value);
 RuntimeValue valueString(const char *value);
+/* Teks LITERAL source (berkutip + escape) → nilai string ter-unescape. */
+RuntimeValue valueStringLiteral(const char *raw);
 RuntimeValue valueArray(RuntimeValue *items, int length);
 RuntimeValue valueFunction(RuntimeFunction *function);
 RuntimeValue valueObject(struct RuntimeObjectEntry *entries);
