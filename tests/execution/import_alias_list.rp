@@ -1,0 +1,19 @@
+// import_alias_list.rp — regresi: `as` di TENGAH daftar import.
+// Dulu `import a, b, c as d from X` hanya mengikat entry pertama lalu
+// membuang sisanya (flat parser menolak karena token setelah nama
+// pertama COMMA, old parser berhenti di `as`), sehingga a/b/d undefined.
+import renderHtml, renderAll, resources as res from rupa.view
+
+assertEq(type(renderHtml), "function")
+assertEq(type(renderAll), "function")
+assertEq(type(res), "object")
+assertEq(type(res.parse), "function")
+
+// Bentuk yang sama untuk stdlib root.
+import fs, strings as st from rupa
+
+assertEq(type(fs), "object")
+assertEq(type(st), "object")
+assertEq(type(st.charCount), "native")
+
+print("import alias list OK\n")

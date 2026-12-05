@@ -1,0 +1,114 @@
+// Unit test modul markdown (pure Rupa, rupamod/markdown).
+import markdown from rupa
+
+/* ==================== escape ==================== */
+
+assertEq(markdown.escape("<b>&\"'"), "&lt;b&gt;&amp;&quot;&#39;")
+assertEq(markdown.escape("aman"), "aman")
+assertEq(markdown.escape(""), "")
+
+/* ==================== inline ==================== */
+
+assertEq(markdown.inline("**tebal**"), "<strong>tebal</strong>")
+assertEq(markdown.inline("__tebal__"), "<strong>tebal</strong>")
+assertEq(markdown.inline("*miring*"), "<em>miring</em>")
+assertEq(markdown.inline("_miring_"), "<em>miring</em>")
+assertEq(markdown.inline("~~coret~~"), "<del>coret</del>")
+assertEq(markdown.inline("`kode <x>`"), "<code>kode &lt;x&gt;</code>")
+assertEq(markdown.inline("[Rupa](https://rupa.dev)"), "<a href=\"https://rupa.dev\">Rupa</a>")
+assertEq(markdown.inline("![logo](a.png)"), "<img src=\"a.png\" alt=\"logo\">")
+
+// Teks biasa di-escape, hanya tag hasil modul yang mentah.
+assertEq(markdown.inline("1 < 2 & 3 > 2"), "1 &lt; 2 &amp; 3 &gt; 2")
+
+// Backslash membuat marker jadi literal.
+assertEq(markdown.inline("\\*bukan miring\\*"), "*bukan miring*")
+assertEq(markdown.inline("\\`bukan kode\\`"), "`bukan kode`")
+
+// Marker tanpa penutup dibiarkan apa adanya.
+assertEq(markdown.inline("**tanpa penutup"), "**tanpa penutup")
+
+// Garis bawah di tengah kata tidak dianggap emphasis.
+assertEq(markdown.inline("snake_case_name"), "snake_case_name")
+assertEq(markdown.inline("_tepat_"), "<em>tepat</em>")
+
+// Dua spasi + newline = hard break.
+assertEq(markdown.inline("satu  \ndua"), "satu<br>\ndua")
+assertEq(markdown.inline("satu\ndua"), "satu\ndua")
+
+// Inline bersarang.
+assertEq(markdown.inline("**tebal *miring***"), "<strong>tebal <em>miring</em></strong>")
+
+/* ==================== block: heading & hr ==================== */
+
+assertEq(markdown.render("# Judul"), "<h1>Judul</h1>")
+assertEq(markdown.render("### Judul"), "<h3>Judul</h3>")
+assertEq(markdown.render("###### Judul"), "<h6>Judul</h6>")
+assertEq(markdown.render("####### bukan heading"), "<p>####### bukan heading</p>")
+assertEq(markdown.render("#Tag tanpa spasi"), "<p>#Tag tanpa spasi</p>")
+
+assertEq(markdown.render("---"), "<hr>")
+assertEq(markdown.render("***"), "<hr>")
+assertEq(markdown.render("___"), "<hr>")
+assertEq(markdown.render("--"), "<p>--</p>")
+
+/* ==================== block: paragraf ==================== */
+
+assertEq(markdown.render("Halo dunia"), "<p>Halo dunia</p>")
+
+// Baris bersambung dalam satu paragraf.
+assertEq(markdown.render("baris satu\nbaris dua"), "<p>baris satu\nbaris dua</p>")
+
+// Baris kosong memisahkan paragraf.
+assertEq(markdown.render("satu\n\ndua"), "<p>satu</p>\n<p>dua</p>")
+
+// Leading space pada baris paragraf dibuang.
+assertEq(markdown.render("   menjorok"), "<p>menjorok</p>")
+
+// \r\n dinormalkan.
+assertEq(markdown.render("satu\r\n\r\ndua"), "<p>satu</p>\n<p>dua</p>")
+
+/* ==================== block: list ==================== */
+
+assertEq(markdown.render("- satu\n- dua"), "<ul><li>satu</li><li>dua</li></ul>")
+assertEq(markdown.render("* satu\n+ dua"), "<ul><li>satu</li><li>dua</li></ul>")
+assertEq(markdown.render("1. satu\n2. dua"), "<ol><li>satu</li><li>dua</li></ol>")
+assertEq(markdown.render("- **tebal** dan `kode`"),
+         "<ul><li><strong>tebal</strong> dan <code>kode</code></li></ul>")
+
+// List berbeda jenis tidak digabung.
+assertEq(markdown.render("- satu\n1. dua"), "<ul><li>satu</li></ul>\n<ol><li>dua</li></ol>")
+
+/* ==================== block: blockquote ==================== */
+
+assertEq(markdown.render("> kutipan"), "<blockquote>\n<p>kutipan</p>\n</blockquote>")
+assertEq(markdown.render("> **satu**\n> dua"),
+         "<blockquote>\n<p><strong>satu</strong>\ndua</p>\n</blockquote>")
+
+/* ==================== block: fenced code ==================== */
+
+assertEq(markdown.render("```\nprint(1)\n```"), "<pre><code>print(1)</code></pre>")
+assertEq(markdown.render("```rupa\nprint(\"<x>\")\n```"),
+         "<pre><code class=\"language-rupa\">print(&quot;&lt;x&gt;&quot;)</code></pre>")
+assertEq(markdown.render("~~~\na\nb\n~~~"), "<pre><code>a\nb</code></pre>")
+
+// Di dalam fence, markdown tidak diproses.
+assertEq(markdown.render("```\n# bukan heading\n```"),
+         "<pre><code># bukan heading</code></pre>")
+
+/* ==================== dokumen campuran ==================== */
+
+doc = "# Halo\n\nTeks **tebal** dan [tautan](https://rupa.dev).\n\n- satu\n- dua\n\n```\nkode\n```\n"
+expected = "<h1>Halo</h1>\n" +
+           "<p>Teks <strong>tebal</strong> dan <a href=\"https://rupa.dev\">tautan</a>.</p>\n" +
+           "<ul><li>satu</li><li>dua</li></ul>\n" +
+           "<pre><code>kode</code></pre>"
+assertEq(markdown.render(doc), expected)
+
+/* ==================== input kosong ==================== */
+
+assertEq(markdown.render(""), "")
+assertEq(markdown.render("   \n\n  "), "")
+assertEq(markdown.render(null), "")
+
+print("markdown: all assertions passed")

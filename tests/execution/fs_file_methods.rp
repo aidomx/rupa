@@ -1,0 +1,27 @@
+// Method pada handle file — bentuk `open(path).read()` ala Python.
+import fs from rupa
+
+path = "/tmp/rupa_fs_methods.txt"
+fs.write(path, "alpha\nbeta\ngamma")
+
+f = fs.open(path)
+assertEq(f.read(5), "alpha")
+f.seek(0)
+assertEq(f.readLine(), "alpha")
+assertEq(f.readLine(), "beta")
+assertEq(f.read(), "gamma")
+assertEq(f.read(), "")
+f.close()
+
+// Chain langsung tanpa variabel handle.
+assertEq(fs.open(path).read(), "alpha\nbeta\ngamma")
+
+// write lewat method handle.
+w = fs.openMode("/tmp/rupa_fs_methods_out.txt", "w")
+assertEq(w.write("halo"), 4)
+w.close()
+assertEq(fs.open("/tmp/rupa_fs_methods_out.txt").read(), "halo")
+
+fs.remove(path)
+fs.remove("/tmp/rupa_fs_methods_out.txt")
+print("fs_file_methods: all assertions passed")
