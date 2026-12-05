@@ -1,0 +1,130 @@
+// ============================================
+// Search — pencarian teks murni bahasa Rupa
+// ============================================
+//
+//   rupa examples/search "Siapa kakak Rose?"
+//   rupa examples/search "di mana Rose tinggal" 5
+//
+// Korpus dibaca dari docs/ (satu dokumen per file .txt, baris pertama
+// judul). Setiap dokumen di-tokenisasi, lalu query diberi skor TF-IDF
+// sederhana; hasil teratas menampilkan kalimat yang paling relevan.
+
+import fs, os, process, strings from rupa
+import normalize, tokenize from ./modules.text
+import search, bestSentence from ./modules.rank
+
+corpusDir = os.scriptdir() + "/docs"
+
+/* Baca semua *.txt di docs/. Judul = baris pertama yang tidak kosong;
+ * sisanya badan dokumen. */
+loadCorpus(dir) {
+  nama = os.listdir(dir)
+  docs = []
+  i = 0
+  while i < len(nama) {
+    file = nama[i]
+    if file.endsWith(".txt") {
+      path = dir + "/" + file
+      baris = fs.read(path).split("\n")
+      judul = ""
+      badanBaris = []
+      dapatJudul = false
+      k = 0
+      while k < len(baris) {
+        b = baris[k].trim()
+        if !dapatJudul && b != "" {
+          judul = b
+          dapatJudul = true
+        } else if dapatJudul && b != "" {
+          badanBaris.push(b)
+        }
+        k += 1
+      }
+      badan = strings.join(badanBaris, " ")
+      docs.push({
+        title: judul,
+        file: file,
+        path: path,
+        body: badan,
+        tokens: tokenize(judul + " " + badan),
+        titleTokens: tokenize(judul),
+        normalized: normalize(badan)
+      })
+    }
+    i += 1
+  }
+  return docs
+}
+
+usage(docs) {
+  println("")
+  println("Pencarian dokumen — contoh view/search murni Rupa")
+  println("")
+  println("  rupa examples/search \"Siapa kakak Rose?\"")
+  println("  rupa examples/search \"di mana Rose tinggal\" 5")
+  println("")
+  println("Korpus (%d dokumen di %s):", len(docs), corpusDir)
+  i = 0
+  while i < len(docs) {
+    println("  - %s  (%s)", docs[i].title, docs[i].file)
+    i += 1
+  }
+  println("")
+}
+
+docs = loadCorpus(corpusDir)
+
+/* Argumen setelah query yang berupa angka = jumlah hasil (maks 50).
+ * Opsi berawalan '-' tidak dipakai karena CLI memperlakukannya sebagai
+ * opsi rupa; gunakan `rupa help` untuk daftar opsi. */
+args = process.args()
+limit = 3
+batas = len(args)
+if batas >= 2 {
+  n = toNumber(args[batas - 1])
+  if n != null && n >= 1 && n <= 50 {
+    limit = n
+    batas -= 1
+  }
+}
+
+kataQuery = []
+i = 0
+while i < batas {
+  kataQuery.push(args[i])
+  i += 1
+}
+
+query = strings.join(kataQuery, " ").trim()
+
+if query == "" {
+  usage(docs)
+  return
+}
+
+hasil = search(docs, query, limit)
+
+println("")
+println("Query  : %s", query)
+println("Korpus : %d dokumen, %d hasil", len(docs), len(hasil))
+println("")
+
+if len(hasil) == 0 {
+  println("Tidak ada dokumen yang cocok.")
+  println("Coba kata lain, atau lihat daftar korpus dengan --help.")
+  return
+}
+
+i = 0
+while i < len(hasil) {
+  r = hasil[i]
+  println("%d. %s   (skor %.2f)", i + 1, r.doc.title, r.score)
+  println("   %s", bestSentence(r.doc, query))
+  println("   %s", r.doc.file)
+  if i + 1 < len(hasil) {
+    println("")
+  }
+  i += 1
+}
+
+println("")

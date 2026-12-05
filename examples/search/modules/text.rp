@@ -1,0 +1,82 @@
+// ============================================
+// text.rp — normalisasi, tokenisasi, kalimat
+// ============================================
+//
+// Semua fungsi murni Rupa: hanya memakai modul `regex` dan `strings`.
+// Method string belum punya API regex, tetapi modul `regex` (POSIX ERE)
+// tersedia — dipakai untuk membersihkan tanda baca dan memecah kata.
+
+import regex, strings from rupa
+
+/* Kata tanya dan kata sambung dibuang saat tokenisasi: kata-kata ini
+ * muncul di hampir semua dokumen sehingga tidak membedakan hasil. */
+stopwords = [
+  "a", "adalah", "apa", "apakah", "atau", "bagaimana", "bahwa", "berapa",
+  "dan", "dari", "di", "dengan", "dimana", "ini", "itu", "kah", "ke", "kok",
+  "mengapa", "pada", "sih", "siapa", "the", "to", "untuk", "yang"
+]
+
+/* Selain huruf dan angka diganti spasi, supaya "Rose?" dan "Rose"
+ * menghasilkan token yang sama. */
+bukanKata = "[^[:alnum:]]+"
+
+pub normalize(teks) {
+  return regex.replace(bukanKata, teks.lower(), " ", true).trim()
+}
+
+/* Token = kata bermakna (stopword dibuang), huruf kecil, tanpa tanda baca. */
+pub tokenize(teks) {
+  kata = regex.split("[[:space:]]+", normalize(teks))
+  hasil = []
+  i = 0
+  while i < len(kata) {
+    w = kata[i].trim()
+    if w != "" && !isStopword(w) {
+      hasil.push(w)
+    }
+    i += 1
+  }
+  return hasil
+}
+
+/* "kakak rose" → true kalau seluruh kata ada di teks. Dipakai untuk
+ * bonus frasa: pencarian yang persis urut lebih relevan. */
+pub hasPhrase(teks, frasa) {
+  if frasa == "" {
+    return false
+  }
+  return teks.indexOf(frasa) >= 0
+}
+
+/* Pecah teks jadi kalimat. Titik/tanya/seru yang diikuti spasi dianggap
+ * batas kalimat; baris baru juga memisahkan. Kalimat dipakai untuk
+ * menampilkan kutipan jawaban, bukan untuk skor. */
+pub sentences(teks) {
+  t = strings.replaceAll(teks, ". ", ".\n")
+  t = strings.replaceAll(t, "? ", "?\n")
+  t = strings.replaceAll(t, "! ", "!\n")
+  baris = strings.split(t, "\n")
+  hasil = []
+  i = 0
+  while i < len(baris) {
+    b = baris[i].trim()
+    if b != "" {
+      hasil.push(b)
+    }
+    i += 1
+  }
+  return hasil
+}
+
+isStopword(kata) {
+  i = 0
+  while i < len(stopwords) {
+    if stopwords[i] == kata {
+      return true
+    }
+    i += 1
+  }
+  return false
+}
+
+export normalize, tokenize, hasPhrase, sentences

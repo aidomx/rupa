@@ -1,0 +1,176 @@
+// ============================================
+// rank.rp — bobot TF-IDF sederhana + kutipan jawaban
+// ============================================
+//
+// Peringkat ditentukan dua hal, berurutan:
+//
+//   cakupan = berapa kata kunci BERBEDA yang muncul di dokumen
+//   skor    = bobot TF-IDF sederhana:
+//               tf    = berapa kali kata muncul (jenuh setelah 1)
+//               idf   = 1 + (N - df) / N  → kata langka lebih bernilai
+//               judul = kata di judul menambah 2 x idf
+//               frasa = query persis berurutan menambah 3
+//
+// Cakupan didahulukan supaya dokumen yang memuat dua kata kunci selalu
+// di atas dokumen yang hanya mengulang satu kata. Tanpa log/akar: cukup
+// aritmetika biasa, dan hasilnya mudah dijelaskan di README.
+
+import strings from rupa
+import normalize, tokenize, hasPhrase, sentences from ./text
+
+/* Jumlah kemunculan `kata` di array token. */
+countTerm(tokens, kata) {
+  n = 0
+  i = 0
+  while i < len(tokens) {
+    if tokens[i] == kata {
+      n += 1
+    }
+    i += 1
+  }
+  return n
+}
+
+/* Buang kata kunci ganda supaya "rose rose" tidak dihitung dua kali. */
+uniqueTerms(kata) {
+  hasil = []
+  i = 0
+  while i < len(kata) {
+    if countTerm(hasil, kata[i]) == 0 {
+      hasil.push(kata[i])
+    }
+    i += 1
+  }
+  return hasil
+}
+
+/* Urutkan: cakupan menurun, lalu skor menurun (insertion sort). */
+sortByScore(hasil) {
+  i = 1
+  while i < len(hasil) {
+    v = hasil[i]
+    j = i - 1
+    while j >= 0 && (hasil[j].coverage < v.coverage ||
+                     (hasil[j].coverage == v.coverage && hasil[j].score < v.score)) {
+      hasil[j + 1] = hasil[j]
+      j -= 1
+    }
+    hasil[j + 1] = v
+    i += 1
+  }
+  return hasil
+}
+
+/* Kalimat yang paling banyak memuat kata kunci; kalau ada frasa utuh,
+ * kalimat itu yang dipilih supaya jawaban terbaca langsung. */
+pub bestSentence(doc, query) {
+  daftarKunci = uniqueTerms(tokenize(query))
+  frasa = strings.join(daftarKunci, " ")
+  daftar = sentences(doc.body)
+  if len(daftar) == 0 {
+    return doc.body.trim()
+  }
+
+  best = daftar[0]
+  bestScore = -1
+  bestUnik = -1
+  i = 0
+  while i < len(daftar) {
+    kalimat = daftar[i]
+    skor = 0
+    if hasPhrase(normalize(kalimat), frasa) {
+      skor += 100
+    }
+    kata = tokenize(kalimat)
+    unik = 0
+    k = 0
+    while k < len(daftarKunci) {
+      n = countTerm(kata, daftarKunci[k])
+      skor += n
+      if n > 0 {
+        unik += 1
+      }
+      k += 1
+    }
+    /* Seri: kalimat yang memuat lebih banyak kata kunci berbeda menang. */
+    if skor > bestScore || (skor == bestScore && unik > bestUnik) {
+      bestScore = skor
+      bestUnik = unik
+      best = kalimat
+    }
+    i += 1
+  }
+  return best
+}
+
+/* Kembalikan array { doc, score } terurut, maksimal `limit` entri. */
+pub search(docs, query, limit) {
+  terms = uniqueTerms(tokenize(query))
+  total = len(docs)
+  hasil = []
+
+  if total == 0 || len(terms) == 0 {
+    return hasil
+  }
+
+  frasa = strings.join(terms, " ")
+
+  i = 0
+  while i < total {
+    doc = docs[i]
+    skor = 0.0
+    cocok = 0
+
+    t = 0
+    while t < len(terms) {
+      kata = terms[t]
+
+      /* df = berapa dokumen memuat kata ini. */
+      df = 0
+      d = 0
+      while d < total {
+        if countTerm(docs[d].tokens, kata) > 0 {
+          df += 1
+        }
+        d += 1
+      }
+
+      tf = countTerm(doc.tokens, kata)
+      if tf > 0 {
+        cocok += 1
+        idf = 1.0 + 1.0 * (total - df) / total
+        /* tf jenuh: 1 + 0.5 x (tf - 1), supaya satu kata yang diulang
+         * puluhan kali tidak mendominasi. */
+        skor += (1.0 + 0.5 * (tf - 1)) * idf
+        if countTerm(doc.titleTokens, kata) > 0 {
+          skor += 2.0 * idf
+        }
+      }
+      t += 1
+    }
+
+    if hasPhrase(doc.normalized, frasa) {
+      skor += 3.0
+    }
+
+    if skor > 0 {
+      hasil.push({ doc: doc, score: skor, coverage: cocok })
+    }
+    i += 1
+  }
+
+  sortByScore(hasil)
+
+  if len(hasil) <= limit {
+    return hasil
+  }
+  potong = []
+  i = 0
+  while i < limit {
+    potong.push(hasil[i])
+    i += 1
+  }
+  return potong
+}
+
+export bestSentence, search
