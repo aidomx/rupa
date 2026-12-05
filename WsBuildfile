@@ -8,7 +8,7 @@ projects = bade, core, rupamod
 
 # Pengaturan global
 compiler = gcc, clang
-flags = Wall, Wextra, MMD, MP
+flags = Wall, Wextra, MMD, MP, O2
 headers.each = I.
 library.default = ssl, crypto
 library.linux = m, pthread

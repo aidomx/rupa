@@ -4,7 +4,7 @@ build
 compile_commands.json
 dist
 lib
-modules
+/modules
 .satria
 *.rupa.gen.c
 
@@ -39,4 +39,6 @@ todos
 examples/*
 !calculator
 !web
+!examples/search
+!examples/search/**
 experiment
