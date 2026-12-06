@@ -39,9 +39,9 @@ todos
 examples/*
 !calculator
 !classweb
-!examples/classweb/app/lib/
-!examples/classweb/app/lib/**
 examples/classweb/public/*.css
+# *.rpx adalah view: hanya di res/, bukan logic di app/
+**/app/**/*.rpx
 !web
 !examples/search
 !examples/search/**

@@ -1,5 +1,5 @@
 import http, spec, fs from rupa
-import buildCss from @app.lib.style
+import style from rupa.view
 
 /* Alur CSS: styles/style.rpx adalah sumber tunggal, lalu di-build menjadi
  * public/style.css saat dev server mulai. File hasil build tidak diedit
@@ -9,7 +9,7 @@ if root == null { root = "." }
 
 styleSource = root + "/styles/style.rpx"
 if fs.exists(styleSource) {
-  fs.write(root + "/public/style.css", buildCss(fs.read(styleSource)))
+  fs.write(root + "/public/style.css", style.buildCss(fs.read(styleSource)))
 }
 
 app = http.createServer()
