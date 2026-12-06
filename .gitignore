@@ -39,6 +39,9 @@ todos
 examples/*
 !calculator
 !classweb
+!examples/classweb/app/lib/
+!examples/classweb/app/lib/**
+examples/classweb/public/*.css
 !web
 !examples/search
 !examples/search/**

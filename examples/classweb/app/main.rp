@@ -1,11 +1,11 @@
-import resources, render, renderAll from rupa.view
+import resources, renderAll from rupa.view
 
 // Field form dimodelkan seperti struct/class (pola tests/syntax/class_input.rp),
 // lalu diisi dari req.form — body application/x-www-form-urlencoded yang
 // sudah di-decode server (termasuk '+' → spasi dan %XX).
 //
-// Markup sepenuhnya di res/components/ (SOC): app/ hanya menyediakan data
-// dan alur request, tidak menulis HTML.
+// Markup sepenuhnya di res/components/, CSS sepenuhnya dibangun dari
+// styles/style.rpx. app/ hanya menyediakan data dan alur request (SOC).
 FormData {
   name: string
   message: string
@@ -24,9 +24,11 @@ pub class main: FormData {
         name: this.get("name"),
         message: this.get("message")
       })
-      return render(resources.id.root, result)
+      return renderAll(resources.id.root, { content: result })
     }
 
-    return render(resources.id.root, resources.id.form.html)
+    return renderAll(resources.id.root, {
+      content: resources.id.form.html
+    })
   }
 }

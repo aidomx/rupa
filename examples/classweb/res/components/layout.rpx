@@ -1,2 +1,4 @@
-<layout id="@root" style="relative">
+<layout id="@root" class="Page">
+  <link rel="stylesheet" href="/assets/style.css">
+  <main id="@content"></main>
 </layout>

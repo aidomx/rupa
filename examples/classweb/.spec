@@ -12,6 +12,8 @@ settings: { host: "127.0.0.1", port: 8000, protocol: http }
 hot.reload: true
 hot.list: [
   "app",
+  "res",
+  "styles",
   "serve.rp"
 ]
 

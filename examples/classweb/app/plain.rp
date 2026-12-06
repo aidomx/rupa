@@ -1,6 +1,8 @@
-import resources, render from rupa.view
+import resources, renderAll from rupa.view
 
 // Entry point function: didukung setara dengan class main.
 main() {
-  return render(resources.id.root, "Hello world from function main!")
+  return renderAll(resources.id.root, {
+    content: "Hello world from function main!"
+  })
 }

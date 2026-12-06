@@ -1,4 +1,16 @@
-import http, spec from rupa
+import http, spec, fs from rupa
+import buildCss from @app.lib.style
+
+/* Alur CSS: styles/style.rpx adalah sumber tunggal, lalu di-build menjadi
+ * public/style.css saat dev server mulai. File hasil build tidak diedit
+ * tangan; ubah style.rpx lalu simpan (hot reload "styles") untuk rebuild. */
+root = spec.root
+if root == null { root = "." }
+
+styleSource = root + "/styles/style.rpx"
+if fs.exists(styleSource) {
+  fs.write(root + "/public/style.css", buildCss(fs.read(styleSource)))
+}
 
 app = http.createServer()
 
@@ -9,5 +21,8 @@ app.post("/")
 
 /* Rute function main tetap didukung, terpisah dari class main. */
 app.get("/plain")
+
+/* Aset hasil build: /assets/style.css → public/style.css. */
+app.static("/assets", "public")
 
 app.listen(spec.settings.port, "Server running on http://{{spec.settings.host}}:{{spec.settings.port}}")

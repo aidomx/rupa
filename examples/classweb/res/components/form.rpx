@@ -1,5 +1,6 @@
-<form id="@form" method="POST" action="/">
-  <label>Nama <input type="text" name="name" placeholder="Nama" required></label>
-  <label>Pesan <textarea name="message" placeholder="Pesan" required></textarea></label>
-  <button type="submit">Kirim</button>
+<form id="@form" class="Form" method="POST" action="/">
+  <h1 class="Title">Form Rupa</h1>
+  <label class="Field">Nama <input class="Input" type="text" name="name" placeholder="Nama" required></label>
+  <label class="Field">Pesan <textarea class="Input" name="message" placeholder="Pesan" required></textarea></label>
+  <button class="Button" type="submit">Kirim</button>
 </form>
