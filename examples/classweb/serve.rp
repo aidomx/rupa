@@ -1,0 +1,13 @@
+import http, spec from rupa
+
+app = http.createServer()
+
+/* Halaman otomatis: rute "/" memakai app/main.rp untuk GET (form)
+ * dan POST (menangkap isi form lewat req.form). */
+app.get("/")
+app.post("/")
+
+/* Rute function main tetap didukung, terpisah dari class main. */
+app.get("/plain")
+
+app.listen(spec.settings.port, "Server running on http://{{spec.settings.host}}:{{spec.settings.port}}")

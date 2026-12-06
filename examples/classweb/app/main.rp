@@ -1,0 +1,41 @@
+import resources, render, renderHtml from rupa.view
+
+// Field form dimodelkan seperti struct/class (pola tests/syntax/class_input.rp),
+// lalu diisi dari req.form — body application/x-www-form-urlencoded yang
+// sudah di-decode server (termasuk '+' → spasi dan %XX).
+FormData {
+  name: string
+  message: string
+}
+
+pub class main: FormData {
+  construct() {
+    if req.method == "POST" {
+      this.set({
+        name: req.form.name,
+        message: req.form.message
+      })
+
+      // `{{...}}` harus dirakit dari potongan brace: string literal Rupa
+      // menginterpolasi `{...}`, jadi template tidak bisa ditulis literal.
+      o = "{"
+      c = "}"
+      template = "<h2>Halo " + o + o + "name" + c + c + "!</h2>" +
+        "<p>" + o + o + "message" + c + c + "</p>" +
+        "<p><a href=\"/\">Kembali</a></p>"
+
+      // Binding {{...}} auto-escape, jadi input user tidak menyuntik HTML.
+      return render(resources.id.root, renderHtml(template, {
+        name: this.get("name"),
+        message: this.get("message")
+      }))
+    }
+
+    form = "<form method=\"POST\" action=\"/\">" +
+      "<label>Nama <input type=\"text\" name=\"name\" required></label>" +
+      "<label>Pesan <textarea name=\"message\" required></textarea></label>" +
+      "<button type=\"submit\">Kirim</button>" +
+      "</form>"
+    return render(resources.id.root, form)
+  }
+}

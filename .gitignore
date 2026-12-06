@@ -38,6 +38,7 @@ todos
 !examples/web/app/lib/**
 examples/*
 !calculator
+!classweb
 !web
 !examples/search
 !examples/search/**
