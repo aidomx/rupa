@@ -1,0 +1,5 @@
+<section id="@result">
+  <h2>Halo {{name}}!</h2>
+  <p>{{message}}</p>
+  <p><a href="/">Kembali</a></p>
+</section>

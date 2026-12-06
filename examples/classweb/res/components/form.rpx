@@ -1,0 +1,5 @@
+<form id="@form" method="POST" action="/">
+  <label>Nama <input type="text" name="name" placeholder="Nama" required></label>
+  <label>Pesan <textarea name="message" placeholder="Pesan" required></textarea></label>
+  <button type="submit">Kirim</button>
+</form>
