@@ -25,4 +25,7 @@ app.get("/plain")
 /* Aset hasil build: /assets/style.css → public/style.css. */
 app.static("/assets", "public")
 
+/* Gambar rpx: @image#nama → /images/nama, selalu dari res/images/. */
+app.static("/images", root + "/res/images")
+
 app.listen(spec.settings.port, "Server running on http://{{spec.settings.host}}:{{spec.settings.port}}")
