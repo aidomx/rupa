@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="rupa_logo.webp" alt="Rupa logo" width="320">
+</p>
+
 # Memulai dengan Rupa
 
 [![Docs](https://img.shields.io/badge/docs-rupadocs-blue)](https://aidomx.github.io/rupadocs/)
