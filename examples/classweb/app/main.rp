@@ -4,8 +4,8 @@ import resources, renderAll from rupa.view
 // lalu diisi dari req.form — body application/x-www-form-urlencoded yang
 // sudah di-decode server (termasuk '+' → spasi dan %XX).
 //
-// Markup sepenuhnya di res/components/, CSS sepenuhnya dibangun dari
-// styles/style.rpx. app/ hanya menyediakan data dan alur request (SOC).
+// Markup sepenuhnya di res/components/, CSS default di styles/global.css.
+// app/ hanya menyediakan data dan alur request (SOC).
 FormData {
   name: string
   message: string
