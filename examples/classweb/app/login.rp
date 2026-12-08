@@ -1,0 +1,21 @@
+import resources, renderAll from rupa.view
+
+// Controller string di serve.rp:
+//   app.get("/login", "Login")                  -> construct()
+//   app.post("/login", "Login.handlerSubmit")   -> handlerSubmit()
+//
+// Modul "Login" merujuk app/login.rp. Markup tetap di res/components/.
+pub class main {
+  construct() {
+    return renderAll(resources.id.root, {
+      content: resources.id.loginForm.html
+    })
+  }
+
+  handlerSubmit() {
+    result = renderAll(resources.id.loginResult, {
+      name: req.form.name
+    })
+    return renderAll(resources.id.root, { content: result })
+  }
+}

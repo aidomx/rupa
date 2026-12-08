@@ -15,6 +15,11 @@ app.post("/")
 /* Rute function main tetap didukung, terpisah dari class main. */
 app.get("/plain")
 
+/* Controller string: modul "Login" merujuk app/login.rp.
+ * GET menjalankan construct(), POST memanggil handlerSubmit(). */
+app.get("/login", "Login")
+app.post("/login", "Login.handlerSubmit")
+
 /* CSS default: /styles/global.css → styles/global.css. */
 app.static("/styles", root + "/styles")
 

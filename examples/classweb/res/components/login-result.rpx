@@ -1,0 +1,4 @@
+<section id="@loginResult">
+  <h2 class="Title">Selamat datang, {{name}}!</h2>
+  <p><a href="/login">Kembali</a></p>
+</section>

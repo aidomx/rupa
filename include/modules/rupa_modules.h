@@ -58,6 +58,11 @@ InterpreterResult httpValidateHeaderValue(int argc, RuntimeValue *argv, RuntimeE
  * Body respons dibaca pemanggil dari `res` (field ditulis balik in-place). */
 bool pageRun(const char *route, RuntimeValue req, RuntimeValue res, Error *error);
 
+/* Route handler string: `Login` → app/login.rp (main/construct), dan
+ * `Login.handlerSubmit` → method/fungsi handlerSubmit di file yang sama.
+ * true bila file ditemukan; handler yang hilang menghasilkan res 500. */
+bool pageRunSpec(const char *spec, RuntimeValue req, RuntimeValue res, Error *error);
+
 /* ---- AST Factory (shared between factory.c and factory_nodes.c) ---- */
 int *copyIds(const int *ids, int length);
 

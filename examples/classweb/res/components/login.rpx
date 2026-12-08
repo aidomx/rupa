@@ -1,0 +1,5 @@
+<form id="@loginForm" class="Form" method="POST" action="/login">
+  <h1 class="Title">Login</h1>
+  <label class="Field">Nama <input class="Input" type="text" name="name" placeholder="Nama" required></label>
+  <button class="Button" type="submit">Masuk</button>
+</form>
