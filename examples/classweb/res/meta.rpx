@@ -1,0 +1,6 @@
+# Meta global classweb. Diterjemahkan otomatis ke tag <meta>.
+# content = charset, view = viewport.
+content = "UTF-8"
+view = { "content": "width=device-width, initial-scale=1" }
+description = "Contoh aplikasi Rupa: form POST, view engine, dan CSS default."
+theme-color = "#2563eb"

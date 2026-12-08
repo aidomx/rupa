@@ -1,4 +1,5 @@
 <layout id="@root" class="Page">
+  {{{meta}}}
   <link rel="stylesheet" href="/styles/global.css">
   <image class="Logo" src="@image#rupa_logo.webp" alt="rupa logo" />
   <main id="@content"></main>
