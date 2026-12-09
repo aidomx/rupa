@@ -96,6 +96,30 @@ assertEq(markdown.render("~~~\na\nb\n~~~"), "<pre><code>a\nb</code></pre>")
 assertEq(markdown.render("```\n# bukan heading\n```"),
          "<pre><code># bukan heading</code></pre>")
 
+/* ==================== block: tabel ==================== */
+
+assertEq(markdown.render("| a | b |\n|---|---|\n| 1 | 2 |"),
+         "<table>\n<thead><tr><th>a</th><th>b</th></tr></thead>\n" +
+         "<tbody>\n<tr><td>1</td><td>2</td></tr>\n</tbody>\n</table>")
+
+// Tanpa pipe pinggir + alignment.
+assertEq(markdown.render("a | b\n:--- | ---:\nc | d"),
+         "<p>a | b\n:--- | ---:\nc | d</p>")
+assertEq(markdown.render("| kiri | tengah | kanan |\n|:---|:---:|---:|\n| 1 | 2 | 3 |"),
+         "<table>\n<thead><tr><th align=\"left\">kiri</th>" +
+         "<th align=\"center\">tengah</th><th align=\"right\">kanan</th></tr></thead>\n" +
+         "<tbody>\n<tr><td align=\"left\">1</td><td align=\"center\">2</td>" +
+         "<td align=\"right\">3</td></tr>\n</tbody>\n</table>")
+
+// Sel mendukung inline dan di-escape.
+assertEq(markdown.render("| `a` | **b** |\n|---|---|\n| <x> | [l](u) |"),
+         "<table>\n<thead><tr><th><code>a</code></th>" +
+         "<th><strong>b</strong></th></tr></thead>\n<tbody>\n" +
+         "<tr><td>&lt;x&gt;</td><td><a href=\"u\">l</a></td></tr>\n</tbody>\n</table>")
+
+// Tanpa baris pemisah bukan tabel.
+assertEq(markdown.render("| a | b |\n| c | d |"), "<p>| a | b |\n| c | d |</p>")
+
 /* ==================== dokumen campuran ==================== */
 
 doc = "# Halo\n\nTeks **tebal** dan [tautan](https://rupa.dev).\n\n- satu\n- dua\n\n```\nkode\n```\n"

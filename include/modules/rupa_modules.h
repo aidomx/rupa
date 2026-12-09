@@ -93,7 +93,8 @@ void specModuleClear(void);
 void specTagObject(RuntimeValue *obj);
 RuntimeValue specModuleBuild(const char *host, const char *port, const char *protocol,
                              const char *dbhost, const char *dbport, const char *dbname,
-                             const char *dbuser, const char *domain, const char *root);
+                             const char *dbuser, const char *domain, const char *root,
+                             const char *viewEngine);
 
 /* Initialize built-in functions (type, len, isNull, toNumber, toString) */
 void builtinsInit(RuntimeEnv *env);
