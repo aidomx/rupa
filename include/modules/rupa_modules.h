@@ -35,6 +35,15 @@ extern pthread_mutex_t serverMutex;
 
 /* Runner dev: app.listen() tidak memblokir supaya serve.c bisa reload. */
 void httpSetAppListenBlocking(bool block);
+/* Mode build (`rupa go build`): app.listen() tidak bind — app hanya
+ * mengisi route table untuk emisi statis. */
+void httpSetBuildMode(bool on);
+/* True bila serve.rp membuat app lewat http.createServer(). */
+bool httpHasApp(void);
+/* Emisi statis: crawl route app dari "/" dan tulis hasilnya ke `dest`.
+ * `base404` adalah prefix absolut untuk 404.html (mis. "/rupadocs/").
+ * Mengisi jumlah halaman HTML dan aset yang ditulis. */
+bool httpBuildStatic(const char *dest, const char *base404, int *pages, int *assets);
 /* Hentikan semua server app/http.server + reset route & id app. */
 void httpStopAllServers(void);
 
@@ -94,7 +103,8 @@ void specTagObject(RuntimeValue *obj);
 RuntimeValue specModuleBuild(const char *host, const char *port, const char *protocol,
                              const char *dbhost, const char *dbport, const char *dbname,
                              const char *dbuser, const char *domain, const char *root,
-                             const char *viewEngine);
+                             const char *viewEngine, const char *buildDest,
+                             const char *buildBase);
 
 /* Initialize built-in functions (type, len, isNull, toNumber, toString) */
 void builtinsInit(RuntimeEnv *env);

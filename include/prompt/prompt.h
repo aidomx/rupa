@@ -24,6 +24,9 @@ extern char *specDecryptText(const char *algo, const char *pass, const char *che
  * hotPaths = null/kosong → default serve.rp + watchExtra. */
 extern int serveRun(const char *path, const char *watchExtra, int portFallback, bool detail,
                     bool hotReload, const char *const *hotPaths, int hotCount);
+/* serve.c — build statis dari serve.rp (mode `rupa go build`).
+ * Return 0 sukses, 1 gagal, 2 serve.rp bukan app (fallback ke build.rp). */
+extern int serveBuild(const char *path, const char *dest, const char *base, bool detail);
 /* Buang module cache global (loader.c) — lihat module.h di
  * src/compiler/interpreter/modules/ untuk detail; dideklarasikan ulang
  * di sini supaya serve.c tak perlu include header internal modules/. */
