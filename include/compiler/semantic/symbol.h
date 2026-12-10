@@ -34,6 +34,9 @@ struct RuntimeEnv {
   unsigned long *hash;  /* anggota: nilai = binding + 1; 0 = kosong */
   unsigned long hashMask; /* hashCap - 1, hashCap power of two */
   int hashCount;
+  /* Naik setiap struktur binding berubah (declare/unbind). Dipakai cache
+   * binding mesin IR: pointer binding stabil selama versi sama. */
+  unsigned long version;
   bool isRepl;
   bool hasPub; /* file/env punya binding `pub` — export surface = pub saja
                   (design fn/namespace; tanpa pub = perilaku lama) */
