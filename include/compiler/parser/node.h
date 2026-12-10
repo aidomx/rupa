@@ -103,6 +103,7 @@ int createFallback(struct Node *root, int primary, int fallback);
 int createAsync(struct Node *root, int request, int handler, int timeout, int loaderId,
                 int timeoutId);
 int createAwait(struct Node *root, int expression);
+int createAwaitOptions(struct Node *root, int expression, int loader, int timeout);
 int createMember(struct Node *root, int object, int member);
 int createCase(struct Node *root, int subject, struct AstCaseEntry *entries, int length);
 int createMemberAssign(struct Node *root, int target, int value);

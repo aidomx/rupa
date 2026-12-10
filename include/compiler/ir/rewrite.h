@@ -12,4 +12,7 @@
  */
 IRModule *rewrite(Node *n, int root, IRModule *ir);
 
+/* Peephole setelah rewrite: fusi biner + store (optimize.c). */
+void irOptimize(IRModule *module);
+
 #endif

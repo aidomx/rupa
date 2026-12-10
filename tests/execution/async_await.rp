@@ -1,0 +1,97 @@
+// async/await: await mengembalikan DATA dari handle, bukan handle-nya.
+// Bentuk baru: fungsi `: promise` + `(await expr){loader, timeout}`.
+
+double(x) { return x * 2 }
+
+h = async double(21)
+assertEq(h.status, SUCCESS)
+assertEq(await h, 42)
+
+inside() {
+  local = async double(3)
+  return await local
+}
+assertEq(inside(), 6)
+
+// await langsung sebagai argumen (operand mencakup rantai postfix).
+print("async_await: %d\n", await double(5))
+
+// Loader tetap menerima fase AWAIT lalu SUCCESS.
+seen = { waiting: 0, success: 0 }
+trace() {
+  if this.status == AWAIT: seen.waiting = seen.waiting + 1
+  if this.status == SUCCESS: seen.success = seen.success + 1
+}
+handle = async double(4) -> {trace, 1000}
+assertEq(seen.waiting, 1)
+assertEq(seen.success, 1)
+assertEq(await handle, 8)
+
+// Fungsi `: promise`: call menghasilkan handle, await membuka datanya.
+getData(): promise {
+  return [1, 2, 3]
+}
+p = getData()
+assertEq(p.status, SUCCESS)
+assertEq(p.data.length, 3)
+data = await getData()
+assertEq(data.length, 3)
+assertEq(data[0], 1)
+
+// Opsi loader pada await: identifier dan inline.
+loaded = { count: 0 }
+watch() {
+  if this.status == SUCCESS: loaded.count = loaded.count + 1
+}
+values = (await getData()){watch, 5000}
+assertEq(values.length, 3)
+assertEq(loaded.count, 1)
+
+inline = (await getData()){loader() {
+  if this.status == SUCCESS: loaded.count = loaded.count + 1
+}, 5000}
+assertEq(inline[2], 3)
+assertEq(loaded.count, 2)
+
+// loader(resolve, reject): loader memilih hasil akhir lewat callback.
+resolved = (await getData()){loader(resolve, reject) {
+  resolve(this.data)
+}, 3000}
+assertEq(resolved.length, 3)
+
+manual = (await getData()){loader(resolve, reject) {
+  resolve("manual")
+}, 3000}
+assertEq(manual, "manual")
+
+// Deklarasi `async f() {}` = gula untuk `: promise`.
+async legacyDecl() {
+  return [7, 8]
+}
+assertEq((await legacyDecl()).length, 2)
+assertEq(legacyDecl().status, SUCCESS)
+
+// Error runtime di body menjadi status ERROR, bukan menghentikan program.
+failData(): promise {
+  return missing.value
+}
+assertEq(failData().status, ERROR)
+assertEq(await failData(), "missing is not defined")
+
+rejected = (await failData()){loader(resolve, reject) {
+  reject("gagal: " + this.error)
+}, 3000}
+assertEq(rejected, "gagal: missing is not defined")
+print("async_await: lanjut setelah error\n")
+
+// Timeout pada await beropsi: request blocking melewati batas.
+noop() { }
+slowWork(): promise {
+  i = 0
+  while i < 5000000 {
+    i = i + 1
+  }
+  return i
+}
+timedOut = (await slowWork()){noop, 1}
+assertEq(timedOut, "Request timed out")

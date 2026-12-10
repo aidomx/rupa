@@ -1,0 +1,57 @@
+// rupa.reactive — signal, computed, effect, untrack.
+import signal, computed, effect, untrack, resource from rupa.reactive
+
+count = signal(0)
+assertEq(count.get(), 0)
+
+count.set(3)
+assertEq(count.get(), 3)
+
+count.update((v) => v + 1)
+assertEq(count.get(), 4)
+
+doubled = computed(() => count.get() * 2)
+assertEq(doubled.get(), 8)
+
+// Effect dijalankan sekali saat dibuat dan membaca nilai turunan.
+state = { runs: 0, seen: 0 }
+stop = effect(() => {
+  state.runs = state.runs + 1
+  state.seen = doubled.get()
+})
+assertEq(state.runs, 1)
+assertEq(state.seen, 8)
+
+// Satu perubahan = satu run, nilainya sudah segar (bukan nilai basi).
+count.set(5)
+assertEq(state.runs, 2)
+assertEq(state.seen, 10)
+
+// Nilai yang sama tidak memicu run.
+count.set(5)
+assertEq(state.runs, 2)
+
+// Dispose menghentikan langganan.
+stop()
+count.set(6)
+assertEq(state.runs, 2)
+
+// untrack membaca tanpa mencatat dependency.
+assertEq(untrack(() => count.get()), 6)
+
+// computed yang tidak lagi dipakai tetap bisa dibaca langsung.
+assertEq(doubled.get(), 12)
+
+// resource: async/await di atas signal.
+profile = resource(() => {
+  return { name: "Rupa" }
+})
+assertEq(profile.loading.get(), false)
+assertEq(profile.data.get().name, "Rupa")
+assertEq(profile.error.get(), null)
+
+profile.refetch()
+assertEq(profile.loading.get(), false)
+assertEq(profile.data.get().name, "Rupa")
+
+print("reactive: all assertions passed")

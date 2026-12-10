@@ -32,6 +32,9 @@ InterpreterResult interpretAsync(Node *node, int id, AstNode *ast, RuntimeEnv *e
                                   Error *error);
 InterpreterResult interpretAwait(Node *node, AstNode *ast, RuntimeEnv *env,
                                   Error *error);
+/* Handle async/promise `{status, data, error}`. Dipakai interpretAsync
+ * dan pembungkus hasil fungsi `: promise` (interpreter + IR). */
+RuntimeValue valueAsyncHandle(const char *status, RuntimeValue data, RuntimeValue errVal);
 InterpreterResult interpretStruct(Node *node, AstNode *ast, RuntimeEnv *env,
                                    Error *error);
 InterpreterResult interpretEnum(Node *node, AstNode *ast, RuntimeEnv *env,

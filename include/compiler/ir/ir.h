@@ -131,6 +131,12 @@ struct IRInstruction {
       char *funcName;
     } check;
   } data;
+  /* Peephole optimize.c: operasi biner yang hasilnya langsung di-store
+   * menulis ke target store itu (instruksi IR_STORE terpisah dibuang).
+   * checkedStore = target non-temp, jadi mesin tetap wajib cek const +
+   * memakai storeNodeId sebagai lokasi ConstError. */
+  bool checkedStore;
+  int storeNodeId;
   IRInstruction *next;
 };
 

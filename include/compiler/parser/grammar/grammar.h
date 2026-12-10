@@ -116,6 +116,7 @@ int grammarParseAsyncExpr(struct Request *r, int a, int b);
  * dengan name = -1 (tanpa binding). */
 int grammarParseArrowFunction(struct Request *r, int a, int b);
 int grammarParseAwaitExpr(struct Request *r, int a, int b);
+int grammarParseAwaitOptions(struct Request *r, int a, int b);
 int grammarParsePostfixExpr(struct Request *r, int a, int b);
 
 /**

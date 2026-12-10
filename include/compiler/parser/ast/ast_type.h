@@ -63,6 +63,12 @@ struct AstAsync {
 
 struct AstAwait {
   int expression;
+  /* Opsi `(await expr){loader, timeout}`. loader = -1 tanpa opsi;
+   * berupa node IDENTIFIER (referensi fungsi) atau NODE_FUNCTION_DECL
+   * (loader inline `loader() { ... }`). timeout = -1, node NUMBER,
+   * atau node IDENTIFIER. */
+  int loader;
+  int timeout;
 };
 
 struct AstMember {
