@@ -45,4 +45,6 @@ examples/classweb/public/*.css
 !web
 !examples/search
 !examples/search/**
-experiment
+experiment/*
+!bench_render.rp
+!node_bench.js

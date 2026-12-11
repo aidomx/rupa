@@ -1,0 +1,180 @@
+// Benchmark view engine — format output sengaja SAMA dengan
+// experiment/node_bench.js (baseline Node) supaya bisa dibandingkan
+// baris per baris: header template/hash, best-of-5 + median, dan heap.
+//
+// Pakai:
+//   rupa experiment/bench_render.rp            (n=2000, template landing)
+//   rupa experiment/bench_render.rp 200        (n=200)
+//   rupa experiment/bench_render.rp 200 /path/tpl.rpx
+//
+// Angka "render-only" memakai renderAll(els[0]) atas elemen terluar
+// (dokumen penuh). Sebelum scanHtml memakai matchClose, elemen terluar
+// terpotong di tag tutup pertama sehingga angka ini hanya merender
+// sebagian halaman.
+
+import fs, strings, crypto, process, perf from rupa
+import parse as parseNative, parseFresh from rupa.rpx
+import renderHtml, renderAll, resources as res from rupa.view
+
+/* ==================== Argumen ==================== */
+
+args = process.args()
+n = 2000
+if len(args) >= 1 {
+  n = toNumber(args[0])
+}
+
+/* Default sama dengan node_bench.js: landing.rpx dari root repo. */
+tplPath = process.cwd() + "/examples/web/res/pages/landing.rpx"
+if len(args) >= 2 {
+  tplPath = args[1]
+}
+
+tpl = fs.read(tplPath)
+
+/* ==================== Data ==================== */
+
+features = [
+  { no: "01", title: "Sintaks ringkas", body: "Assignment, kondisi, dan loop terbaca seperti pseudocode. Tanpa boilerplate untuk memulai." },
+  { no: "02", title: "Modul bawaan", body: "fs, os, strings, json, http, net, crypto, datetime, regex, collections — cukup import dari rupa." },
+  { no: "03", title: "Web tanpa framework", body: "http.createServer() dipadu view engine marker id=@name. Route _ langsung memakai app/main.rp." },
+  { no: "04", title: "Class dan objek", body: "Bungkus state dan perilaku dalam class dengan construct(), lalu pakai dari halaman mana pun." },
+  { no: "05", title: "Build dengan satria", body: "Satu Buildfile mengurus kompilasi, link, dan embed stdlib ke dalam binary." },
+  { no: "06", title: "Dev server hot reload", body: "rupa go dev memantau app/ dan serve.rp. Simpan file, request berikutnya memakai versi baru." }
+]
+
+steps = [
+  { no: "1", title: "Pasang satria", body: "Build tool yang membaca Buildfile dan memilih compiler yang tersedia.", cmd: "curl -fsSL https://raw.githubusercontent.com/aidomx/satria/main/install.sh | sh" },
+  { no: "2", title: "Tulis program pertama", body: "Simpan sebagai hello.rp, lalu jalankan dengan binary rupa.", cmd: "./bin/rupa hello.rp" },
+  { no: "3", title: "Jalankan proyek web", body: "Dari folder contoh: route, halaman, dan CSS langsung dilayani dev server.", cmd: "rupa go dev" }
+]
+
+codeSample = "// hello.rp\nprint(\"Halo, Rupa!\")\n"
+slots = { features: features, steps: steps, codeSample: codeSample }
+
+/* ==================== Sanity check ==================== */
+
+html = renderHtml(tpl, slots)
+leftover = html.indexOf("{{")
+digest = crypto.sha256(html).slice(0, 16)
+
+/* Node menghitung panjang string dalam karakter, Rupa dalam byte —
+ * charCount() dipakai supaya kolom bytes sebanding dengan baseline. */
+println("template : " + tplPath)
+println("bytes    : %d -> %d", strings.charCount(tpl), strings.charCount(html))
+println("sha256   : " + digest)
+if leftover < 0 {
+  println("braces   : clean")
+} else {
+  println("braces   : TERSISA di %d", leftover)
+}
+println("rupa     : v" + process.version + "  n=" + toString(n))
+
+if leftover >= 0 {
+  println("Render tidak bersih — baseline tidak valid untuk dibandingkan.")
+  process.exit(1)
+}
+
+/* ==================== Workload ==================== */
+
+els = res.parse(tpl)
+root = els[0]
+
+/* `parseNative` memakai cache parse native (single-entry, key = isi
+ * sumber), jadi `runParseHit` hanya menembak cache — bukan parse
+ * sungguhan. `parseFresh` mem-parse ulang tanpa cache dan membebaskan
+ * tree-nya, jadi `runParseMiss` mengukur biaya parse murni. Keduanya
+ * jalur native; `resources.parse` menambah lapisan resolveImages. */
+runParseHit() {
+  i = 0
+  while i < n {
+    parseNative(tpl)
+    i += 1
+  }
+}
+
+runParseMiss() {
+  i = 0
+  while i < n {
+    parseFresh(tpl)
+    i += 1
+  }
+}
+
+runRender() {
+  i = 0
+  while i < n {
+    renderAll(root, slots)
+    i += 1
+  }
+}
+
+/* Render lewat API publik: parse internal ter-cache setelah panggilan
+ * pertama, jadi angka ini adalah render + cache lookup (bukan parse
+ * ulang). Padanan tanpa-cache ≈ parse-miss + render-only. */
+runCached() {
+  i = 0
+  while i < n {
+    renderHtml(tpl, slots)
+    i += 1
+  }
+}
+
+/* 5 run; kembalikan [best, median]. */
+measure(fn) {
+  times = []
+  r = 0
+  while r < 5 {
+    start = perf.now()
+    fn()
+    times.push(perf.now() - start)
+    r += 1
+  }
+  /* insertion sort 5 angka */
+  i = 1
+  while i < 5 {
+    v = times[i]
+    j = i - 1
+    while j >= 0 && times[j] > v {
+      times[j + 1] = times[j]
+      j -= 1
+    }
+    times[j + 1] = v
+    i += 1
+  }
+  return [times[0], times[2]]
+}
+
+/* Warmup: panaskan cache parse + jalur render sebelum diukur. */
+i = 0
+while i < 50 {
+  renderHtml(tpl, slots)
+  i += 1
+}
+
+heapBefore = process.memoryUsage().heapUsed / 1048576.0
+
+parseHitRes = measure(runParseHit)
+renderRes = measure(runRender)
+cachedRes = measure(runCached)
+
+/* Snapshot heap SEBELUM parse-miss: jalur miss mengalokasi objek baru tiap
+ * panggilan (lalu dibebaskan GC), jadi tidak boleh mengotori angka heap
+ * steady-state jalur cache di atas. */
+heapAfter = process.memoryUsage().heapUsed / 1048576.0
+
+parseMissRes = measure(runParseMiss)
+
+nd = toString(n)
+
+println("")
+println("HASIL (terbaik dari 5 run)")
+println("----------------------------------------------------------")
+println("parse-hit   : %7.1f ms / " + nd + " = %6.2f us/render  (median %.1f ms)", parseHitRes[0], parseHitRes[0] * 1000 / n, parseHitRes[1])
+println("parse-miss  : %7.1f ms / " + nd + " = %6.2f us/render  (median %.1f ms)", parseMissRes[0], parseMissRes[0] * 1000 / n, parseMissRes[1])
+println("render-only : %7.1f ms / " + nd + " = %6.2f us/render  (median %.1f ms)", renderRes[0], renderRes[0] * 1000 / n, renderRes[1])
+println("renderHtml  : %7.1f ms / " + nd + " = %6.2f us/render  (median %.1f ms)", cachedRes[0], cachedRes[0] * 1000 / n, cachedRes[1])
+println("full rate   : %.1f renders/sec", n * 1000 / cachedRes[0])
+println("heap        : %.1f -> %.1f MB", heapBefore, heapAfter)
+println("catatan     : renderHtml mem-cache parse; tanpa cache ≈ parse-miss + render-only")
+println("----------------------------------------------------------")
