@@ -7,14 +7,14 @@
 //   rupa experiment/bench_render.rp 200        (n=200)
 //   rupa experiment/bench_render.rp 200 /path/tpl.rpx
 //
-// Angka "render-only" memakai renderAll(els[0]) atas elemen terluar
+// Angka "render-only" memakai renderAllNative atas elemen terluar
 // (dokumen penuh). Sebelum scanHtml memakai matchClose, elemen terluar
 // terpotong di tag tutup pertama sehingga angka ini hanya merender
 // sebagian halaman.
 
 import fs, strings, crypto, process, perf from rupa
-import parse as parseNative, parseFresh from rupa.rpx
-import renderHtml, renderAll, resources as res from rupa.view
+import parse as parseNative, parseFresh, renderAll as renderAllNative, renderHtml as renderHtmlNative, renderHtmlFresh from rupa.rpx
+import renderHtml from rupa.view
 
 /* ==================== Argumen ==================== */
 
@@ -76,24 +76,17 @@ if leftover >= 0 {
 }
 
 /* ==================== Workload ==================== */
+/* Empat baris utama 1:1 dengan experiment/node_bench.js:
+ *   parse-only       ⇔ parse(TEMPLATE) tanpa cache
+ *   render-only      ⇔ renderAll(root, slots)
+ *   renderHtml       ⇔ renderHtml(TEMPLATE, slots) (parse ulang)
+ *   renderHtml-cache ⇔ renderHtmlCached(TEMPLATE, slots) (parse cache)
+ * Semuanya memakai jalur native agar setara Node; biaya API publik
+ * (withMeta, replaceAll) ditampilkan terpisah sebagai baris Rupa-only. */
 
-els = res.parse(tpl)
-root = els[0]
+root = parseNative(tpl)[0]
 
-/* `parseNative` memakai cache parse native (single-entry, key = isi
- * sumber), jadi `runParseHit` hanya menembak cache — bukan parse
- * sungguhan. `parseFresh` mem-parse ulang tanpa cache dan membebaskan
- * tree-nya, jadi `runParseMiss` mengukur biaya parse murni. Keduanya
- * jalur native; `resources.parse` menambah lapisan resolveImages. */
-runParseHit() {
-  i = 0
-  while i < n {
-    parseNative(tpl)
-    i += 1
-  }
-}
-
-runParseMiss() {
+runParseOnly() {
   i = 0
   while i < n {
     parseFresh(tpl)
@@ -101,18 +94,43 @@ runParseMiss() {
   }
 }
 
-runRender() {
+/* Ekstra Rupa: parse sumber yang sama berulang = cache hit. */
+runParseCache() {
   i = 0
   while i < n {
-    renderAll(root, slots)
+    parseNative(tpl)
     i += 1
   }
 }
 
-/* Render lewat API publik: parse internal ter-cache setelah panggilan
- * pertama, jadi angka ini adalah render + cache lookup (bukan parse
- * ulang). Padanan tanpa-cache ≈ parse-miss + render-only. */
-runCached() {
+runRenderOnly() {
+  i = 0
+  while i < n {
+    renderAllNative(root, slots)
+    i += 1
+  }
+}
+
+/* Node `renderHtml`: parse + render tiap panggilan, tanpa cache. */
+runRenderHtml() {
+  i = 0
+  while i < n {
+    renderHtmlFresh(tpl, slots)
+    i += 1
+  }
+}
+
+/* Node `renderHtml-cache`: parse sekali, render berkali-kali. */
+runRenderHtmlCache() {
+  i = 0
+  while i < n {
+    renderHtmlNative(tpl, slots)
+    i += 1
+  }
+}
+
+/* API publik rupamod: replaceAll @image + withMeta(meta) sebelum native. */
+runRenderHtmlApi() {
   i = 0
   while i < n {
     renderHtml(tpl, slots)
@@ -145,36 +163,54 @@ measure(fn) {
   return [times[0], times[2]]
 }
 
+/* Rupa belum mengekspos gc.collect(). Dorong collector dengan alokasi
+ * objek parse sekali-pakai: sampah yang belum dikoleksi ikut tersapu,
+ * sehingga angka heap tidak menampilkan tumpukan sementara. */
+forceGc() {
+  i = 0
+  while i < 500 {
+    parseFresh(tpl)
+    i += 1
+  }
+}
+
 /* Warmup: panaskan cache parse + jalur render sebelum diukur. */
 i = 0
 while i < 50 {
-  renderHtml(tpl, slots)
+  renderHtmlNative(tpl, slots)
+  renderHtmlFresh(tpl, slots)
   i += 1
 }
 
+forceGc()
 heapBefore = process.memoryUsage().heapUsed / 1048576.0
 
-parseHitRes = measure(runParseHit)
-renderRes = measure(runRender)
-cachedRes = measure(runCached)
+parseCacheRes = measure(runParseCache)
+renderRes = measure(runRenderOnly)
+htmlCacheRes = measure(runRenderHtmlCache)
 
-/* Snapshot heap SEBELUM parse-miss: jalur miss mengalokasi objek baru tiap
- * panggilan (lalu dibebaskan GC), jadi tidak boleh mengotori angka heap
- * steady-state jalur cache di atas. */
+/* Snapshot jalur cache/steady-state setelah memicu GC. Baris tanpa cache
+ * diukur setelahnya karena mengalokasi objek baru tiap panggilan. */
+forceGc()
 heapAfter = process.memoryUsage().heapUsed / 1048576.0
 
-parseMissRes = measure(runParseMiss)
+parseOnlyRes = measure(runParseOnly)
+htmlRes = measure(runRenderHtml)
+apiRes = measure(runRenderHtmlApi)
 
 nd = toString(n)
 
 println("")
-println("HASIL (terbaik dari 5 run)")
-println("----------------------------------------------------------")
-println("parse-hit   : %7.1f ms / " + nd + " = %6.2f us/render  (median %.1f ms)", parseHitRes[0], parseHitRes[0] * 1000 / n, parseHitRes[1])
-println("parse-miss  : %7.1f ms / " + nd + " = %6.2f us/render  (median %.1f ms)", parseMissRes[0], parseMissRes[0] * 1000 / n, parseMissRes[1])
-println("render-only : %7.1f ms / " + nd + " = %6.2f us/render  (median %.1f ms)", renderRes[0], renderRes[0] * 1000 / n, renderRes[1])
-println("renderHtml  : %7.1f ms / " + nd + " = %6.2f us/render  (median %.1f ms)", cachedRes[0], cachedRes[0] * 1000 / n, cachedRes[1])
-println("full rate   : %.1f renders/sec", n * 1000 / cachedRes[0])
-println("heap        : %.1f -> %.1f MB", heapBefore, heapAfter)
-println("catatan     : renderHtml mem-cache parse; tanpa cache ≈ parse-miss + render-only")
-println("----------------------------------------------------------")
+println("HASIL (terbaik dari 5 run; padanan 1:1 dengan node_bench.js)")
+println("---------------------------------------------------------------")
+println("%-16s : %7.1f ms / " + nd + " = %6.2f us/render  (median %.1f ms)", "parse-only", parseOnlyRes[0], parseOnlyRes[0] * 1000 / n, parseOnlyRes[1])
+println("%-16s : %7.1f ms / " + nd + " = %6.2f us/render  (median %.1f ms)", "render-only", renderRes[0], renderRes[0] * 1000 / n, renderRes[1])
+println("%-16s : %7.1f ms / " + nd + " = %6.2f us/render  (median %.1f ms)", "renderHtml", htmlRes[0], htmlRes[0] * 1000 / n, htmlRes[1])
+println("%-16s : %7.1f ms / " + nd + " = %6.2f us/render  (median %.1f ms)", "renderHtml-cache", htmlCacheRes[0], htmlCacheRes[0] * 1000 / n, htmlCacheRes[1])
+println("full rate        : %.1f renders/sec", n * 1000 / htmlRes[0])
+println("heap             : %.1f -> %.1f MB (post-GC)", heapBefore, heapAfter)
+println("")
+println("Rupa-only (tidak ada di node_bench.js):")
+println("%-16s : %7.1f ms / " + nd + " = %6.2f us/render  (median %.1f ms)", "parse-cache", parseCacheRes[0], parseCacheRes[0] * 1000 / n, parseCacheRes[1])
+println("%-16s : %7.1f ms / " + nd + " = %6.2f us/render  (median %.1f ms)", "renderHtml-api", apiRes[0], apiRes[0] * 1000 / n, apiRes[1])
+println("---------------------------------------------------------------")
