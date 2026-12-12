@@ -23,6 +23,12 @@ RuntimeValue valueColor(long long rgb);
 bool valueColorOf(RuntimeValue value, long long *rgbOut);
 bool valueObjectGet(RuntimeValue obj, const char *key, RuntimeValue *out);
 bool valueObjectSet(RuntimeValue *obj, const char *key, RuntimeValue value);
+/* Siapkan object dengan n field kosong (nilai null) sekaligus: entri dan
+ * salinan key berada dalam SATU blok GC, jadi object berfield banyak tidak
+ * memakan satu alokasi per field. Field diisi sesudahnya dengan
+ * valueObjectSet (update in-place, tanpa alokasi). Mengembalikan false bila
+ * alokasi gagal (object dibiarkan kosong). */
+bool valueObjectInitFields(RuntimeValue *obj, const char *const *keys, int n);
 void valuePrint(RuntimeValue value);
 void valuePrintInterp(RuntimeValue value, struct RuntimeEnv *env, struct Error *error);
 /* Render-to-buffer untuk print engine (print_format.c): pola 1/2/4

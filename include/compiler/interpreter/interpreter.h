@@ -7,6 +7,7 @@
 #include "function.h"
 #include "result.h"
 #include "runtime.h"
+#include "event.h"
 #include "statement/loop.h"
 #include "text.h"
 

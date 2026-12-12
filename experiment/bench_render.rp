@@ -87,103 +87,79 @@ if leftover >= 0 {
 root = parseNative(tpl)[0]
 
 runParseOnly() {
-  i = 0
-  while i < n {
-    parseFresh(tpl)
-    i += 1
-  }
+  for i < n: parseFresh(tpl)
 }
 
 /* Ekstra Rupa: parse sumber yang sama berulang = cache hit. */
 runParseCache() {
-  i = 0
-  while i < n {
-    parseNative(tpl)
-    i += 1
-  }
+  for i < n: parseNative(tpl)
 }
 
 runRenderOnly() {
-  i = 0
-  while i < n {
-    renderAllNative(root, slots)
-    i += 1
-  }
+  for i < n: renderAllNative(root, slots)
 }
 
 /* Node `renderHtml`: parse + render tiap panggilan, tanpa cache. */
 runRenderHtml() {
-  i = 0
-  while i < n {
-    renderHtmlFresh(tpl, slots)
-    i += 1
-  }
+  for i < n: renderHtmlFresh(tpl, slots)
 }
 
 /* Node `renderHtml-cache`: parse sekali, render berkali-kali. */
 runRenderHtmlCache() {
-  i = 0
-  while i < n {
-    renderHtmlNative(tpl, slots)
-    i += 1
-  }
+  for i < n: renderHtmlNative(tpl, slots)
 }
 
 /* API publik rupamod: replaceAll @image + withMeta(meta) sebelum native. */
 runRenderHtmlApi() {
-  i = 0
-  while i < n {
-    renderHtml(tpl, slots)
-    i += 1
-  }
+  for i < n: renderHtml(tpl, slots)
 }
 
 /* 5 run; kembalikan [best, median]. */
 measure(fn) {
   times = []
-  r = 0
-  while r < 5 {
+  for r = 0; r < 5 {
     start = perf.now()
     fn()
     times.push(perf.now() - start)
-    r += 1
   }
   /* insertion sort 5 angka */
-  i = 1
-  while i < 5 {
+  for i = 1; i < 5 {
     v = times[i]
     j = i - 1
-    while j >= 0 && times[j] > v {
-      times[j + 1] = times[j]
-      j -= 1
-    }
+    rev j >= 0 && times[j] > v: times[j + 1] = times[j]
     times[j + 1] = v
-    i += 1
   }
   return [times[0], times[2]]
 }
 
 /* Rupa belum mengekspos gc.collect(). Dorong collector dengan alokasi
  * objek parse sekali-pakai: sampah yang belum dikoleksi ikut tersapu,
- * sehingga angka heap tidak menampilkan tumpukan sementara. */
+ * sehingga angka heap tidak menampilkan tumpukan sementara.
+ *
+ * Collector konservatif hanya menyapu saat jumlah blok hidup melewati
+ * ambang (3x blok hidup + 16k), jadi satu putaran alokasi belum tentu
+ * memicu sapuan penuh — heap bisa terlihat ratusan MB padahal isinya
+ * sampah. Beberapa putaran memastikan sapuan terjadi; nilai yang dipakai
+ * adalah titik terendah yang sempat teramati (perkiraan heap hidup). */
 forceGc() {
-  i = 0
-  while i < 500 {
-    parseFresh(tpl)
-    i += 1
+  lowest = -1
+  for rounds = 0; rounds < 6 {
+    for i = 0; i < 500: parseFresh(tpl)
+    now = process.memoryUsage().heapUsed
+    if lowest < 0 || now < lowest {
+      lowest = now
+    }
   }
+  return lowest
 }
 
 /* Warmup: panaskan cache parse + jalur render sebelum diukur. */
-i = 0
-while i < 50 {
+for i = 0; i < 50 {
   renderHtmlNative(tpl, slots)
   renderHtmlFresh(tpl, slots)
-  i += 1
 }
 
-forceGc()
-heapBefore = process.memoryUsage().heapUsed / 1048576.0
+heapBefore = forceGc() / 1048576.0
 
 parseCacheRes = measure(runParseCache)
 renderRes = measure(runRenderOnly)
@@ -191,8 +167,7 @@ htmlCacheRes = measure(runRenderHtmlCache)
 
 /* Snapshot jalur cache/steady-state setelah memicu GC. Baris tanpa cache
  * diukur setelahnya karena mengalokasi objek baru tiap panggilan. */
-forceGc()
-heapAfter = process.memoryUsage().heapUsed / 1048576.0
+heapAfter = forceGc() / 1048576.0
 
 parseOnlyRes = measure(runParseOnly)
 htmlRes = measure(runRenderHtml)

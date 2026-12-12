@@ -1,0 +1,187 @@
+// rupa.dom — binding DOM lewat host palsu (tanpa browser).
+import dom from rupa.dom
+import signal, computed from rupa.reactive
+
+assertEq(dom.available(), false)
+
+state = {
+  selector: "",
+  text: "",
+  attrName: "",
+  attrValue: null,
+  event: "",
+  handler: null,
+  classOn: null,
+  alertText: "",
+  hydrated: 0
+}
+
+node = { id: "node" }
+
+adapter = {
+  query: (selector) => {
+    state.selector = selector
+    return node
+  },
+  text: (target, value) => {
+    state.text = value
+    return value
+  },
+  attr: (target, name, value) => {
+    state.attrName = name
+    state.attrValue = value
+  },
+  on: (target, event, handler) => {
+    state.event = event
+    state.handler = handler
+  },
+  addClass: (target, name) => {
+    state.classOn = true
+  },
+  removeClass: (target, name) => {
+    state.classOn = false
+  },
+  toggleClass: (target, name, force) => {
+    state.classOn = force
+  },
+  alert: (message) => {
+    state.alertText = message
+  },
+  hydrate: () => {
+    state.hydrated = state.hydrated + 1
+  }
+}
+
+dom.install(adapter)
+assertEq(dom.available(), true)
+assertEq(dom.hydrate(), true)
+assertEq(state.hydrated, 1)
+
+// Marker view `@count` diterjemahkan ke selector id, bukan diteruskan mentah.
+count = signal(0)
+stopText = dom.bindText("@count", count)
+assertEq(state.selector, "[id=\"@count\"]")
+assertEq(state.text, "0")
+
+count.set(2)
+assertEq(state.text, "2")
+
+// Dispose menghentikan update teks.
+stopText()
+count.set(3)
+assertEq(state.text, "2")
+
+// computed juga bisa di-bind.
+parity = computed(() => {
+  n = count.get()
+  if n % 2 == 0 { return "genap" }
+  return "ganjil"
+})
+stopParity = dom.bindText("@parity", parity)
+assertEq(state.text, "ganjil")
+
+count.set(4)
+assertEq(state.text, "genap")
+stopParity()
+
+// Atribut: set dan hapus.
+dom.attr("@title", "title", "Halo")
+assertEq(state.attrName, "title")
+assertEq(state.attrValue, "Halo")
+
+dom.attr("@title", "title", null)
+assertEq(state.attrValue, null)
+
+label = signal("awal")
+stopAttr = dom.bindAttr("@title", "data-label", label)
+assertEq(state.attrValue, "awal")
+
+label.set("akhir")
+assertEq(state.attrValue, "akhir")
+stopAttr()
+
+// Class mengikuti truthiness.
+active = signal(false)
+stopClass = dom.bindClass("@row", "active", active)
+assertEq(state.classOn, false)
+
+active.set(true)
+assertEq(state.classOn, true)
+
+active.set(0)
+assertEq(state.classOn, false)
+stopClass()
+
+dom.addClass("@row", "active")
+assertEq(state.classOn, true)
+
+dom.removeClass("@row", "active")
+assertEq(state.classOn, false)
+
+dom.toggleClass("@row", "active", true)
+assertEq(state.classOn, true)
+
+// Event: handler disimpan host, lalu dipanggil seperti listener browser.
+clicked = signal(0)
+dom.on("@clickme", "click", () => {
+  clicked.update((v) => v + 1)
+})
+assertEq(state.selector, "[id=\"@clickme\"]")
+assertEq(state.event, "click")
+
+state.handler(0)
+assertEq(clicked.get(), 1)
+
+dom.alert("Halo dari Rupa")
+assertEq(state.alertText, "Halo dari Rupa")
+
+// Handler marker: `@onclick:btn` = event click untuk elemen id="@btn".
+hits = { n: 0 }
+
+@onclick:btn
+handleBtn(e: Event) {
+  hits.n = hits.n + 1
+}
+
+assertEq(len(dom.handlers()), 1)
+assertEq(dom.handlers()[0].marker, "btn")
+assertEq(dom.handlers()[0].event, "click")
+
+// "btn" dan "@btn" sama-sama cocok; event lain tidak dipanggil.
+assertEq(dom.dispatch("@btn", "click", { type: "click" }), 1)
+assertEq(dom.dispatch("btn", "click", { type: "click" }), 1)
+assertEq(dom.dispatch("@btn", "input", { type: "input" }), 0)
+assertEq(dom.dispatch("@other", "click", { type: "click" }), 0)
+assertEq(hits.n, 2)
+
+// Script diantrekan lewat dom.script, bukan HTML tulis tangan di app.
+dom.script("alert", "Halo </script>")
+assertEq(len(dom.takeScripts()), 1)
+
+dom.script("alert", "Halo </script>")
+html = dom.renderScripts()
+assert(html.contains("<script>alert("))
+assert(html.contains("<\\/script>"))
+assertEq(len(dom.takeScripts()), 0)
+
+dom.script("alert", "sekali")
+payload = dom.responseJson()
+assert(payload.contains("\"scripts\":[{\"name\":\"alert\""))
+assertEq(len(dom.takeScripts()), 0)
+
+// Patch teks terakhir per marker tersedia untuk host browser.
+assert(len(dom.patches()) > 0)
+assert(dom.responseJson().contains("\"patches\":"))
+
+// Sumber host browser berisi adapter DOM asli + jembatan event.
+client = dom.browserSource()
+assert(client.contains("RupaDOM"))
+assert(client.contains("query"))
+assert(client.contains("addEventListener"))
+
+// Tanpa host, operasi mengembalikan null dan tidak error.
+dom.install(null)
+assertEq(dom.available(), false)
+assertEq(dom.text("@count", "x"), null)
+
+print("dom: all assertions passed")

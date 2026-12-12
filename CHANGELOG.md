@@ -6,6 +6,13 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Marker event `@event:target`** — handler view dapat dideklarasikan di
+  sumber Rupa: `@onclick:abc` membungkus `handleClick(e: Event)` dan
+  merujuk elemen `id="@abc"`. Marker mendaftar ke registry event; prefix
+  `on` menjadi nama event (`onclick` → `click`). `rupa.dom` menambah
+  `handlers()` dan `dispatch(target, event, payload)`, dan `hydrate()`
+  memasang handler marker ke host.
+
 - **Interpolasi ekspresi `{expr}`** — kurung tunggal kini menerima ekspresi
   penuh, bukan hanya nama variabel: `"{x + 1}"`, `"{user.name}"`,
   `"{f()}"`. Bentuk lama `{{expr}}` tetap didukung. Kurung literal ditulis
@@ -22,6 +29,49 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **Modul native `html`** — `html.escape(text)` meng-escape `& < > " '`
   untuk menyisipkan teks ke markup.
+
+- **Modul `dom`** — `import dom from rupa.dom` menyediakan binding DOM dan
+  hydration (`query`, `text`, `attr`, `on`, class, `alert`, `hydrate`) di
+  atas host yang dipasang runtime browser, plus `bindText`/`bindAttr`/
+  `bindClass` yang mengikuti signal/computed.
+
+- **Runtime browser otomatis untuk handler marker** — `renderDocument(...)`
+  kini menyisipkan `dom.browserSource()` inline bila dokumen memuat marker
+  dan program punya handler `@event:target`, jadi `@onclick:abc` bekerja
+  seperti `onclick` tanpa user menulis tag `<script>`, route `/dom.js`,
+  atau menyajikan sumber host sendiri. Server hanya menyediakan endpoint
+  dispatch (mis. `POST /event`). Guard `window.RupaDOM` membuat sisipan
+  aman bila dokumen dibangun dari beberapa render.
+
+- **Host DOM browser + update tanpa reload** — `dom.browserSource()`
+  menyediakan adapter DOM asli (query/text/attr/on/class/alert) dan
+  jembatan event: submit form `action="/event"` dikirim lewat `fetch`,
+  respons JSON `dom.responseJson()` berisi patch teks per marker serta
+  script, lalu diterapkan tanpa reload. `dom.script(name, message)`
+  mengantrekan script (mis. `alert`) sehingga aplikasi tidak menulis tag
+  `<script>` atau HTML sendiri; `renderScripts()` merendernya pada dokumen
+  penuh sebagai fallback tanpa JavaScript.
+
+- **Pseudo-tag `<layout>`** — di `.rpx`, `<layout></layout>` adalah akar
+  dokumen: elemen ini otomatis terdaftar sebagai marker `layout` (tanpa
+  perlu `id="@layout"`) dan dirender sebagai `<html>` dengan atribut
+  dipertahankan, sehingga `renderDocument(r.id.layout, slots)` cukup
+  menghasilkan `<!doctype html>` + `<html>…</html>`. Sebelumnya tag tanpa
+  marker tidak terdaftar sehingga isi layout hilang dari output.
+
+- **Shorthand `<Layout … />`** — satu tag self-closing membangun dokumen
+  utuh: `id` menjadi marker akar, `lang`/atribut lain diteruskan ke
+  `<html>`, `meta="@import#meta"` menerjemahkan `res/meta.rpx`,
+  `styles="@import#global"` menghasilkan `<link>`/`<style>`, dan
+  `components=[…]` mengisi `<body>` dari `res/components/` (string,
+  `"nama#id"`, atau object props). Slot `content`/`scripts`
+  ditambahkan otomatis untuk `renderDocument`. Ekspansi terjadi sebelum
+  scan marker, jadi `r.id.<id>` tetap bekerja seperti layout biasa.
+
+- **Operator kata `and` / `or`** — kini lexer memancarkan `&&` / `||`,
+  sehingga `a == b and c == d` dievaluasi benar (sebelumnya sisa ekspresi
+  dibuang diam-diam). Precedence dan short-circuit sama dengan simbol;
+  di posisi value kata tetap identifier (`obj.and`, `{ and: 1 }`).
 
 - **`renderAll(el, slots)` dan `renderDocument(el, slots)`** di `rupa.view`
   — merender banyak marker dalam satu pohon (layout multi-slot) dan
@@ -98,6 +148,11 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   menolak `serve.rp` yang hanya berisi inisialisasi.
 
 ### Fixed
+
+- **`json.stringify` meng-escape karakter kontrol** — newline/CR/tab dan
+  karakter < 0x20 kini ditulis sebagai `\n`, `\r`, `\t`, `\b`, `\f`, atau
+  `\u00XX`. Sebelumnya newline mentah membuat JSON tidak valid (mis. patch
+  event DOM ditolak host browser).
 
 - **Argumen call multi-baris** — object/array literal multi-baris kini
   boleh langsung menjadi argumen call: `g({\n a: 1\n})`, termasuk di RHS

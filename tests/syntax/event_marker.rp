@@ -1,0 +1,11 @@
+// Marker event view: `@event:target` membungkus handler berikutnya.
+// `@onclick:abc` → event "click" untuk elemen view id="@abc".
+@onclick:abc
+handleClick(e: Event) {
+  print("clicked\n")
+}
+
+@oninput:name
+handleInput(e: Event) {
+  print("input\n")
+}

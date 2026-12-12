@@ -64,6 +64,21 @@ assertEq(render(parsed[0], "<b>x</b>"),
 assertEq(renderDocument(parsed[0], {title: "Hai"}),
   "<!doctype html>\n<div id=\"@card\"><h1>Hai</h1></div>")
 
+// Pseudo-tag <layout>: akar dokumen tanpa id tetap terdaftar sebagai
+// marker `layout` dan dirender sebagai <html>; renderDocument menambah
+// doctype. Cukup tulis <layout></layout> di res/layout.rpx.
+layoutEl = r.parse("<layout lang=\"id\"><body><main id=\"@m\">" +
+  o + o + "x" + c + c + "</main></body></layout>")
+assertEq(layoutEl[0].name, "layout")
+assertEq(layoutEl[0].tag, "layout")
+assertEq(renderAll(layoutEl[0], {x: "ok"}),
+  "<html lang=\"id\"><body><main id=\"@m\">ok</main></body></html>")
+assertEq(renderDocument(layoutEl[0], {x: "ok"}),
+  "<!doctype html>\n<html lang=\"id\"><body><main id=\"@m\">ok</main></body></html>")
+// Atribut direktif tetap dibuang setelah tag dipetakan ke <html>.
+layoutIf = r.parse("<layout><div id=\"@a\" if=\"off\">no</div></layout>")
+assertEq(renderAll(layoutIf[0], {off: false}), "<html></html>")
+
 // @first / @last tersedia di dalam repeat.
 flags = "<ul id=\"@flags\"><li id=\"@f\" repeat=\"items\">" +
   o + o + "@index" + c + c + ":" + o + o + "@first" + c + c + ":" +
@@ -71,4 +86,58 @@ flags = "<ul id=\"@flags\"><li id=\"@f\" repeat=\"items\">" +
 assertEq(renderHtml(flags, {items: ["a", "b"]}),
   "<ul id=\"@flags\"><li id=\"@f\">0:true:false</li>" +
   "<li id=\"@f\">1:false:true</li></ul>")
+
+// Ada handler marker (`@onclick:m`), jadi renderDocument menyisipkan
+// runtime browser otomatis: user tidak menulis tag <script> atau route
+// /dom.js. Tanpa handler, dokumen tetap bersih (diuji di atas).
+@onclick:m
+handleMarker(e: Event) {
+  clicked = 1
+}
+
+autoDoc = renderDocument(layoutEl[0], {x: "ok"})
+assert(autoDoc.contains("window.RupaDOM"))
+assert(autoDoc.contains("<script>"))
+assert(autoDoc.indexOf("<script>") < autoDoc.indexOf("</body>"))
+assert(autoDoc.startsWith("<!doctype html>"))
+
+/* --- Shorthand <Layout … /> ---
+ * Ekspansi memakai project contoh nyata: examples/reactive. */
+layoutSrc = "<Layout id=\"@root\" lang=\"id\" components=[\"button\"] " +
+  "styles=\"@import#global\" meta=\"@import#meta\" />"
+expanded = r.expandLayout(layoutSrc, "examples/reactive")
+assert(expanded.startsWith("<!doctype html>"))
+assert(expanded.contains("<html id=\"@root\" lang=\"id\">"))
+assert(expanded.contains("<meta charset=\"UTF-8\">"))
+assert(expanded.contains("<link rel=\"stylesheet\" href=\"/styles/global.css\">"))
+assert(expanded.contains("<button id=\"@abc\">click me</button>"))
+assert(expanded.contains(o + o + o + "content" + c + c + c))
+assert(expanded.contains(o + o + o + "scripts" + c + c + c))
+
+layoutEls = r.parse(expanded)
+assertEq(layoutEls[0].name, "root")
+assertEq(layoutEls[0].tag, "html")
+layoutDoc = renderDocument(layoutEls[0], {content: "<p>isi</p>"})
+assert(layoutDoc.startsWith("<!doctype html>"))
+assert(layoutDoc.contains("<p>isi</p>"))
+
+/* components="button#abc": sugar untuk { button: { id: "@abc" } }. */
+markerSrc = "<Layout id=\"@root\" components=[\"button#abc\"] />"
+markerExpanded = r.expandLayout(markerSrc, "examples/reactive")
+assert(markerExpanded.contains("<button id=\"@abc\">click me</button>"))
+
+/* Object props: id/atribut dan teks diterapkan ke elemen akar. */
+objSrc = "<Layout id=\"@root\" components=[{button: {id: \"@abc\", " +
+  "value: \"click me\"}}] />"
+objExpanded = r.expandLayout(objSrc, "examples/reactive")
+assert(objExpanded.contains("<button id=\"@abc\">click me</button>"))
+
+customSrc = "<Layout id=\"@root\" components=[{button: {id: \"@save\", " +
+  "value: \"Simpan\"}}] />"
+customExpanded = r.expandLayout(customSrc, "examples/reactive")
+assert(customExpanded.contains("<button id=\"@save\">Simpan</button>"))
+
+suffixSrc = "<Layout id=\"@root\" components=[\"button#save\"] />"
+suffixExpanded = r.expandLayout(suffixSrc, "examples/reactive")
+assert(suffixExpanded.contains("<button id=\"@save\">click me</button>"))
 

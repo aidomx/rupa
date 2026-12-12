@@ -1,0 +1,38 @@
+// Operator kata `and` / `or` — ekuivalen `&&` / `||`.
+a = 1
+b = 1
+c = 2
+d = 2
+
+assertEq(a == b and c == d, true)
+assertEq(a == b and c == a, false)
+assertEq(a == c or c == d, true)
+assertEq(a == c or b == c, false)
+
+// Precedence: perbandingan mengikat lebih kuat daripada and/or.
+assertEq(1 < 2 and 2 <= 3 and 3 == 3, true)
+assertEq(true and false or true, true)
+assertEq(false or false and true, false)
+
+// Campur dengan simbol tetap sama.
+assertEq(true and true && false, false)
+assertEq(toString(a == b and c == d), "true")
+
+// Short-circuit: sisi kanan tidak dievaluasi saat hasil sudah pasti.
+calls = { n: 0 }
+boom() {
+  calls.n = calls.n + 1
+  return true
+}
+
+assertEq(false and boom(), false)
+assertEq(calls.n, 0)
+assertEq(true or boom(), true)
+assertEq(calls.n, 0)
+
+// `and`/`or` di posisi value tetap identifier biasa.
+words = { and: 1, or: 2 }
+assertEq(words.and, 1)
+assertEq(words.or, 2)
+
+print("logical_words: all assertions passed")
