@@ -139,12 +139,15 @@ measure(fn) {
  * Collector konservatif hanya menyapu saat jumlah blok hidup melewati
  * ambang (3x blok hidup + 16k), jadi satu putaran alokasi belum tentu
  * memicu sapuan penuh — heap bisa terlihat ratusan MB padahal isinya
- * sampah. Beberapa putaran memastikan sapuan terjadi; nilai yang dipakai
- * adalah titik terendah yang sempat teramati (perkiraan heap hidup). */
+ * sampah. Ambang itu menghitung BLOK, bukan byte; parseFresh kini
+ * memadatkan tiap elemen ke satu blok (entri + key + string kecil),
+ * jadi perlu lebih banyak panggilan untuk melewati ambang. Beberapa
+ * putaran besar memastikan sapuan terjadi; nilai yang dipakai adalah
+ * titik terendah yang sempat teramati (perkiraan heap hidup). */
 forceGc() {
   lowest = -1
-  for rounds = 0; rounds < 6 {
-    for i = 0; i < 500: parseFresh(tpl)
+  for rounds = 0; rounds < 8 {
+    for i = 0; i < 2000: parseFresh(tpl)
     now = process.memoryUsage().heapUsed
     if lowest < 0 || now < lowest {
       lowest = now

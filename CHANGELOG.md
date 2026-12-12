@@ -98,6 +98,13 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   GC. Benchmark template landing 3 KB, n=2000: ~8.2k render/detik (baseline
   Node ~1.1k), RSS ~29 MB.
 
+- **`parseFresh` memadatkan objek elemen** — entri object, key, string
+  kecil (`name`, `tag`, `open`, `source`), dan array `children` kini
+  berada dalam satu blok GC per elemen; `body`/`html` tetap blok sendiri
+  karena bisa sepanjang dokumen. Parse tanpa cache pada template landing
+  3 KB turun dari ~266 µs menjadi ~76 µs/render (Node ~219 µs), tanpa
+  mengubah bentuk objek hasil parse.
+
 - **Modul native `stdstring` menjadi `strings`** — `import strings from rupa`
   kini menjadi nama resmi modul string (`length`, `upper`, `lower`, `trim`,
   `contains`, `startsWith`, `endsWith`, `replace`, `split`, `reverse`,
