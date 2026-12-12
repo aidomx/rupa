@@ -1,0 +1,10 @@
+# Meta global demo reactive. Diterjemahkan otomatis ke tag <meta> oleh
+# shorthand Layout di res/layout.rpx (meta="@import#meta").
+# charset -> <meta charset>, viewport -> <meta name="viewport">.
+charset = "UTF-8"
+viewport = {
+  width: "device-width",
+  initialScale: 1
+}
+description = "Dokumentasi bahasa pemrograman Rupa: syntax, grammar, modul bawaan, dan struktur proyek."
+themeColor = "#2563eb"

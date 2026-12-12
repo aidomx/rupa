@@ -1,0 +1,70 @@
+// Host server-side untuk `rupa.dom`.
+//
+// Kontrak host sengaja sama dengan host browser nanti:
+//   text/attr  → slot yang dirender ke HTML oleh app/main.rp;
+//   on         → tidak dipakai di server (event dikirim lewat POST);
+//   alert      → pesan sekali pakai pada render berikutnya.
+//
+// Semua helper di sini hanya glue view; logika aplikasi dan handler event
+// ada di app/main.rp.
+
+/* Salin array + satu item (array Rupa tidak punya push yang memutasi). */
+append(items, item) {
+  out = []
+  for value in items {
+    out.push(value)
+  }
+  out.push(item)
+  return out
+}
+
+state = { slots: [], alert: "" }
+
+/* Simpan nilai slot berdasarkan marker, mis. "@count". */
+setSlot(node, value) {
+  for item in state.slots {
+    if item.node == node {
+      item.value = value
+      return null
+    }
+  }
+  state.slots = append(state.slots, { node: node, value: value })
+  return null
+}
+
+/* Baca slot; string kosong bila binding belum pernah menulis. */
+pub slot(node) {
+  for item in state.slots {
+    if item.node == node: return item.value
+  }
+  return ""
+}
+
+/* Alert hanya tampil sekali: ambil lalu kosongkan. */
+pub takeAlert() {
+  message = state.alert
+  state.alert = ""
+  return message
+}
+
+/* `[id="@count"]` → `@count`; selector lain dipakai apa adanya. */
+nodeFor(selector) {
+  if selector.startsWith("[id=\"@") {
+    return selector.slice(5, selector.length - 2)
+  }
+  return selector
+}
+
+pub adapter = {
+  query: (selector) => nodeFor(selector),
+  text: (node, value) => setSlot(node, value),
+  attr: (node, name, value) => null,
+  on: (node, event, handler) => null,
+  addClass: (node, name) => null,
+  removeClass: (node, name) => null,
+  toggleClass: (node, name, force) => null,
+  alert: (message) => {
+    state.alert = message
+  },
+  hydrate: () => null
+}

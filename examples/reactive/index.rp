@@ -1,0 +1,79 @@
+// ============================================
+// Reactive — contoh awal `rupa.reactive`
+// ============================================
+//
+//   ./bin/rupa examples/reactive/index.rp
+//
+// signal   : nilai yang bisa dibaca/diubah
+// computed : nilai turunan yang dihitung ulang saat dependency berubah
+// effect   : fungsi yang dijalankan ulang saat dependency berubah
+// resource : data async (loading/data/error) di atas signal
+//
+// Catatan: modul ini masih murni Rupa. `async` Rupa dievaluasi eager,
+// jadi resource() selesai sinkron — lihat README untuk batas & arah
+// pengembangan (termasuk WebAssembly).
+
+import signal, computed, effect, untrack, resource from rupa.reactive
+
+print("== counter ==\n")
+
+count = signal(0)
+doubled = computed(() => count.get() * 2)
+label = computed(() => {
+  if count.get() % 2 == 0: return "genap"
+  return "ganjil"
+})
+
+// Effect dijalankan sekali di sini, lalu setiap `count` berubah.
+effect(() => {
+  print("count=%d doubled=%d (%s)\n", count.get(), doubled.get(), label.get())
+})
+
+count.set(1)
+count.update((v) => v + 1)
+count.set(10)
+
+// Nilai yang sama tidak memicu effect.
+count.set(10)
+print("set(10) lagi: tidak ada baris baru di atas\n")
+
+// Baca tanpa berlangganan.
+peek = untrack(() => count.get() * 100)
+print("untrack peek=%d\n", peek)
+
+print("== dispose ==\n")
+
+watch = effect(() => {
+  print("watch: %d\n", count.get())
+})
+
+count.set(11)
+watch()
+count.set(12)
+print("setelah dispose, watch tidak dijalankan lagi\n")
+
+print("== resource (promise/await) ==\n")
+
+fetchUser(id): promise {
+  return { id: id, name: "Rupa" }
+}
+
+profile = resource(() => { return { id: 1, name: "Rupa" } })
+print("loading=%d name=%s\n", profile.loading.get(), profile.data.get().name)
+
+// Call fungsi `: promise` menghasilkan handle; await membuka datanya.
+promise = fetchUser(2)
+print("status=%s id=%d\n", promise.status, promise.data.id)
+
+fresh = await fetchUser(3)
+print("await id=%d name=%s\n", fresh.id, fresh.name)
+
+// Opsi loader: dipanggil di fase AWAIT, lalu SUCCESS.
+trace() {
+  if this.status == AWAIT: print("await AWAIT\n")
+  else: print("await %s id=%d\n", this.status, this.data.id)
+}
+
+withOptions = (await fetchUser(4)){trace, 1000}
+print("opsi id=%d\n", withOptions.id)
+

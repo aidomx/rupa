@@ -1,0 +1,19 @@
+<div id="@page">
+  <h1>Rupa reactive</h1>
+  <p class="Muted">Signal hidup di server, binding memakai rupa.dom. Tombol mengirim event, lalu halaman dirender ulang.</p>
+
+  <p class="Count">count: <strong id="@count">{{count}}</strong></p>
+  <p class="Badge" id="@parity">{{parity}}</p>
+
+  <form method="POST" action="/event">
+    <input type="hidden" name="event" value="@abc">
+    {{{button}}}
+  </form>
+
+  <form method="POST" action="/event">
+    <input type="hidden" name="event" value="@alertme">
+    <button id="@alertme" type="submit">alert</button>
+  </form>
+
+  <pre id="@log" class="Log">{{log}}</pre>
+</div>

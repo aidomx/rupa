@@ -1,0 +1,9 @@
+<!--
+  Akar dokumen memakai shorthand Layout. resources.rp memperluasnya
+  menjadi <!doctype html><html><head>…</head><body>…</body></html>:
+
+  - styles="@import#global" → <link rel="stylesheet" href="/styles/global.css">
+  - meta="@import#meta"     → tag <meta> dari res/meta.rpx
+  - slot content/scripts     disediakan otomatis untuk renderDocument()
+-->
+<Layout id="@root" lang="id" styles="@import#global" meta="@import#meta" />

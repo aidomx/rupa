@@ -39,6 +39,7 @@ todos
 examples/*
 !calculator
 !classweb
+!reactive
 examples/classweb/public/*.css
 # *.rpx adalah view: hanya di res/, bukan logic di app/
 **/app/**/*.rpx

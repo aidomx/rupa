@@ -1,0 +1,56 @@
+/* Gaya global demo reactive. Diimpor oleh res/layout.rpx lewat
+ * styles="@import#global" dan disajikan server pada /styles/global.css. */
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  background: #0f172a;
+  color: #e2e8f0;
+  font-family: system-ui, sans-serif;
+}
+.Card {
+  width: min(92vw, 30rem);
+  padding: 2rem;
+  border: 1px solid #1e293b;
+  border-radius: 1rem;
+  background: #111827;
+  box-shadow: 0 24px 60px rgb(0 0 0 / 35%);
+}
+h1 { margin: 0 0 .25rem; font-size: 1.4rem; }
+.Muted { margin: 0 0 1.5rem; color: #94a3b8; font-size: .9rem; }
+.Count { font-size: 1.1rem; }
+.Count strong { font-size: 2rem; color: #38bdf8; }
+.Badge {
+  display: inline-block;
+  margin: 0 0 1.25rem;
+  padding: .15rem .6rem;
+  border-radius: 999px;
+  background: #1e293b;
+  color: #7dd3fc;
+  font-size: .8rem;
+}
+button {
+  margin-right: .5rem;
+  padding: .6rem 1.1rem;
+  border: 0;
+  border-radius: .55rem;
+  background: #2563eb;
+  color: #fff;
+  font-size: .95rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+button:hover { background: #1d4ed8; }
+#alertme { background: #334155; }
+#alertme:hover { background: #475569; }
+.Log {
+  margin: 1.5rem 0 0;
+  padding: 0;
+  font-family: ui-monospace, monospace;
+  font-size: .8rem;
+  color: #94a3b8;
+  white-space: pre-wrap;
+}

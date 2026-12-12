@@ -1,0 +1,45 @@
+// ============================================
+// Reactive — routing HTTP saja
+// ============================================
+//
+//   ./bin/rupa go dev             # dari examples/reactive
+//   buka http://127.0.0.1:8090
+//
+// Logika aplikasi (signal, binding DOM, handler `@onclick:abc`, render
+// dokumen) ada di app/main.rp. File ini hanya memetakan route ke fungsi
+// itu: GET / merender halaman, POST /event meneruskan marker tombol ke
+// registry handler `rupa.dom`. Runtime browser (penangkap `@onclick:abc`)
+// disisipkan otomatis oleh renderDocument, jadi tidak ada route /dom.js.
+
+import http, spec, strings from rupa
+import dom from rupa.dom
+import * as app from ./app/main
+
+server = http.createServer()
+
+/* CSS global diimpor oleh shorthand Layout dan disajikan apa adanya. */
+root = spec.root
+if root == null { root = "." }
+server.static("/styles", root + "/styles")
+
+server.get("/", (req, res) => {
+  res.body = app.page()
+})
+
+server.post("/event", (req, res) => {
+  app.dispatch(req.form.event)
+
+  // Host browser meminta JSON: kirim patch teks + script, tanpa reload.
+  if strings.contains(req.headers, "application/json") {
+    res.setHeader("Content-Type", "application/json")
+    res.body = dom.responseJson()
+    return null
+  }
+
+  // Fallback tanpa JS: redirect agar refresh tidak mengirim ulang POST.
+  res.status = 303
+  res.setHeader("Location", "/")
+  res.body = ""
+})
+
+server.listen(spec.settings.port, "Reactive demo on http://{{spec.settings.host}}:{{spec.settings.port}}")

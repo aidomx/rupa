@@ -1,0 +1,82 @@
+// Entry project: state, binding DOM, dan handler event aplikasi.
+// Routing HTTP ada di serve.rp — file ini tidak membuka listener.
+//
+// Handler memakai marker view:
+//
+//   @onclick:abc          → event "click" untuk elemen id="@abc"
+//   <button id="@abc">    → res/components/button.rpx
+//
+// Compiler mendaftarkan handler ke registry event; `dom.dispatch` dipanggil
+// route POST /event di serve.rp. Tidak ada `dom.on` manual di sini.
+import signal, computed, effect from rupa.reactive
+import resources as r, renderAll, renderDocument from rupa.view
+import dom from rupa.dom
+import * as host from ./host
+
+count = signal(0)
+
+parity = computed(() => {
+  if count.get() % 2 == 0: return "genap"
+  return "ganjil"
+})
+
+/* Riwayat log: ui.log string biasa, logText signal agar bisa di-bind. */
+ui = { log: "" }
+logText = signal("")
+
+/* Effect berjalan saat halaman dimuat dan setiap count berubah. */
+effect(() => {
+  n = count.get()
+  if n == 0: return
+  ui.log = "count = " + toString(n) + " (" + parity.get() + ")\n" + ui.log
+  logText.set(ui.log)
+})
+
+dom.install(host.adapter)
+
+/* Binding teks — kode yang sama dipakai host browser. */
+dom.bindText("@count", count)
+dom.bindText("@parity", parity)
+dom.bindText("@log", logText)
+
+@onclick:abc
+handleClick(e: Event) {
+  count.update((v) => v + 1)
+}
+
+@onclick:alertme
+handleAlert(e: Event) {
+  dom.script("alert", "Halo dari Rupa reactive!")
+}
+
+/* Render dokumen penuh: res/layout.rpx memakai shorthand Layout dengan
+ * id="@root". resources.rp memperluasnya menjadi <html>…</html> (lengkap
+ * dengan meta/styles/body), lalu renderDocument menambahkan
+ * `<!doctype html>` di depannya.
+ *
+ * Tidak ada tag <script> atau route /dom.js di sini: karena halaman punya
+ * marker `@onclick:...`, renderDocument menyisipkan runtime penangkap
+ * event secara otomatis. Slot `scripts` hanya untuk script yang diminta
+ * handler saat event (mis. alert), bukan HTML tulis tangan. */
+pub page() {
+  content = renderAll(r.id.page, {
+    count: host.slot("@count"),
+    parity: host.slot("@parity"),
+    log: host.slot("@log"),
+    button: r.id.abc.html
+  })
+
+  return renderDocument(r.id.root, {
+    content: content,
+    scripts: dom.renderScripts()
+  })
+}
+
+/* Dipanggil route POST /event setelah form mengirim marker tombol. */
+pub dispatch(marker) {
+  return dom.dispatch(marker, "click", { type: "click", marker: marker })
+}
+
+pub main() {
+  return page()
+}
