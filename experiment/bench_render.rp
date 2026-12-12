@@ -122,11 +122,16 @@ measure(fn) {
     fn()
     times.push(perf.now() - start)
   }
-  /* insertion sort 5 angka */
+  /* Insertion sort 5 angka. Pakai `while`: `rev` dengan kondisi
+   * gabungan (j >= 0 && ...) tidak menjalankan body-nya, sehingga
+   * best-of-5 bisa salah mengambil sampel pertama. */
   for i = 1; i < 5 {
     v = times[i]
     j = i - 1
-    rev j >= 0 && times[j] > v: times[j + 1] = times[j]
+    while j >= 0 && times[j] > v {
+      times[j + 1] = times[j]
+      j = j - 1
+    }
     times[j + 1] = v
   }
   return [times[0], times[2]]

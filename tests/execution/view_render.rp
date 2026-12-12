@@ -1,4 +1,5 @@
 import resources as r, render, renderAll, renderDocument, renderHtml from rupa.view
+import renderHtml as renderHtmlNative from rupa.rpx
 
 // Template dirakit dari potongan brace: string literal Rupa
 // menginterpolasi `{...}`, jadi `{{path}}` tidak bisa ditulis literal.
@@ -14,6 +15,13 @@ assertEq(renderHtml(tpl, {nama: "Rupa"}), "<p>Halo Rupa!</p>")
 assertEq(renderHtml(tpl, {nama: "<b>"}), "<p>Halo &lt;b&gt;!</p>")
 raw = "<i>" + o + o + o + "html" + c + c + c + "</i>"
 assertEq(renderHtml(raw, {html: "<b>x</b>"}), "<i><b>x</b></i>")
+
+// Slot cadangan (argumen ketiga native): hanya dipakai saat slot utama
+// tidak punya nilai. Dipakai wrapper rupa.view untuk meta otomatis.
+fallback = "<p>" + o + o + o + "m" + c + c + c + "</p>"
+assertEq(renderHtmlNative(fallback, {}, {m: "<b>x</b>"}), "<p><b>x</b></p>")
+assertEq(renderHtmlNative(fallback, {m: "ok"}, {m: "<b>x</b>"}), "<p>ok</p>")
+assertEq(renderHtmlNative(fallback, {m: ""}, {m: "fallback"}), "<p></p>")
 
 // repeat: satu salinan per item, atribut direktif dibuang dari output.
 list = "<ul id=\"@list\"><li id=\"@row\" repeat=\"items\">" +

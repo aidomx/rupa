@@ -102,8 +102,16 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   kecil (`name`, `tag`, `open`, `source`), dan array `children` kini
   berada dalam satu blok GC per elemen; `body`/`html` tetap blok sendiri
   karena bisa sepanjang dokumen. Parse tanpa cache pada template landing
-  3 KB turun dari ~266 µs menjadi ~76 µs/render (Node ~219 µs), tanpa
+  3 KB turun dari ~266 µs menjadi ~68 µs/render (Node ~219 µs), tanpa
   mengubah bentuk objek hasil parse.
+
+- **Slot cadangan native untuk `renderAll`/`renderDocument`/`renderHtml`** —
+  argumen ketiga (opsional) adalah objek slot cadangan yang hanya dibaca
+  bila slot utama tidak punya nilai. Wrapper `rupa.view` memakai ini untuk
+  `meta` otomatis, sehingga tidak lagi menjalankan `json.merge`/salin
+  objek pada setiap render. `renderHtml` juga melewati dua `replaceAll`
+  saat sumber tidak memuat `@image#`. Pada benchmark landing 3 KB,
+  `renderHtml-api` turun dari ~270 µs menjadi ~42 µs/render.
 
 - **Modul native `stdstring` menjadi `strings`** — `import strings from rupa`
   kini menjadi nama resmi modul string (`length`, `upper`, `lower`, `trim`,
@@ -155,6 +163,12 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   menolak `serve.rp` yang hanya berisi inisialisasi.
 
 ### Fixed
+
+- **Sort best-of-5 benchmark tidak berjalan** — `rev j >= 0 && ...` tidak
+  mengeksekusi body (kondisi gabungan), sehingga `measure()` jarang
+  mengurutkan sampel dan "best" bisa mengambil run pertama yang masih
+  memuat GC. Diganti `while`, jadi `best`/`median` kini benar-benar
+  diurutkan.
 
 - **`json.stringify` meng-escape karakter kontrol** — newline/CR/tab dan
   karakter < 0x20 kini ditulis sebagai `\n`, `\r`, `\t`, `\b`, `\f`, atau
