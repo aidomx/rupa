@@ -15,7 +15,8 @@ Pembagian tugas:
 - `serve.rp` — routing saja: `GET /` merender halaman, `POST /event`
   meneruskan marker tombol ke `app.dispatch()`.
 - `app/main.rp` — signal, binding DOM, handler event, dan render dokumen.
-- `app/host.rp` — host server-side untuk `rupa.dom`.
+  Tidak ada file host: adapter server-side sudah menjadi bagian internal
+  `rupa.dom`.
 - `res/layout.rpx` — akar dokumen memakai shorthand
   `<Layout id="@root" … />`. `resources.rp` memperluasnya menjadi
   `<!doctype html><html><head>…</head><body>…</body></html>`, dan
@@ -23,8 +24,9 @@ Pembagian tugas:
 - `styles/global.css` — CSS global yang diimpor lewat
   `styles="@import#global"` dan disajikan pada `/styles/global.css`.
 - `res/components/button.rpx` — tombol `<button id="@abc">click me</button>`.
-- `/dom.js` — host DOM browser dari `dom.browserSource()`: adapter DOM
-  asli plus jembatan event tanpa reload.
+- Runtime browser — `dom.browserSource()` (adapter DOM asli plus jembatan
+  event tanpa reload) disisipkan otomatis oleh `renderDocument`, jadi
+  tidak ada route `/dom.js` yang perlu disediakan.
 
 ### Shorthand Layout
 
@@ -85,13 +87,16 @@ handleClick(e: Event) {
 `click`, lalu `dom.dispatch` memanggilnya saat form mengirim `event=@abc`.
 Tidak ada `dom.on` manual dan tidak ada logika aplikasi di `serve.rp`.
 
-`app/main.rp` memasang **host server-side** lewat `dom.install(host.adapter)`.
-Host itu memetakan kontrak `rupa.dom` ke HTML: `text` menulis slot view,
-dan alert disimpan untuk render berikutnya. Handler berjalan di server,
-signal berubah, lalu hasilnya dikirim kembali.
+`rupa.dom` sudah membawa **adapter server-side** dan memasangnya otomatis.
+Tidak ada `app/host.rp` dan tidak ada `dom.install(...)` di aplikasi:
+binding teks mencatat slot per marker, lalu template membacanya lewat
+`dom.slot("@count")`. Alert server disimpan sekali pakai, dan selector
+`[id="@x"]` diterjemahkan kembali menjadi marker `@x`. `dom.install(...)`
+tetap tersedia bila aplikasi ingin memasang host kustom. Handler berjalan
+di server, signal berubah, lalu hasilnya dikirim kembali.
 
-Saat halaman dibuka di browser, `/dom.js` memasang **host DOM browser**
-(`window.RupaDOM`) yang memenuhi kontrak yang sama atas DOM asli. Form
+Saat halaman dibuka di browser, **host DOM browser** (`window.RupaDOM`)
+dipasang oleh runtime yang disisipkan `renderDocument`. Form
 `action="/event"` dikirim lewat `fetch` dengan `Accept: application/json`;
 server membalas patch teks per marker (`@count`, `@parity`, `@log`) dan
 script yang diantrekan. Host menerapkan patch ke node yang sudah ada, jadi
@@ -167,9 +172,11 @@ Semantik:
 - Hanya `signal`, `computed`, `effect`, `untrack`, `resource`; belum ada
   `batch`, `memo` ber-dispose, atau scope/owner.
 - Tidak ada deep equality atau scheduler async. Integrasi DOM ada di modul
-  terpisah `rupa.dom`, yang memerlukan host dari runtime.
-- Demo web memakai host server-side untuk render awal dan host DOM browser
-  (`/dom.js`) untuk update tanpa reload. Patch dibatasi pada teks per marker.
+  terpisah `rupa.dom`; adapter server-side terpasang otomatis, dan
+  `dom.install(...)` hanya diperlukan untuk host kustom.
+- Demo web memakai adapter server bawaan untuk render awal dan host DOM
+  browser (disisipkan otomatis) untuk update tanpa reload. Patch dibatasi
+  pada teks per marker.
 - Belum ada target browser/WebAssembly untuk menjalankan Rupa di browser.
   Host browser saat ini adalah JavaScript yang menerapkan patch dari server;
   handler aplikasi tetap berjalan di server.

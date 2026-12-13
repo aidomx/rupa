@@ -1,8 +1,19 @@
-// rupa.dom — binding DOM lewat host palsu (tanpa browser).
+// rupa.dom — adapter server bawaan + binding DOM lewat host palsu.
 import dom from rupa.dom
 import signal, computed from rupa.reactive
 
-assertEq(dom.available(), false)
+// Adapter server-side terpasang otomatis: tidak perlu host.rp atau install.
+assertEq(dom.available(), true)
+
+dom.text("@auto", "otomatis")
+assertEq(dom.slot("@auto"), "otomatis")
+assertEq(dom.slot("auto"), "otomatis")
+assertEq(dom.slot("@belum"), "")
+
+// Alert server-side sekali pakai.
+dom.alert("halo server")
+assertEq(dom.takeAlert(), "halo server")
+assertEq(dom.takeAlert(), "")
 
 state = {
   selector: "",

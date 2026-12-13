@@ -6,6 +6,12 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Catatan network `rupa go dev`** — setiap request mencetak satu baris
+  `PATH METHOD STATUS TYPE SIZE TIME` (`TIME` = durasi milidetik, `TYPE` =
+  MIME tanpa charset). Berlaku untuk server app-style
+  (`http.createServer`), `handle(method, path)`, dan dev server default;
+  server biasa serta `rupa go build` tidak menulis log ini.
+
 - **Marker event `@event:target`** — handler view dapat dideklarasikan di
   sumber Rupa: `@onclick:abc` membungkus `handleClick(e: Event)` dan
   merujuk elemen `id="@abc"`. Marker mendaftar ke registry event; prefix
@@ -51,6 +57,14 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   mengantrekan script (mis. `alert`) sehingga aplikasi tidak menulis tag
   `<script>` atau HTML sendiri; `renderScripts()` merendernya pada dokumen
   penuh sebagai fallback tanpa JavaScript.
+
+- **Adapter server bawaan + `dom.slot(name)`** — `rupa.dom` kini memasang
+  adapter server-side secara otomatis, jadi aplikasi tidak perlu menulis
+  `host.rp` atau memanggil `dom.install(...)`. Binding teks dicatat per
+  marker dan dibaca lewat `dom.slot("@count")` (menerima `"count"` juga);
+  alert server disimpan sekali pakai lewat `takeAlert()`. `install()`
+  tetap tersedia untuk host kustom atau pengujian. Contoh reactive tidak
+  lagi memuat `app/host.rp`.
 
 - **Pseudo-tag `<layout>`** — di `.rpx`, `<layout></layout>` adalah akar
   dokumen: elemen ini otomatis terdaftar sebagai marker `layout` (tanpa

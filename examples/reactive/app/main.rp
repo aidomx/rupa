@@ -11,7 +11,6 @@
 import signal, computed, effect from rupa.reactive
 import resources as r, renderAll, renderDocument from rupa.view
 import dom from rupa.dom
-import * as host from ./host
 
 count = signal(0)
 
@@ -32,7 +31,8 @@ effect(() => {
   logText.set(ui.log)
 })
 
-dom.install(host.adapter)
+/* Adapter server-side sudah terpasang otomatis oleh rupa.dom; tidak ada
+ * file host yang perlu ditulis atau di-install di sini. */
 
 /* Binding teks — kode yang sama dipakai host browser. */
 dom.bindText("@count", count)
@@ -60,9 +60,9 @@ handleAlert(e: Event) {
  * handler saat event (mis. alert), bukan HTML tulis tangan. */
 pub page() {
   content = renderAll(r.id.page, {
-    count: host.slot("@count"),
-    parity: host.slot("@parity"),
-    log: host.slot("@log"),
+    count: dom.slot("@count"),
+    parity: dom.slot("@parity"),
+    log: dom.slot("@log"),
     button: r.id.abc.html
   })
 
