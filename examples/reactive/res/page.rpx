@@ -1,4 +1,4 @@
-<div id="@page">
+<div id="@page" class="Card">
   <h1>Rupa reactive</h1>
   <p class="Muted">Signal hidup di server, binding memakai rupa.dom. Tombol mengirim event, lalu halaman dirender ulang.</p>
 
