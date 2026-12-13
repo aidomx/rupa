@@ -1,4 +1,4 @@
-// Unit test modul markdown (pure Rupa, rupamod/markdown).
+// Unit test modul markdown (native C, bade/src/markdown.c).
 import markdown from rupa
 
 /* ==================== escape ==================== */

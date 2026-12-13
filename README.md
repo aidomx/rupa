@@ -167,7 +167,7 @@ Test dijalankan langsung lewat binary rupa. Kategori test: `syntax` (default), `
 Melihat daftar file test:
 
 ```bash
-./bin/rupa list           # semua tests/**/*.rp
+./bin/rupa list           # per kategori, nomor ulang tiap kategori
 ./bin/rupa list ast       # hanya tests/ast/*.rp
 ```
 
@@ -182,9 +182,9 @@ Tersedia juga bentuk pendek:
 ```bash
 ./bin/rupa -t                    # sama dengan: rupa test
 ./bin/rupa -t ast 1              # test ast, pilih file 1
-./bin/rupa -l                    # sama dengan: rupa list (modules)
+./bin/rupa -l                    # sama dengan: rupa list (file test)
 ./bin/rupa -l ast                # daftar tests/ast/*.rp
-./bin/rupa -lt                   # daftar semua tests/**/*.rp
+./bin/rupa -lt                   # daftar per kategori
 ```
 
 Untuk test satu file tertentu (tanpa batch, bebas tidak terikat tests/):
