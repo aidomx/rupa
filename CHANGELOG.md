@@ -6,6 +6,15 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Pragma `@unsafe:html` + larangan HTML mentah di `render`** — `render(el,
+  "<h1>x</h1>")` kini gagal dengan `UnsafeHtmlError`. File yang memang perlu
+  menyuntik HTML menulis pragma sekali di bagian atas (sebelum kode, boleh
+  sesudah `import`): `@unsafe:html`, `` `unsafe html` ``, atau `'unsafe
+  html'`. Dengan pragma itu, tag HTML juga bisa ditulis langsung sebagai
+  literal string (`h = <h1>Hi, {name}!</h1>`) tanpa bentrok dengan operator
+  `<`; isi `{expr}` tetap diinterpolasi. Jalur aman tetap marker
+  `{{path}}`/`{{{path}}}` di template.
+
 - **Catatan network `rupa go dev`** — setiap request mencetak satu baris
   `PATH METHOD STATUS TYPE SIZE TIME` (`TIME` = durasi milidetik, `TYPE` =
   MIME tanpa charset). Berlaku untuk server app-style
@@ -177,6 +186,13 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   menolak `serve.rp` yang hanya berisi inisialisasi.
 
 ### Fixed
+
+- **Interpolasi ekspresi rusak setelah file lain dieksekusi** — pool AST
+  kanonik lintas file menyimpan subtree dengan induk sebelum anak, sedangkan
+  `parseInterpExpr` me-remap id secara berurutan (asumsi anak < induk).
+  Akibatnya `"{1 + 2}"` bisa menjadi `nullnull` saat file dijalankan sesudah
+  file lain dengan ekspresi sama (mis. di `rupa test`). Capture sekarang
+  memakai urutan post-order.
 
 - **Sort best-of-5 benchmark tidak berjalan** — `rev j >= 0 && ...` tidak
   mengeksekusi body (kondisi gabungan), sehingga `measure()` jarang

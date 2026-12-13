@@ -78,5 +78,6 @@ enum TokenType {
   TILDE = 63,     // ~
   UNDERLINE = 64, // _
   COMMENT = 65,   // #///**/
+  HTML = 73,      // <tag ...>...</tag> — literal HTML mentah (@unsafe:html)
   UNKNOWN = -1
 };

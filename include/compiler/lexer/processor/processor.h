@@ -10,9 +10,18 @@ extern int processKeyword(State *state, KeywordType type, int start, int next, i
                           bool *waiting);
 extern bool scanKeyword(const char *source, int start, int end, KeywordType *type, int *next);
 
+/* Offset awal pragma @unsafe:html di bagian atas sumber (-1 bila tidak
+ * ada). Pragma hanya sah sebelum kode: baris kosong, komentar //, dan
+ * baris import boleh mendahuluinya. Ejaan: @unsafe:html, `unsafe html`,
+ * 'unsafe html'. Dipakai lexer (mode literal HTML) dan runtime render. */
+extern int findUnsafeHtmlPragma(const char *src, int len);
+
 /* construct handlers */
 extern int processIdentifier(State *state, int start, int end, bool literal, int *next);
 extern int processString(State *state, int start, int end, int *next, bool *waiting);
+/* Literal HTML mentah `<h1>...</h1>` (hanya file @unsafe:html). Return 1
+ * bila token HTML diemit, 0 bila bukan tag utuh (lexer pakai operator '<'). */
+extern int processHtmlLiteral(State *state, int start, int end, int *next);
 extern int processNumber(State *state, int start, int end, int *next, bool *waiting);
 extern int processOperator(State *state, int start, int end, int *next, bool *waiting);
 /* True bila operator infix masih menunggu operand — NEWLINE setelahnya

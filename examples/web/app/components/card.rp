@@ -1,3 +1,6 @@
+// Komponen ini menyusun HTML lewat helper lalu menyuntikkannya ke render,
+// jadi file ini butuh pragma (lihat experiment/unsafe_html.rp).
+@unsafe:html
 import resources as r, render from rupa.view
 import h1_6 from @lib.headings
 

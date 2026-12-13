@@ -41,4 +41,21 @@ extern const char *getSourceFilePath(void);
  */
 extern const char *getMainScriptPath(void);
 
+/**
+ * @brief Nyalakan izin HTML mentah (pragma @unsafe:html).
+ * @param on true = nyalakan (tidak pernah mematikan).
+ */
+extern void setUnsafeHtmlMode(bool on);
+
+/**
+ * @brief Lupakan izin HTML mentah — dipanggil di awal file entry.
+ */
+extern void resetUnsafeHtmlMode(void);
+
+/**
+ * @brief Apakah ada file yang sudah dimuat dengan pragma @unsafe:html?
+ */
+extern bool unsafeHtmlMode(void);
+
+
 #endif

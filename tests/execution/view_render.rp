@@ -1,3 +1,6 @@
+// File ini sengaja menguji penyuntikan HTML mentah lewat render(), jadi
+// butuh pragma @unsafe:html (lihat experiment/unsafe_html.rp).
+@unsafe:html
 import resources as r, render, renderAll, renderDocument, renderHtml from rupa.view
 import renderHtml as renderHtmlNative from rupa.rpx
 

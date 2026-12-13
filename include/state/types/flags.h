@@ -36,6 +36,10 @@ struct Flags {
   bool isAsync;
   bool isAwait;
   bool isConst; /* const — keyword sebelum declaration/assignment */
+  /* File diawali pragma @unsafe:html (atau `unsafe html` / 'unsafe html').
+   * Hanya file yang memilih ini boleh memakai literal HTML dan
+   * menyuntikkan HTML mentah lewat render(). */
+  bool unsafeHtml;
   bool isComplete;
   bool isWaiting;
   ExceptType except;
