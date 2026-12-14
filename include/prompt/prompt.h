@@ -31,6 +31,8 @@ extern int serveBuild(const char *path, const char *dest, const char *base, bool
  * src/compiler/interpreter/modules/ untuk detail; dideklarasikan ulang
  * di sini supaya serve.c tak perlu include header internal modules/. */
 extern void moduleCacheReset(void);
+/* Reset cache selektif untuk dev server default (lihat loader_state.c). */
+extern void moduleCacheResetDev(const char *root, bool full);
 /* Jumlah entri module cache saat ini (profile_stats.c). */
 extern int moduleCacheCount(void);
 /* Path utilitas loader (loader_path.c) — dideklarasikan ulang untuk

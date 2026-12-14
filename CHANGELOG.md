@@ -123,6 +123,17 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Dev server default memakai ulang modul stdlib antar request** — pada
+  `rupa go dev` tanpa `serve.rp`, modul `rupa.view`/`rupa.rpx` (beserta
+  `fs`, `strings`, dan modul stabil lain) tidak lagi di-lex/parse/eksekusi
+  ulang setiap request — biaya yang sebelumnya ~200 ms/request. Modul milik
+  project tetap dieksekusi ulang agar perubahan `app/*.rp` langsung terlihat,
+  sedangkan modul berstate (`dom`, `reactive`) selalu dibuang. Perubahan
+  berkas di `res/` memicu reset penuh supaya template/komponen baru ikut
+  dipindai. Permintaan steady-state turun dari ~1,2 s menjadi ~15–30 ms;
+  request pertama atau pertama sesudah edit `res/` tetap memuat view penuh
+  (~250–400 ms).
+
 - **View engine memakai jalur native `rupa.rpx`** — `render`, `renderAll`,
   `renderDocument`, `renderHtml`, dan `resources.parse` kini didelegasikan
   ke modul native. API dan sintaks tidak berubah; buffer antara memakai
@@ -195,6 +206,13 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   menolak `serve.rp` yang hanya berisi inisialisasi.
 
 ### Fixed
+
+- **Lexer menghitung baris/kolom secara inkremental** — posisi token dulu
+  dihitung dengan memindai ulang sumber dari awal untuk SETIAP token,
+  sehingga kompleksitasnya O(n²): berkas 1.200 baris seperti
+  `view/resources.rp` butuh ~900 ms hanya untuk lexing. Perhitungan kini
+  melanjutkan dari posisi terakhir (O(n)); berkas yang sama turun ke
+  ~20 ms tanpa mengubah nomor baris/kolom pada pesan error.
 
 - **Literal HTML tanpa `@unsafe:html` kini memberi warning** — file tanpa
   pragma yang menulis `println(<h1>Hello</h1>)` dulu membuang statement

@@ -28,6 +28,7 @@ typedef struct {
   bool is_app; /* server dari http.createServer(): request lewat route table */
   bool default_dev; /* dev server default tanpa serve.rp (pageRun + static) */
   char default_entry[PATH_MAX]; /* entry untuk rute "/" */
+  char default_root[PATH_MAX]; /* akar project untuk cache/res scan */
   bool thread_started; /* pthread_create sukses — aman di-join saat stop-all */
 } ServerEntry;
 
@@ -72,6 +73,9 @@ bool pageRun(const char *route, RuntimeValue req, RuntimeValue res, Error *error
 bool pageRunPath(const char *path, RuntimeValue req, RuntimeValue res, Error *error);
 /* Akar project untuk resolusi path halaman relatif `app/...`. */
 void pageSetRoot(const char *root);
+/* Siapkan cache modul untuk satu request dev server default: buang modul
+ * project + state, pertahankan modul stdlib; reset penuh bila res/ berubah. */
+void pageDevPrepare(const char *root);
 
 /* Dev server default tanpa serve.rp: halaman otomatis app/<route>.rp
  * (entry untuk "/"), fallback file statis root, hot reload per request.
