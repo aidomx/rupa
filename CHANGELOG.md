@@ -15,6 +15,15 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `<`; isi `{expr}` tetap diinterpolasi. Jalur aman tetap marker
   `{{path}}`/`{{{path}}}` di template.
 
+- **Server default `rupa go dev` tanpa `serve.rp`** — bila `serve.rp` tidak
+  ada, dev server menyajikan aplikasi langsung: `/` dari entry `app/main.rp`
+  atau `main.rp`, path lain sebagai halaman otomatis `app/<path>.rp`
+  (fallback `app/<path>/main.rp`), lalu file statis di akar project seperti
+  `python3 -m http.server`. Halaman di-parse ulang tiap request (modul lokal
+  ikut di-reset), jadi hot reload aktif tanpa konfigurasi tambahan. Hasil
+  halaman berupa object `{ status, location, contentType, body }` kini
+  diterapkan ke respons HTTP.
+
 - **Catatan network `rupa go dev`** — setiap request mencetak satu baris
   `PATH METHOD STATUS TYPE SIZE TIME` (`TIME` = durasi milidetik, `TYPE` =
   MIME tanpa charset). Berlaku untuk server app-style

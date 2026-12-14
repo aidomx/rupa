@@ -26,6 +26,8 @@ typedef struct {
   bool has_handler;
   bool bound;  /* listen() sudah sukses — dipakai app.listen() menunggu siap */
   bool is_app; /* server dari http.createServer(): request lewat route table */
+  bool default_dev; /* dev server default tanpa serve.rp (pageRun + static) */
+  char default_entry[PATH_MAX]; /* entry untuk rute "/" */
   bool thread_started; /* pthread_create sukses — aman di-join saat stop-all */
 } ServerEntry;
 
@@ -66,6 +68,15 @@ InterpreterResult httpValidateHeaderValue(int argc, RuntimeValue *argv, RuntimeE
  * Menjalankan file halaman lalu main(req, res); true bila file ditemukan.
  * Body respons dibaca pemanggil dari `res` (field ditulis balik in-place). */
 bool pageRun(const char *route, RuntimeValue req, RuntimeValue res, Error *error);
+/* Jalankan file halaman eksplisit (entry `app/main.rp` / `main.rp`). */
+bool pageRunPath(const char *path, RuntimeValue req, RuntimeValue res, Error *error);
+/* Akar project untuk resolusi path halaman relatif `app/...`. */
+void pageSetRoot(const char *root);
+
+/* Dev server default tanpa serve.rp: halaman otomatis app/<route>.rp
+ * (entry untuk "/"), fallback file statis root, hot reload per request.
+ * Memblokir sampai proses berhenti. Return 0/1. */
+int httpRunDefaultDev(const char *entry, const char *root, int port, bool hotReload);
 
 /* Route handler string: `Login` → app/login.rp (main/construct), dan
  * `Login.handlerSubmit` → method/fungsi handlerSubmit di file yang sama.
