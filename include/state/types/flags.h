@@ -40,6 +40,9 @@ struct Flags {
    * Hanya file yang memilih ini boleh memakai literal HTML dan
    * menyuntikkan HTML mentah lewat render(). */
   bool unsafeHtml;
+  /* Peringatan "HTML literal requires @unsafe:html" sudah dicetak untuk
+   * input ini, supaya tidak berulang tiap baris/tag. */
+  bool warnedUnsafeHtml;
   bool isComplete;
   bool isWaiting;
   ExceptType except;

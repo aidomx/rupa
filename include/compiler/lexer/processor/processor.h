@@ -19,6 +19,11 @@ extern int findUnsafeHtmlPragma(const char *src, int len);
 /* construct handlers */
 extern int processIdentifier(State *state, int start, int end, bool literal, int *next);
 extern int processString(State *state, int start, int end, int *next, bool *waiting);
+/* Bentuk literal HTML utuh mulai `start`; *next = offset setelah tag.
+ * Tidak menambah token: dipakai processHtmlLiteral (file @unsafe:html) dan
+ * deteksi warning di file tanpa pragma. Return 1 bila tag utuh, 0 bila
+ * bukan (mis. `a < b`) — lexer lalu memakai operator '<'. */
+extern int scanHtmlLiteral(const char *s, int start, int end, int *next);
 /* Literal HTML mentah `<h1>...</h1>` (hanya file @unsafe:html). Return 1
  * bila token HTML diemit, 0 bila bukan tag utuh (lexer pakai operator '<'). */
 extern int processHtmlLiteral(State *state, int start, int end, int *next);

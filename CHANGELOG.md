@@ -187,6 +187,14 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Literal HTML tanpa `@unsafe:html` kini memberi warning** — file tanpa
+  pragma yang menulis `println(<h1>Hello</h1>)` dulu membuang statement
+  diam-diam (exit 0, tanpa output) karena `<` dibaca operator pembanding.
+  Lexer sekarang mendeteksi bentuk tag utuh di posisi nilai dan mencetak
+  `warning: HTML literal requires @unsafe:html …` sekali per input, lalu
+  tetap memperlakukan `<` sebagai pembanding. Perbandingan `a < b` tidak
+  berubah; alur lengkap ada di `maps/unsafe-html.md`.
+
 - **Interpolasi ekspresi rusak setelah file lain dieksekusi** — pool AST
   kanonik lintas file menyimpan subtree dengan induk sebelum anak, sedangkan
   `parseInterpExpr` me-remap id secara berurutan (asumsi anak < induk).
