@@ -5,8 +5,7 @@ Sebelum membangun dan menjalankan Rupa, pastikan dependensi berikut sudah terpas
 ## Wajib
 
 - **GCC** → compiler utama
-- **Make** → build automation tool
-- **Bear** → generate `compile_commands.json` untuk clangd
+- **Satria** → build automation tool
 - **Clangd (>=21)** → language server untuk C/C++
 - **Openssl** → library for stdlib crypto
 - **SQLite 3 (dev)** → backend modul `db.open("sqlite://…")` (`libsqlite3-dev`)
