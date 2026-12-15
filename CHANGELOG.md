@@ -6,6 +6,25 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **`favicon` pada shorthand `<Layout/>`** — `<Layout favicon="…" />`
+  kini menghasilkan `<link rel="icon" …>` di `<head>`. Nilai boleh URL
+  biasa/data URI atau pasangan atribut `key:value`
+  (`favicon="href:data,"`, `favicon="rel:apple-touch-icon,
+  href:/apple.png, sizes:180x180"`). Koma di dalam data URI dipertahankan;
+  hanya koma yang diikuti nama atribut dikenal yang menjadi pemisah.
+
+- **Target event fleksibel untuk `@onclick`** — target marker kini boleh
+  selector CSS berkutip, jadi tidak bergantung pada id marker yang unik:
+  `@onclick: ".card"`, `@onclick: "#picker"`,
+  `@onclick: "button.primary"`. Bentuk lama `@onclick:abc` tetap jalan;
+  tanpa kutip, `abc.class` berarti `id="@abc"` + class `.class`.
+  Registry event menyimpan flag `css`, `dom.dispatch()` mencocokkan
+  selector ternormalisasi, dan `renderDocument` menyisipkan metadata
+  `{target, selector, event}` (`window.__rupaTargets`) untuk runtime
+  browser. Listener klik mencocokkan elemen dengan `element.matches()`
+  lalu mengirim target yang cocok ke server; fallback id berawalan `@`
+  tetap tersedia.
+
 - **SQLite nyata untuk `db.open`** — `db.open("sqlite://…")` kini
   mengembalikan koneksi dengan method `exec(sql, params?)`,
   `query(sql, params?)`, dan `ping()`. Backend native di

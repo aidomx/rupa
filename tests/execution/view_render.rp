@@ -112,6 +112,18 @@ assert(autoDoc.contains("<script>"))
 assert(autoDoc.indexOf("<script>") < autoDoc.indexOf("</body>"))
 assert(autoDoc.startsWith("<!doctype html>"))
 
+/* Target selector (bukan id marker) juga menyisipkan runtime dan metadata
+ * selector, sehingga kelas yang sama boleh muncul berkali-kali. */
+@onclick: ".cardOnly"
+handleCardOnly(e: Event) {
+  clicked = 2
+}
+
+classDoc = renderDocument(layoutEl[0], {x: "ok"})
+assert(classDoc.contains("window.__rupaTargets="))
+assert(classDoc.contains("\"target\":\".cardOnly\""))
+assert(classDoc.contains("\"selector\":\".cardOnly\""))
+
 /* --- Shorthand <Layout … /> ---
  * Ekspansi memakai project contoh nyata: examples/reactive. */
 layoutSrc = "<Layout id=\"@root\" lang=\"id\" components=[\"button\"] " +
@@ -151,4 +163,22 @@ assert(customExpanded.contains("<button id=\"@save\">Simpan</button>"))
 suffixSrc = "<Layout id=\"@root\" components=[\"button#save\"] />"
 suffixExpanded = r.expandLayout(suffixSrc, "examples/reactive")
 assert(suffixExpanded.contains("<button id=\"@save\">click me</button>"))
+
+/* favicon: URL biasa, data URI, dan pasangan atribut `key:value`.
+ * `href:data,` harus mempertahankan koma sebagai bagian data URI. */
+plainFav = r.expandLayout("<Layout id=\"@root\" favicon=\"/icon.ico\" />",
+  "examples/reactive")
+assert(plainFav.contains("<link rel=\"icon\" href=\"/icon.ico\">"))
+assert(!plainFav.contains("favicon="))
+
+dataFav = r.expandLayout("<Layout id=\"@root\" favicon=\"href:data,\" />",
+  "examples/reactive")
+assert(dataFav.contains("<link rel=\"icon\" href=\"data,\">"))
+assert(!dataFav.contains("favicon="))
+
+attrFav = r.expandLayout("<Layout id=\"@root\" favicon=\"" +
+  "rel:apple-touch-icon, href:/apple.png, sizes:180x180\" />",
+  "examples/reactive")
+assert(attrFav.contains(
+  "<link rel=\"apple-touch-icon\" href=\"/apple.png\" sizes=\"180x180\">"))
 

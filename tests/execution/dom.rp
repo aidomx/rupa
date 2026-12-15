@@ -165,6 +165,46 @@ assertEq(dom.dispatch("@btn", "input", { type: "input" }), 0)
 assertEq(dom.dispatch("@other", "click", { type: "click" }), 0)
 assertEq(hits.n, 2)
 
+// Selector fleksibel: target berkutip adalah selector CSS apa adanya,
+// sedangkan bentuk tanpa kutip tetap kompatibel dengan id marker.
+sel = { cls: 0, id: 0, combo: 0, tag: 0 }
+
+@onclick: ".pick"
+handlePick(e: Event) {
+  sel.cls = sel.cls + 1
+}
+
+@onclick: "#pick"
+handlePickId(e: Event) {
+  sel.id = sel.id + 1
+}
+
+@onclick:abc.pick
+handlePickCombo(e: Event) {
+  sel.combo = sel.combo + 1
+}
+
+@onclick: "button.primary"
+handlePrimary(e: Event) {
+  sel.tag = sel.tag + 1
+}
+
+assertEq(dom.dispatch(".pick", "click", { type: "click" }), 1)
+assertEq(dom.dispatch("#pick", "click", { type: "click" }), 1)
+assertEq(dom.dispatch("abc.pick", "click", { type: "click" }), 1)
+assertEq(dom.dispatch("button.primary", "click", { type: "click" }), 1)
+assertEq(dom.dispatch("@pick", "click", { type: "click" }), 0)
+assertEq(sel.cls, 1)
+assertEq(sel.id, 1)
+assertEq(sel.combo, 1)
+assertEq(sel.tag, 1)
+
+// Metadata browser memakai selector ternormalisasi.
+targets = dom.eventTargets()
+assertEq(len(targets), 5)
+assert(dom.eventTargetsJson().contains("\"target\":\".pick\""))
+assert(dom.eventTargetsJson().contains("\"selector\":\"[id=\\\"@abc\\\"].pick\""))
+
 // Script diantrekan lewat dom.script, bukan HTML tulis tangan di app.
 dom.script("alert", "Halo </script>")
 assertEq(len(dom.takeScripts()), 1)
