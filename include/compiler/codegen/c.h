@@ -9,4 +9,9 @@
 int compileIR(IRModule *ir, Node *ast, const char *sourcePath,
               const char *output);
 
+/* Seperti compileIR, tetapi meneruskan ccFlags (mis. "-O0 -g") ke host
+ * C compiler. NULL/kosong memakai default backend (-O2). */
+int compileIRWithFlags(IRModule *ir, Node *ast, const char *sourcePath,
+                       const char *output, const char *ccFlags);
+
 #endif
