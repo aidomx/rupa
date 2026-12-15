@@ -50,5 +50,6 @@ experiment/*
 !bench_render.rp
 !node_bench.js
 !examples/todos
-examples/todos/data
-examples/todos/dist
+# Runtime data & generated static build output (never commit)
+examples/todos/data/
+examples/todos/dist/
