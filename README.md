@@ -155,12 +155,13 @@ z ?= true -> x
 
 ## Menjalankan test
 
-Test dijalankan langsung lewat binary rupa. Kategori test: `syntax` (default), `ast`, `ir`, `irexec`, `exec`, `semantic`, `stress`, `repl`, dan `fmt`.
+Test dijalankan langsung lewat binary rupa. Kategori test: `syntax` (default), `ast`, `ir`, `irexec`, `exec`, `semantic`, `stress`, `repl`, `fmt`, dan `codegen`.
 
 ```bash
 ./bin/rupa test                  # jalankan tests/syntax/*.rp
 ./bin/rupa test ast              # jalankan tests/ast/*.rp
 ./bin/rupa test exec             # jalankan tests/execution/*.rp
+./bin/rupa test repl             # jalankan tests/repl/*.rp (semantik REPL)
 ./bin/rupa test fmt              # source asli vs hasil formatter
 ```
 

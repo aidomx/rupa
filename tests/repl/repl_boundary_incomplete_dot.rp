@@ -1,6 +1,6 @@
 // Regresi input REPL yang tidak lengkap: baris `.` saja harus ditahan
 // sebagai "menunggu" (isWaiting), bukan error — dijalankan lewat
-// `rupa test repl` (runner REPL di tests/execution/repl_*.rp).
+// `rupa test repl` (runner REPL di tests/repl/*.rp).
 x = 1
 assertEq(x, 1)
 .
