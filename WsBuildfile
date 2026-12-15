@@ -11,8 +11,8 @@ compiler = gcc, clang
 flags = Wall, Wextra, MMD, MP, O2
 headers.each = I.
 library.default = ssl, crypto
-library.linux = m, pthread
-library.macos = m
+library.linux = m, pthread, sqlite3
+library.macos = m, sqlite3
 library.windows = ws2_32
 std = gnu11
 

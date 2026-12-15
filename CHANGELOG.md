@@ -6,6 +6,24 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **SQLite nyata untuk `db.open`** — `db.open("sqlite://…")` kini
+  mengembalikan koneksi dengan method `exec(sql, params?)`,
+  `query(sql, params?)`, dan `ping()`. Backend native di
+  `bade/src/sqlite.c` memakai libsqlite3; parameter `?` di-bind dari array
+  (bukan interpolasi string), direktori induk dibuat otomatis, dan
+  kegagalan SQL dilaporkan sebagai `ok: false` + `error` tanpa exception.
+  `examples/todos` sekarang menyimpan tugas ke
+  `data/<spec.settings.dbname>.db`, membuat tabel saat request pertama,
+  lalu menampilkan daftar dari database.
+
+- **Body respons halaman boleh object JSON** — hasil `main()` /
+  `construct()` berbentuk `{ status, location, contentType, body }` kini
+  menerima `body` berupa object/array/angka/bool dan menyerialisasikannya
+  ke JSON. `app/health.rp` memakai `pub main()` untuk mengembalikan
+  `{"status":"Ok","database":"connected",…}` (atau 503 +
+  `{"status":"Error",…}` bila SQLite gagal dibuka) sehingga endpoint
+  health tidak perlu menyusun string JSON manual.
+
 - **Pragma `@unsafe:html` + larangan HTML mentah di `render`** — `render(el,
   "<h1>x</h1>")` kini gagal dengan `UnsafeHtmlError`. File yang memang perlu
   menyuntik HTML menulis pragma sekali di bagian atas (sebelum kode, boleh

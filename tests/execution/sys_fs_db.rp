@@ -69,4 +69,25 @@ assertEq(c3.port, 5433)
 assertEq(db.open("oracle://x/y").ok, false)
 assertEq(db.open("mariadb://admin@db.local/shop").ok, false)
 
+// db: SQLite nyata (exec/query/ping + parameter binding)
+tmp = "/tmp/rupa_sqlite_db_test.db"
+if fs.exists(tmp) {
+  fs.remove(tmp)
+}
+c4 = db.open("sqlite://" + tmp)
+assertEq(c4.ok, true)
+assertEq(c4.driver, "sqlite")
+assertEq(c4.exec("CREATE TABLE IF NOT EXISTS t (id INTEGER PRIMARY KEY, name TEXT)").ok, true)
+ins = c4.exec("INSERT INTO t (name) VALUES (?)", ["halo"])
+assertEq(ins.ok, true)
+assertEq(ins.changes, 1)
+q = c4.query("SELECT id, name FROM t WHERE id = ?", [1])
+assertEq(q.ok, true)
+assertEq(len(q.rows), 1)
+assertEq(q.rows[0].id, 1)
+assertEq(q.rows[0].name, "halo")
+assertEq(c4.ping().ok, true)
+assertEq(c4.exec("SELECT * FROM tabel_tidak_ada").ok, false)
+fs.remove(tmp)
+
 print("sys_fs_db: all assertions passed")
