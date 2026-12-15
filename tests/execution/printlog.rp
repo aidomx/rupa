@@ -1,0 +1,38 @@
+// printlog — kirim log ke console browser seperti console.log().
+// Log tidak ditulis ke stdout server; ia masuk antrean rupa.dom lalu
+// dikirim ke browser (respons event JSON atau tag <script>).
+import dom from rupa.dom
+
+assertEq(printlog(), null)
+printlog("halo")
+printlog("a", 1, true)
+printlog("%d + %d = %d", 1, 2, 3)
+x = 7
+printlog("x = {x}")
+
+logs = _takeLogs()
+assertEq(len(logs), 5)
+assertEq(logs[0], "")
+assertEq(logs[1], "halo")
+assertEq(logs[2], "a 1 true")
+assertEq(logs[3], "1 + 2 = 3")
+assertEq(logs[4], "x = 7")
+assertEq(len(_takeLogs()), 0)
+
+// Respons event JSON menyertakan log sebagai script `log`.
+printlog("log dari server")
+payload = dom.responseJson()
+assert(payload.contains("\"name\":\"log\""))
+assert(payload.contains("log dari server"))
+assertEq(len(dom.takeScripts()), 0)
+
+// Dokumen penuh: console.log di dalam <script>, escape </script> aman.
+printlog("halo </script>")
+html = dom.renderScripts()
+assert(html.contains("<script>console.log("))
+assert(html.contains("<\\/script>"))
+
+// Runtime browser menangani script `log` lewat console.log.
+assert(dom.browserSource().contains("console.log"))
+
+print("printlog: all assertions passed\n")

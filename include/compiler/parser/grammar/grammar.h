@@ -45,6 +45,14 @@
  */
 #define GRAMMAR_NO_MATCH (-2)
 
+/**
+ * @brief Sentinel "gagal, error sudah dilaporkan". grammarParseStatement
+ *        mengembalikan nilai ini bila grammar sudah menulis errornya sendiri
+ *        (mis. arah `for`/`rev` salah), supaya processor.c tidak menambah
+ *        "unexpected token" kedua.
+ */
+#define GRAMMAR_ERROR (-3)
+
 /* ====================== Entry point (dipakai processor.c) ============= */
 
 /**

@@ -82,6 +82,12 @@ void pageDevPrepare(const char *root);
  * Memblokir sampai proses berhenti. Return 0/1. */
 int httpRunDefaultDev(const char *entry, const char *root, int port, bool hotReload);
 
+/* Build statis default tanpa serve.rp app/build.rp: crawl halaman dari
+ * server default yang sama dengan httpRunDefaultDev, lalu tulis HTML/aset
+ * ke `dest` (base absolut untuk 404.html). Tidak membuka listener. */
+int httpRunDefaultBuild(const char *entry, const char *root, const char *dest,
+                        const char *base, int *pages, int *assets);
+
 /* Route handler string: `Login` → app/login.rp (main/construct), dan
  * `Login.handlerSubmit` → method/fungsi handlerSubmit di file yang sama.
  * true bila file ditemukan; handler yang hilang menghasilkan res 500. */

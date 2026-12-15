@@ -32,6 +32,7 @@
 
 // support
 #include "utils/utils.h"
+#include "utils/safe_buf.h"
 
 /** @brief for bootstrap loader
  *

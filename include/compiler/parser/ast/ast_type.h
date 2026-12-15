@@ -233,6 +233,10 @@ struct AstLoop {
    * `rev i=10; i > 0: ...` — init dieksekusi sekali sebelum loop.
    * -1 bila tidak ada. */
   int init;
+  /* Segmen ketiga header: `for i = 0; i < 5; i += 2 { ... }` — step
+   * dijalankan tiap iterasi GANTI increment/decrement bawaan (+1/-1).
+   * -1 bila tidak ada (loop tetap naik/turun 1). */
+  int step;
   /* `for c in chars: ...` (kind "forin"): iterName = binding per
    * elemen, condition = ekspresi iterable (array). NULL bila bukan
    * for-in. */

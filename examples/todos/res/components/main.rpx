@@ -1,12 +1,6 @@
 <main id="@content" class="Card">
   <h1>Todos</h1>
   <p id="@sqliteHint" class="Muted" if="!empty">Tersimpan di SQLite.</p>
-  <p id="@emptyHint" class="Muted" if="empty">Belum ada tugas. Tambahkan satu di atas.</p>
   {{{form}}}
-  <ul class="List">
-    <li id="@todoItem" class="Item" repeat="todos">
-      <span id="@todoOpen" class="ItemText" if="!done">{{worklist}}</span>
-      <span id="@todoDone" class="ItemText Done" if="done">{{worklist}}</span>
-    </li>
-  </ul>
+  <div id="@todoArea">{{{todos}}}</div>
 </main>

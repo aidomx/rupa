@@ -107,7 +107,7 @@ handleMarker(e: Event) {
 }
 
 autoDoc = renderDocument(layoutEl[0], {x: "ok"})
-assert(autoDoc.contains("window.RupaDOM"))
+assert(autoDoc.contains("/__rupa/dom.js?v="))
 assert(autoDoc.contains("<script>"))
 assert(autoDoc.indexOf("<script>") < autoDoc.indexOf("</body>"))
 assert(autoDoc.startsWith("<!doctype html>"))
@@ -165,15 +165,20 @@ suffixExpanded = r.expandLayout(suffixSrc, "examples/reactive")
 assert(suffixExpanded.contains("<button id=\"@save\">click me</button>"))
 
 /* favicon: URL biasa, data URI, dan pasangan atribut `key:value`.
- * `href:data,` harus mempertahankan koma sebagai bagian data URI. */
+ * Data URI kosong `data:,` harus utuh (tanpa `:` browser menganggapnya
+ * URL relatif `/data,` dan memicu request tambahan). */
 plainFav = r.expandLayout("<Layout id=\"@root\" favicon=\"/icon.ico\" />",
   "examples/reactive")
 assert(plainFav.contains("<link rel=\"icon\" href=\"/icon.ico\">"))
 assert(!plainFav.contains("favicon="))
 
-dataFav = r.expandLayout("<Layout id=\"@root\" favicon=\"href:data,\" />",
+emptyFav = r.expandLayout("<Layout id=\"@root\" favicon=\"data:,\" />",
   "examples/reactive")
-assert(dataFav.contains("<link rel=\"icon\" href=\"data,\">"))
+assert(emptyFav.contains("<link rel=\"icon\" href=\"data:,\">"))
+
+dataFav = r.expandLayout("<Layout id=\"@root\" favicon=\"href:data:,\" />",
+  "examples/reactive")
+assert(dataFav.contains("<link rel=\"icon\" href=\"data:,\">"))
 assert(!dataFav.contains("favicon="))
 
 attrFav = r.expandLayout("<Layout id=\"@root\" favicon=\"" +
@@ -181,4 +186,10 @@ attrFav = r.expandLayout("<Layout id=\"@root\" favicon=\"" +
   "examples/reactive")
 assert(attrFav.contains(
   "<link rel=\"apple-touch-icon\" href=\"/apple.png\" sizes=\"180x180\">"))
+
+/* printlog() di halaman penuh tidak hilang: renderDocument menyisipkan
+ * tag console.log dari antrean rupa.dom bila aplikasi belum menaruhnya. */
+printlog("dari halaman")
+docLog = renderDocument(layoutEl[0], {x: "ok"})
+assert(docLog.contains("<script>console.log(\"dari halaman\")</script>"))
 

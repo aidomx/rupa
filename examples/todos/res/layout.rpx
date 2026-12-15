@@ -3,5 +3,5 @@
   styles="@import#global"
   lang="id_ID"
   title={{title}}
-  favicon="href:data,"
+  favicon="data:,"
 />

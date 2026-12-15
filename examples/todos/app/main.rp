@@ -1,5 +1,6 @@
-import db, spec from rupa
+import db, spec, strings from rupa
 import renderAll, renderDocument, resources as r from rupa.view
+import dom from rupa.dom
 
 /* Database: SQLite di data/<spec.settings.dbname>.db (lihat app/health.rp).
  * Tabel dibuat sekali di request pertama; semua operasi memakai parameter
@@ -14,11 +15,11 @@ openDb() {
 
 ensureSchema(c) {
   return c.exec("CREATE TABLE IF NOT EXISTS todos (" +
-                "id INTEGER PRIMARY KEY AUTOINCREMENT," +
-                "worklist TEXT NOT NULL," +
-                "done INTEGER NOT NULL DEFAULT 0," +
-                "created_at TEXT NOT NULL DEFAULT (datetime('now'))" +
-                ")")
+  "id INTEGER PRIMARY KEY AUTOINCREMENT," +
+  "worklist TEXT NOT NULL," +
+  "done INTEGER NOT NULL DEFAULT 0," +
+  "created_at TEXT NOT NULL DEFAULT (datetime('now'))" +
+  ")")
 }
 
 loadTodos(c) {
@@ -27,6 +28,85 @@ loadTodos(c) {
     return []
   }
   return result.rows
+}
+
+addTodo(worklist) {
+  text = worklist
+  if isNull(text) {
+    return false
+  }
+  text = text.trim()
+  if len(text) == 0 {
+    return false
+  }
+  c = openDb()
+  if !c.ok {
+    return false
+  }
+  result = c.exec("INSERT INTO todos (worklist) VALUES (?)", [text])
+  return result.ok
+}
+
+toggleTodo(id) {
+  if isNull(id) {
+    return false
+  }
+  c = openDb()
+  if !c.ok {
+    return false
+  }
+  result = c.exec("UPDATE todos SET done = CASE done WHEN 0 THEN 1 ELSE 0 END " +
+  "WHERE id = CAST(? AS INTEGER)", [id])
+  return result.ok
+}
+
+deleteTodo(id) {
+  if isNull(id) {
+    return false
+  }
+  c = openDb()
+  if !c.ok {
+    return false
+  }
+  result = c.exec("DELETE FROM todos WHERE id = CAST(? AS INTEGER)", [id])
+  return result.ok
+}
+
+renderList() {
+  c = openDb()
+  if !c.ok {
+    return renderAll(r.id.todolist, {})
+  }
+  todos = loadTodos(c)
+  return renderAll(r.id.todoList, {
+    todos,
+    empty: len(todos) == 0
+  })
+}
+
+publishList() {
+  dom.html("@todoList", renderList())
+  return null
+}
+
+/* Handler marker: form mengirim event=@todoAdd / @todoToggle / @todoDelete
+ * lewat browser runtime DOM; hasilnya patch HTML daftar tanpa reload. */
+@onclick:todoAdd
+handleAdd(e: Event) {
+  addTodo(e.worklist)
+  publishList()
+}
+
+@onclick:todoToggle
+handleToggle(e: Event) {
+  toggleTodo(e.id)
+  publishList()
+}
+
+@onclick:todoDelete
+handleDelete(e: Event) {
+  deleteTodo(e.id)
+  publishList()
 }
 
 pub class main {
@@ -42,21 +122,30 @@ pub class main {
     }
 
     if req.method == "POST" {
-      return this.addTodo(c)
+      return this.handlePost()
     }
     return this.page(c)
   }
 
-  addTodo(c) {
-    worklist = req.form.worklist
-    if !isNull(worklist) {
-      worklist = worklist.trim()
-      if len(worklist) > 0 {
-        c.exec("INSERT INTO todos (worklist) VALUES (?)", [worklist])
+  handlePost() {
+    dom.dispatch(req.form.event, "click", {
+      type: "click",
+      marker: req.form.event,
+      id: req.form.id,
+      worklist: req.form.worklist
+    })
+
+    /* Browser DOM meminta JSON: kirim patch HTML daftar tanpa reload. */
+    if strings.contains(req.headers, "application/json") {
+      return {
+        status: 200,
+        location: "",
+        contentType: "application/json; charset=utf-8",
+        body: dom.responseJson()
       }
     }
 
-    /* Redirect-after-POST supaya refresh tidak mengirim ulang form. */
+    /* Fallback tanpa JS: redirect-after-POST. */
     return {
       status: 303,
       location: "/",
@@ -71,7 +160,10 @@ pub class main {
       title: "Todos",
       content: renderAll(r.id.content, {
         form: r.id.form.html,
-        todos,
+        todos: renderAll(r.id.todoList, {
+          todos,
+          empty: len(todos) == 0
+        }),
         empty: len(todos) == 0
       })
     })
@@ -82,7 +174,9 @@ pub class main {
       status: 503,
       location: "",
       contentType: "text/html; charset=utf-8",
-      body: "<h1>Database error</h1><p>" + message + "</p>"
+      body: renderAll(r.id.dberror, {
+        message
+      })
     }
   }
 }

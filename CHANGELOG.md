@@ -4,14 +4,49 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased] — 2026-12-02
 
+### Changed
+
+- **Arah `for`/`rev` ditegakkan di parser** — `for` selalu maju dan hanya
+  menerima condition `<`/`<=`; `rev` selalu mundur dan hanya menerima
+  `>`/`>=`. Condition berlawanan arah (`for i = 0; i > 5`, `rev i = 5;
+  i <= 0`) kini `SyntaxError` dengan pesan yang menyebut operator arah
+  yang benar, bukan loop yang jalan dengan arah lain. `rupa exec` juga
+  melaporkan error parse ini (dulu dibuang diam-diam).
+
+### Security
+
+- **Whitelist file statis `rupa go dev`/`go build`** — mount statis dulu
+  melayani file apa pun di akar project, jadi `/data/app.db` (SQLite),
+  `/app/main.rp`, atau `.env` bisa diunduh lewat URL dan ikut tersalin ke
+  `dist/`. Kini hanya ekstensi aset publik yang dilayani (HTML, CSS, JS,
+  JSON, gambar, font, media, PDF, `.php` dieksekusi) dan path dengan
+  segmen berawalan titik selalu 404. Build memakai jalur yang sama,
+  sehingga data seperti `data/app.db` tidak lagi masuk `dist/`.
+
 ### Added
+
+- **`printlog(...)` — log ke console browser** — global builtin seperti
+  `println` (multi-arg + printf-style, tanpa newline) yang mengirim
+  pesan ke `console.log` browser, bukan stdout server. Antrean diambil
+  `rupa.dom` sebagai script `log`: ikut `dom.responseJson()` untuk event
+  tanpa reload, dan disisipkan `renderDocument` sebagai
+  `<script>console.log(...)</script>` untuk halaman penuh.
+
+- **Patch HTML tanpa reload untuk `rupa.dom`** — `dom.html(marker, html)`
+  mencatat pengganti elemen (diterapkan lewat `outerHTML`),
+  `dom.responseJson()` menyertakan `html`, dan runtime browser mengirim
+  seluruh field form `POST` (termasuk `id`/input teks) ke server. Contoh
+  `examples/todos` kini punya CRUD penuh: tambah, ubah status, dan hapus
+  daftar tanpa reload; marker item berulang memakai id unik berbasis data
+  (`@todoItem-{{id}}`) dan class (`todoItem`, `todoOpen`, `todoDone`).
 
 - **`favicon` pada shorthand `<Layout/>`** — `<Layout favicon="…" />`
   kini menghasilkan `<link rel="icon" …>` di `<head>`. Nilai boleh URL
   biasa/data URI atau pasangan atribut `key:value`
-  (`favicon="href:data,"`, `favicon="rel:apple-touch-icon,
-  href:/apple.png, sizes:180x180"`). Koma di dalam data URI dipertahankan;
-  hanya koma yang diikuti nama atribut dikenal yang menjadi pemisah.
+  (`favicon="data:,"` untuk favicon kosong,
+  `favicon="rel:apple-touch-icon, href:/apple.png, sizes:180x180"`).
+  Koma di dalam data URI dipertahankan; hanya koma yang diikuti nama
+  atribut dikenal yang menjadi pemisah.
 
 - **Target event fleksibel untuk `@onclick`** — target marker kini boleh
   selector CSS berkutip, jadi tidak bergantung pada id marker yang unik:
@@ -160,6 +195,15 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Counter `for`/`rev` kini variable biasa** — sebelumnya loop memegang
+  counter internal dan menyalinnya ke variable user di awal tiap iterasi,
+  jadi `i += 2` di body tertimpa dan jumlah iterasi tidak berubah
+  (`for i = 0; i < 5 { i += 2 }` mencetak 2 3 4 5 6). Sekarang kondisi dan
+  step membaca variable itu sendiri: `for i = 0; i < 5 { i += 2 }` mencetak
+  2 lalu 5, dan `i` berakhir 6. Nilai akhir variable = nilai pertama yang
+  gagal kondisi (bukan selalu `bound`); `for i = 0; …` tidak lagi melepas
+  `i` setelah loop. Berlaku sama di interpreter, IR, dan codegen C.
+
 - **Dev server default memakai ulang modul stdlib antar request** — pada
   `rupa go dev` tanpa `serve.rp`, modul `rupa.view`/`rupa.rpx` (beserta
   `fs`, `strings`, dan modul stabil lain) tidak lagi di-lex/parse/eksekusi
@@ -243,6 +287,20 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   menolak `serve.rp` yang hanya berisi inisialisasi.
 
 ### Fixed
+
+- **`rupa go build` tanpa `serve.rp` app-style tidak lagi hanya
+  menjalankan entry** — sebelumnya perintah mencetak “build mode — tidak
+  ada serve.rp app/build.rp, menjalankan …” lalu mengeksekusi
+  `app/main.rp` sekali tanpa menghasilkan file. Sekarang halaman server
+  default yang sama dengan `rupa go dev` di-crawl (`/` dari entry,
+  `app/<path>.rp` untuk path lain, aset statis ikut), lalu ditulis ke
+  `build.dest` (default `dist/`). `build.rp` tetap menjadi escape hatch.
+
+- **Contoh/docs favicon memakai data URI yang salah** — `favicon="href:data,"`
+  menghasilkan `href="data,"`, bukan data URI (tanpa `:`), sehingga browser
+  menganggapnya URL relatif dan meminta `/data,` ke dev server. Contoh
+  `examples/todos`, dokumentasi, dan test kini memakai `favicon="data:,"`
+  (atau `href:data:,` untuk bentuk pasangan atribut).
 
 - **Lexer menghitung baris/kolom secara inkremental** — posisi token dulu
   dihitung dengan memindai ulang sumber dari awal untuk SETIAP token,

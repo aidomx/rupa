@@ -1,0 +1,32 @@
+// Counter `for`/`rev` = variable biasa: body boleh mengubahnya dan
+// perubahan itu ikut dihitung (bukan ditimpa counter internal).
+out = ""
+for i = 0; i < 5 {
+  i += 2
+  out = out + i + ","
+}
+assertEq(out, "2,5,")
+// Nilai akhir = nilai pertama yang gagal kondisi.
+assertEq(i, 6)
+
+// Tanpa init: variable milik loop, dipakai tetap jalan normal.
+last = 0
+for j < 3: last = j
+assertEq(last, 2)
+
+// Body yang tidak menyentuh counter tetap naik 1.
+sum = 0
+for k = 0; k < 4 {
+  sum = sum + k
+}
+assertEq(sum, 6)
+assertEq(k, 4)
+
+// rev: body boleh memperlambat/mempercepat decrement.
+down = ""
+rev r = 5; r > 0 {
+  r -= 1
+  down = down + r + ","
+}
+assertEq(down, "4,2,0,")
+assertEq(r, -1)

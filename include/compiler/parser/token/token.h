@@ -32,7 +32,7 @@ extern int addToken(struct Token *tokens, struct DataToken data);
  */
 extern void clearToken(struct Token *token, int capacity);
 
-extern struct DataToken createDataToken(char *input, char *safetyType,
+extern struct DataToken createDataToken(const char *input, const char *safetyType,
                                         enum TokenType tokenType, int line,
 
                                         int row);

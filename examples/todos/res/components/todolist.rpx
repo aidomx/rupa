@@ -1,0 +1,3 @@
+<div id="@todolist" class="TodoList">
+  <p class="Muted">Belum ada tugas. Tambahkan satu di atas.</p>
+</div>

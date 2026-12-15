@@ -114,9 +114,10 @@ int createBlock(struct Node *root, int *items, int length);
 int createIf(struct Node *root, int condition, int thenBlock, int elseBlock, bool isBlock);
 int createLoop(struct Node *root, const char *kind, int condition, int body);
 /* design/next_loop.txt mixed/old loop: `for i=0; i < 10: ...` —
- * init (assignment) dieksekusi sekali sebelum loop. */
+ * init (assignment) dieksekusi sekali sebelum loop. `step` = segmen
+ * ketiga (`i += 2`, -1 bila tidak ada) pengganti increment bawaan. */
 int createLoopInit(struct Node *root, const char *kind, int init, int condition,
-                   int body);
+                   int step, int body);
 /* `for c in chars: ...` — iterName = binding, iterable = ekspresi array. */
 int createLoopIn(struct Node *root, const char *iterName, int iterable, int body);
 int createFunctionDecl(struct Node *root, int name, int *params, int paramLength, int body,

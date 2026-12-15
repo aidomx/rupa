@@ -1,0 +1,4 @@
+<div id="@dberror" class="Card">
+  <h1>Database error</h1>
+  <p>{{message}}</p>
+</div>
