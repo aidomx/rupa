@@ -49,3 +49,5 @@ examples/classweb/public/*.css
 experiment/*
 !bench_render.rp
 !node_bench.js
+!examples/todos
+!examples/todos/**

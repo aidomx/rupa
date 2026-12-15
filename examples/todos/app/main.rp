@@ -1,0 +1,88 @@
+import db, spec from rupa
+import renderAll, renderDocument, resources as r from rupa.view
+
+/* Database: SQLite di data/<spec.settings.dbname>.db (lihat app/health.rp).
+ * Tabel dibuat sekali di request pertama; semua operasi memakai parameter
+ * `?` sehingga input form tidak masuk ke string SQL. */
+dbPath() {
+  return "data/{spec.settings.dbname}.db"
+}
+
+openDb() {
+  return db.open("sqlite://" + dbPath())
+}
+
+ensureSchema(c) {
+  return c.exec("CREATE TABLE IF NOT EXISTS todos (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT," +
+                "worklist TEXT NOT NULL," +
+                "done INTEGER NOT NULL DEFAULT 0," +
+                "created_at TEXT NOT NULL DEFAULT (datetime('now'))" +
+                ")")
+}
+
+loadTodos(c) {
+  result = c.query("SELECT id, worklist, done FROM todos ORDER BY id DESC")
+  if !result.ok {
+    return []
+  }
+  return result.rows
+}
+
+pub class main {
+  construct() {
+    c = openDb()
+    if !c.ok {
+      return this.errorPage(c.error)
+    }
+
+    schema = ensureSchema(c)
+    if !schema.ok {
+      return this.errorPage(schema.error)
+    }
+
+    if req.method == "POST" {
+      return this.addTodo(c)
+    }
+    return this.page(c)
+  }
+
+  addTodo(c) {
+    worklist = req.form.worklist
+    if !isNull(worklist) {
+      worklist = worklist.trim()
+      if len(worklist) > 0 {
+        c.exec("INSERT INTO todos (worklist) VALUES (?)", [worklist])
+      }
+    }
+
+    /* Redirect-after-POST supaya refresh tidak mengirim ulang form. */
+    return {
+      status: 303,
+      location: "/",
+      contentType: "text/html; charset=utf-8",
+      body: ""
+    }
+  }
+
+  page(c) {
+    todos = loadTodos(c)
+    return renderDocument(r.id.document, {
+      title: "Todos",
+      content: renderAll(r.id.content, {
+        form: r.id.form.html,
+        todos,
+        empty: len(todos) == 0
+      })
+    })
+  }
+
+  errorPage(message) {
+    return {
+      status: 503,
+      location: "",
+      contentType: "text/html; charset=utf-8",
+      body: "<h1>Database error</h1><p>" + message + "</p>"
+    }
+  }
+}

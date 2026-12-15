@@ -1,0 +1,7 @@
+<Layout id="@document"
+  meta="@import#meta"
+  styles="@import#global"
+  lang="id_ID"
+  title={{title}}
+  favicon="href:data,"
+/>

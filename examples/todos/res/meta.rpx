@@ -1,0 +1,9 @@
+# Meta global classweb. Diterjemahkan otomatis ke tag <meta>.
+# charset -> <meta charset>, viewport -> <meta name="viewport">.
+charset = "UTF-8"
+viewport = {
+  width: "device-width",
+  initialScale: 1
+}
+description = "Contoh aplikasi todo"
+themeColor = "#2563eb"

@@ -1,0 +1,47 @@
+import db, spec from rupa
+
+/* Health check: server hidup + database SQLite benar-benar bisa dibuka.
+ * Body berupa object JSON — page runner menyerialisasikannya otomatis
+ * karena contentType application/json. */
+pub main() {
+  c = db.open("sqlite://data/{spec.settings.dbname}.db")
+
+  if !c.ok {
+    return {
+      status: 503,
+      location: "",
+      contentType: "application/json",
+      body: {
+        status: "Error",
+        database: "disconnected",
+        error: c.error
+      }
+    }
+  }
+
+  ping = c.ping()
+  if !ping.ok {
+    return {
+      status: 503,
+      location: "",
+      contentType: "application/json",
+      body: {
+        status: "Error",
+        database: "disconnected",
+        error: ping.error
+      }
+    }
+  }
+
+  return {
+    status: 200,
+    location: "",
+    contentType: "application/json",
+    body: {
+      status: "Ok",
+      database: "connected",
+      driver: c.driver,
+      name: c.database
+    }
+  }
+}

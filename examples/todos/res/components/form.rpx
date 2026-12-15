@@ -1,0 +1,4 @@
+<form id="@form" class="Form" method="POST" action="/">
+  <input type="text" class="input" placeholder="Tugas apa hari ini?" name="worklist"/>
+  <button type="submit" id="@submit">Buat</button>
+</form>
