@@ -1,10 +1,10 @@
 <div id="@todoList" class="TodoList">
-  <p id="@emptyHint" class="Muted" if="empty">Belum ada tugas. Tambahkan satu di atas.</p>
+  <p id="@emptyHint" class="Muted" if="empty">Belum ada worklist.</p>
   <ul class="List">
     <li id="@todoItem-{{id}}" class="Item todoItem" repeat="todos">
       <span id="@todoOpen-{{id}}" class="ItemText todoOpen" if="!done">{{worklist}}</span>
       <span id="@todoDone-{{id}}" class="ItemText Done todoDone" if="done">{{worklist}}</span>
-      <div class="ItemActions">
+      <div id="@todoActions-{{id}}" class="ItemActions" if="admin">
         <form method="POST" action="/" class="InlineForm">
           <input type="hidden" name="event" value="@todoToggle"/>
           <input type="hidden" name="id" value="{{id}}"/>

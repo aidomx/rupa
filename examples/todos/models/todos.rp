@@ -1,0 +1,53 @@
+import * from ./db
+
+pub loadTodos(c) {
+  result = c.query("SELECT id, worklist, done FROM todos ORDER BY id DESC")
+  if !result.ok {
+    return []
+  }
+  return result.rows
+}
+
+/* --- Worklist ---------------------------------------------------------- */
+
+pub addTodo(worklist) {
+  text = worklist
+  if isNull(text) {
+    return false
+  }
+  text = text.trim()
+  if len(text) == 0 {
+    return false
+  }
+  c = openDb()
+  if !c.ok {
+    return false
+  }
+  result = c.exec("INSERT INTO todos (worklist) VALUES (?)", [text])
+  return result.ok
+}
+
+pub toggleTodo(id) {
+  if isNull(id) {
+    return false
+  }
+  c = openDb()
+  if !c.ok {
+    return false
+  }
+  result = c.exec("UPDATE todos SET done = CASE done WHEN 0 THEN 1 ELSE 0 END " +
+  "WHERE id = CAST(? AS INTEGER)", [id])
+  return result.ok
+}
+
+pub deleteTodo(id) {
+  if isNull(id) {
+    return false
+  }
+  c = openDb()
+  if !c.ok {
+    return false
+  }
+  result = c.exec("DELETE FROM todos WHERE id = CAST(? AS INTEGER)", [id])
+  return result.ok
+}

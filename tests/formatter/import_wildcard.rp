@@ -1,0 +1,8 @@
+// Formatter: wildcard import/export tetap memberi spasi di kedua sisi `*`.
+import * as db from ./db
+import * from ./db
+import db, spec from rupa
+export * from ./db
+
+x = *p
+y = a * b

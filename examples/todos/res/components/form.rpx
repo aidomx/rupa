@@ -1,5 +1,5 @@
 <form id="@form" class="Form" method="POST" action="/">
   <input type="hidden" name="event" value="@todoAdd"/>
-  <input type="text" class="input" placeholder="Tugas apa hari ini?" name="worklist"/>
-  <button type="submit" id="@submit">Buat</button>
+  <input type="text" class="input" placeholder="Tambah worklist baru..." name="worklist"/>
+  <button type="submit" id="@submit">Tambah</button>
 </form>

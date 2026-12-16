@@ -1,6 +1,8 @@
 <main id="@content" class="Card">
   <h1>Todos</h1>
   <p id="@sqliteHint" class="Muted" if="!empty">Tersimpan di SQLite.</p>
+  {{{auth}}}
+  <p id="@error" class="Error" if="error">{{error}}</p>
   {{{form}}}
   <div id="@todoArea">{{{todos}}}</div>
 </main>

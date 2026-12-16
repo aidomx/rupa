@@ -1,112 +1,143 @@
-import db, spec, strings from rupa
+import spec, strings from rupa
+import * from rupa.session
 import renderAll, renderDocument, resources as r from rupa.view
 import dom from rupa.dom
+import * from @models.todos
+import * from @models.db
 
-/* Database: SQLite di data/<spec.settings.dbname>.db (lihat app/health.rp).
- * Tabel dibuat sekali di request pertama; semua operasi memakai parameter
- * `?` sehingga input form tidak masuk ke string SQL. */
-dbPath() {
-  return "data/{spec.settings.dbname}.db"
+/* Akun demo untuk contoh session. Di aplikasi nyata, kredensial dan role
+ * disimpan di database dan password di-hash. */
+const ADMIN_USER = "admin"
+const ADMIN_PASSWORD = "admin123"
+const USER_NAME = "user"
+const USER_PASSWORD = "user123"
+
+/* Cookie session berasal dari .spec.settings.secretKey (lihat .spec). */
+const SESSION_COOKIE = "rupa_sid"
+const SESSION_TTL = 3600
+
+/* --- Session & role --------------------------------------------------- */
+
+accountFor(username, password) {
+  if isNull(username) || isNull(password) {
+    return null
+  }
+  u = username.trim()
+  if u == ADMIN_USER && password == ADMIN_PASSWORD {
+    return ADMIN_USER
+  }
+  if u == USER_NAME && password == USER_PASSWORD {
+    return USER_NAME
+  }
+  return null
 }
 
-openDb() {
-  return db.open("sqlite://" + dbPath())
+currentUser() {
+  token = cookieValue(req.headers, SESSION_COOKIE)
+  if isNull(token) {
+    return null
+  }
+  data = readSession(token)
+  if isNull(data) {
+    return null
+  }
+  return data.user
 }
 
-ensureSchema(c) {
-  return c.exec("CREATE TABLE IF NOT EXISTS todos (" +
-  "id INTEGER PRIMARY KEY AUTOINCREMENT," +
-  "worklist TEXT NOT NULL," +
-  "done INTEGER NOT NULL DEFAULT 0," +
-  "created_at TEXT NOT NULL DEFAULT (datetime('now'))" +
-  ")")
+isAdmin(user) {
+  return !isNull(user) && user == ADMIN_USER
 }
 
-loadTodos(c) {
-  result = c.query("SELECT id, worklist, done FROM todos ORDER BY id DESC")
-  if !result.ok {
-    return []
+loginUser(username, password) {
+  user = accountFor(username, password)
+  if isNull(user) {
+    return null
   }
-  return result.rows
+  token = createSession(user, SESSION_TTL)
+  if isNull(token) {
+    return null
+  }
+  res.setHeader("Set-Cookie", setCookieHeader(SESSION_COOKIE, token, SESSION_TTL))
+  return user
 }
 
-addTodo(worklist) {
-  text = worklist
-  if isNull(text) {
-    return false
-  }
-  text = text.trim()
-  if len(text) == 0 {
-    return false
-  }
-  c = openDb()
-  if !c.ok {
-    return false
-  }
-  result = c.exec("INSERT INTO todos (worklist) VALUES (?)", [text])
-  return result.ok
+logoutUser() {
+  res.setHeader("Set-Cookie", clearCookieHeader(SESSION_COOKIE))
 }
 
-toggleTodo(id) {
-  if isNull(id) {
-    return false
-  }
-  c = openDb()
-  if !c.ok {
-    return false
-  }
-  result = c.exec("UPDATE todos SET done = CASE done WHEN 0 THEN 1 ELSE 0 END " +
-  "WHERE id = CAST(? AS INTEGER)", [id])
-  return result.ok
-}
-
-deleteTodo(id) {
-  if isNull(id) {
-    return false
-  }
-  c = openDb()
-  if !c.ok {
-    return false
-  }
-  result = c.exec("DELETE FROM todos WHERE id = CAST(? AS INTEGER)", [id])
-  return result.ok
-}
-
-renderList() {
-  c = openDb()
-  if !c.ok {
-    return renderAll(r.id.todolist, {})
-  }
+/* Render isi <main id="@content"> sesuai user yang sedang login. */
+renderContent(c, user, error) {
+  admin = isAdmin(user)
   todos = loadTodos(c)
-  return renderAll(r.id.todoList, {
-    todos,
+
+  auth = r.id.loginForm.html
+  if !isNull(user) {
+    role = "User"
+    if admin {
+      role = "Admin"
+    }
+    auth = renderAll(r.id.account, {
+      username: user,
+      role: role
+    })
+  }
+
+  form = ""
+  if admin {
+    form = r.id.form.html
+  }
+
+  return renderAll(r.id.content, {
+    auth: auth,
+    form: form,
+    error: error,
+    todos: renderAll(r.id.todoList, {
+      todos: todos,
+      empty: len(todos) == 0,
+      admin: admin
+    }),
     empty: len(todos) == 0
   })
 }
 
-publishList() {
-  dom.html("@todoList", renderList())
+publishContent(user, error) {
+  c = openDb()
+  if !c.ok {
+    dom.html("@content", renderAll(r.id.dberror, { message: c.error }))
+    return null
+  }
+  dom.html("@content", renderContent(c, user, error))
   return null
 }
 
 /* Handler marker: form mengirim event=@todoAdd / @todoToggle / @todoDelete
- * lewat browser runtime DOM; hasilnya patch HTML daftar tanpa reload. */
-@onclick:todoAdd
+ * lewat browser runtime DOM; hasilnya patch HTML konten tanpa reload.
+ * Selain admin, handler menolak perubahan (server-side, bukan hanya UI). */
+@onclick: todoAdd
 handleAdd(e: Event) {
+  if !isAdmin(currentUser()) {
+    return null
+  }
   addTodo(e.worklist)
-  publishList()
+  publishContent(currentUser(), "")
 }
 
-@onclick:todoToggle
+@onclick: todoToggle
 handleToggle(e: Event) {
+  if !isAdmin(currentUser()) {
+    return null
+  }
   toggleTodo(e.id)
-  publishList()
+  publishContent(currentUser(), "")
 }
 
-@onclick:todoDelete
+@onclick: todoDelete
 handleDelete(e: Event) {
+  if !isAdmin(currentUser()) {
+    return null
+  }
   deleteTodo(e.id)
-  publishList()
+  publishContent(currentUser(), "")
 }
 
 pub class main {
@@ -124,18 +155,55 @@ pub class main {
     if req.method == "POST" {
       return this.handlePost()
     }
-    return this.page(c)
+    return this.page(c, currentUser(), "")
   }
 
   handlePost() {
-    dom.dispatch(req.form.event, "click", {
+    event = req.form.event
+    user = currentUser()
+
+    /* Login/logout mengganti cookie session lalu patch seluruh konten
+     * supaya form/aksi admin muncul atau hilang tanpa reload. */
+    if event == "@login" {
+      newUser = loginUser(req.form.username, req.form.password)
+      if isNull(newUser) {
+        publishContent(user, "Username atau password salah.")
+      } else {
+        publishContent(newUser, "")
+      }
+      return this.postResponse()
+    }
+
+    if event == "@logout" {
+      logoutUser()
+      publishContent(null, "")
+      return this.postResponse()
+    }
+
+    /* Hanya admin yang boleh menambah/mengubah/menghapus worklist. */
+    if event == "@todoAdd" || event == "@todoToggle" || event == "@todoDelete" {
+      if !isAdmin(user) {
+        return {
+          status: 403,
+          location: "",
+          contentType: "text/plain; charset=utf-8",
+          body: "Hanya admin yang boleh mengubah worklist."
+        }
+      }
+    }
+
+    dom.dispatch(event, "click", {
       type: "click",
-      marker: req.form.event,
+      marker: event,
       id: req.form.id,
       worklist: req.form.worklist
     })
 
-    /* Browser DOM meminta JSON: kirim patch HTML daftar tanpa reload. */
+    return this.postResponse()
+  }
+
+  /* Browser DOM meminta JSON (patch HTML); fallback tanpa JS redirect. */
+  postResponse() {
     if strings.contains(req.headers, "application/json") {
       return {
         status: 200,
@@ -144,8 +212,6 @@ pub class main {
         body: dom.responseJson()
       }
     }
-
-    /* Fallback tanpa JS: redirect-after-POST. */
     return {
       status: 303,
       location: "/",
@@ -154,18 +220,10 @@ pub class main {
     }
   }
 
-  page(c) {
-    todos = loadTodos(c)
+  page(c, user, error) {
     return renderDocument(r.id.document, {
       title: "Todos",
-      content: renderAll(r.id.content, {
-        form: r.id.form.html,
-        todos: renderAll(r.id.todoList, {
-          todos,
-          empty: len(todos) == 0
-        }),
-        empty: len(todos) == 0
-      })
+      content: renderContent(c, user, error)
     })
   }
 

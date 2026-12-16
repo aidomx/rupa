@@ -1,0 +1,10 @@
+<div id="@account" class="Account">
+  <div class="AccountInfo">
+    <span class="Badge">{{role}}</span>
+    <span class="AccountUser">{{username}}</span>
+  </div>
+  <form method="POST" action="/" class="InlineForm">
+    <input type="hidden" name="event" value="@logout"/>
+    <button type="submit" class="Small">Keluar</button>
+  </form>
+</div>

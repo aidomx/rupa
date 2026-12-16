@@ -28,6 +28,7 @@ hot.list: [
 ]
 
 alias_paths: {
-  "@app": "{root}/app"
+  "@app": "{root}/app",
+  "@models": "{root}/models"
 }
 

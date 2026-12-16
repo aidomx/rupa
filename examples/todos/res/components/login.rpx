@@ -1,0 +1,7 @@
+<form id="@loginForm" class="Form LoginForm" method="POST" action="/">
+  <input type="hidden" name="event" value="@login"/>
+  <input type="text" class="input" placeholder="Username" name="username" autocomplete="username"/>
+  <input type="password" class="input" placeholder="Password" name="password" autocomplete="current-password"/>
+  <button type="submit">Masuk</button>
+</form>
+<p class="Muted Hint">Admin: admin / admin123 · User: user / user123</p>
