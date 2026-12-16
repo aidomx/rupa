@@ -1,0 +1,8 @@
+// Destructuring grammar: array, object, rename, rest, const
+[a, b] = [1, 2]
+{name, age} = {name: "Budi", age: 17}
+{x: p, y: q} = {x: 10, y: 20}
+[first, ...rest] = [1, 2, 3]
+{nama, ...sisa} = {nama: "Ani", kota: "Bandung"}
+const [c1, c2] = [5, 6]
+print(a + b)

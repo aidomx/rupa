@@ -1,0 +1,18 @@
+// Yield grammar: di loop, if, dan function bersarang
+squares(n) {
+  for i < n {
+    yield i * i
+  }
+}
+
+g = (n) => {
+  yield n + 1
+}
+
+outer() {
+  inner() {
+    yield 2
+  }
+  return 0
+}
+print(squares(3))

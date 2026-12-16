@@ -4,7 +4,60 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased] — 2026-12-02
 
+### Added
+
+- **Modul `session` (`rupamod/session`)** — session stateless berbasis
+  signed cookie HMAC-SHA256: `createSession`, `readSession`,
+  `createSessionWithKey`, `readSessionWithKey`, `secretKey`, `cookieValue`,
+  `setCookieHeader`, `clearCookieHeader`. Key diambil dari
+  `.spec.settings.secretKey`; gunakan varian `*WithKey` untuk key eksplisit.
+
+- **`spec.settings.secretKey`** — section `settings:` di `.spec` kini
+  membaca `secretKey` dan mengeksposnya sebagai `spec.settings.secretKey`
+  (string, atau `null` bila kosong/`-`). Template `.spec.example` ikut
+  memuat `secretKey: -`.
+
+- **`random()`** — builtin global yang mengembalikan `decimal` acak
+  `0 <= x < 1` dari `/dev/urandom` (fallback `rand()`), tanpa import.
+  Tersedia di interpreter, IR, REPL, dan codegen C.
+
+- **`yield`** — `yield expr` di dalam function mengumpulkan value ke array
+  dan function mengembalikan array itu saat selesai, sehingga
+  `for v in gen(...)` langsung bisa dipakai. Bekerja di interpreter, IR,
+  REPL, `rupa fmt`, `rupa ast`, dan codegen C; `yield` milik function
+  terdalam dan function tanpa `yield` tidak berubah.
+
+- **Destructuring** — `[a, b] = arr` membongkar array berdasarkan
+  posisi dan `{name, age} = obj` membongkar object berdasarkan key.
+  Rename key dengan `{x: p}`, ambil sisa dengan `...rest` di akhir pola
+  (array atau object), serta `const`/`pub` pada pola. Item/key yang
+  tidak ada menjadi `null`; RHS dengan tipe salah menjadi error runtime.
+  Berjalan di interpreter, IR, REPL, `rupa fmt`, `rupa ast`, dan codegen C.
+
+- **`try` / `catch`** — `try { ... } catch(error) { ... }` (dan
+  `catch { ... }` tanpa parameter) menangkap error runtime. Statement di
+  dalam `try` berhenti pada error pertama, pesan error di-bind ke
+  variable catch sebagai string, error yang tertangkap tidak dilaporkan
+  lagi, lalu program lanjut setelah `catch`. Bekerja di interpreter,
+  IR (`rupa <file>`, `irexec`), REPL multiline, `rupa fmt`, `rupa ast`,
+  dan codegen C.
+
 ### Changed
+
+- **Indent REPL mengikuti pasangan bracket** — baris yang dimulai
+  bracket penutup (`}`, `]`, `)`) turun satu level dan sejajar dengan
+  pembukanya (0 spasi untuk blok terluar), tidak lagi tetap di indent
+  aktif. Ini berlaku untuk blok `{}` dan array/argumen multi-baris
+  `[` ... `]` / `(` ... `)`. Indent dihitung
+  ulang dari baris-baris yang sudah diketik tiap refresh display, jadi
+  mengetik atau menghapus `}` langsung memperbaikinya, termasuk blok
+  bersarang.
+
+- **Segmen ketiga header loop dipakai** — `for i = 0; i < 10; i += 2`
+  kini menjalankan step tiap iterasi dan GANTI tambahan bawaan (+1/-1),
+  jadi hasilnya 0, 2, 4, 6, 8 seperti `for` di C. Sebelumnya segmen
+  ketiga diabaikan diam-diam. Berlaku juga untuk `rev` (`i -= 2`),
+  interpreter, IR, `rupa fmt`, dan codegen.
 
 - **Arah `for`/`rev` ditegakkan di parser** — `for` selalu maju dan hanya
   menerima condition `<`/`<=`; `rev` selalu mundur dan hanya menerima

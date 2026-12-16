@@ -1,0 +1,71 @@
+// yield mengumpulkan value; function mengembalikan array.
+squares(n) {
+  for i < n {
+    yield i * i
+  }
+}
+out = []
+for v in squares(4): out.push(v)
+assertEq(out.length, 4)
+assertEq(out[0], 0)
+assertEq(out[3], 9)
+assertEq(squares(4).length, 4)
+assertEq(squares(0).length, 0)
+
+// yield di dalam if dan loop dengan continue / break.
+mixed(n) {
+  if n > 0 {
+    yield 100
+  }
+  for i < n {
+    if i == 1 { continue }
+    if i == 3 { break }
+    yield i
+  }
+  yield 7
+}
+m = mixed(5)
+assertEq(m.length, 4)
+assertEq(m[0], 100)
+assertEq(m[1], 0)
+assertEq(m[2], 2)
+assertEq(m[3], 7)
+
+// yield tanpa nilai menambahkan null.
+blanks() {
+  yield
+  yield 5
+}
+b = blanks()
+assertEq(b.length, 2)
+assertEq(b[0] == null, true)
+assertEq(b[1], 5)
+
+// Arrow function juga bisa yield.
+g = (n) => {
+  for i < n: yield i + 10
+}
+assertEq(g(3).length, 3)
+assertEq(g(3)[2], 12)
+
+// Function tanpa yield tidak berubah.
+plain() {
+  return 7
+}
+assertEq(plain(), 7)
+
+// Function bersarang: yield milik function terdalam.
+outer() {
+  inner() {
+    yield 1
+  }
+  return 0
+}
+assertEq(outer(), 0)
+
+// Hasil yield bisa langsung diiterasi.
+total = 0
+for v in squares(3): total = total + v
+assertEq(total, 5)
+
+println("ok")

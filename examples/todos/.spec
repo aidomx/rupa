@@ -15,7 +15,8 @@ settings: {
   dbport: 5432,
   dbname: "app",
   dbuser: "admin",
-  dbpass: "secret"
+  dbpass: "secret",
+  secretKey: "secret"
 }
 
 hot.reload: true

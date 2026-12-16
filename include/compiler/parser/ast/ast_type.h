@@ -225,6 +225,37 @@ struct AstIf {
   bool isBlock;
 };
 
+struct AstTry {
+  int body;      /* NODE_BLOCK isi try */
+  int handler;   /* NODE_BLOCK isi catch, -1 bila tidak ada */
+  char *errorVar; /* nama binding pesan error, NULL bila tidak ada */
+};
+
+/* Destructuring: `[a, b] = expr` (isObject=false) atau
+ * `{name, age} = expr` (isObject=true). Entry array untuk pola array
+ * memakai index posisional; untuk pola object memakai key (dengan
+ * name = nama variable tujuan, boleh beda untuk `key: name`). Entry
+ * rest menampung sisa item/field ke variable name. */
+struct AstDestructureEntry {
+  char *key;
+  char *name;
+  int index;
+  bool rest;
+};
+
+struct AstDestructure {
+  bool isObject;
+  bool isConst;
+  bool isPub;
+  int value;
+  struct AstDestructureEntry *entries;
+  int length;
+};
+
+struct AstYield {
+  int expression; /* -1 untuk yield telanjang (nilai null) */
+};
+
 struct AstLoop {
   char *kind;
   int condition;
@@ -253,6 +284,7 @@ struct AstFunctionDecl {
   int returnType; /* node id tipe kembalian (`foo(): void`) — -1 jika tanpa anotasi */
   bool isPub; /* `pub a() {}` — deklarasi publik (design fn: default private);
                  tanpa pub = private (tidak ikut export otomatis) */
+  bool hasYield; /* body memakai `yield` — call mengembalikan array */
 };
 
 struct AstStructDecl {
@@ -427,6 +459,9 @@ struct AstNode {
     struct AstPrint print;
     struct AstBlock block;
     struct AstIf asIf;
+    struct AstTry asTry;
+    struct AstDestructure asDestructure;
+    struct AstYield asYield;
     struct AstLoop loop;
     struct AstFunctionDecl function;
     struct AstStructDecl asStruct;

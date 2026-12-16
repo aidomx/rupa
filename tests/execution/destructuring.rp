@@ -1,0 +1,70 @@
+// Array destructuring posisional.
+[a, b] = [1, 2]
+assertEq(a, 1)
+assertEq(b, 2)
+
+// Elemen yang tidak ada menjadi null.
+[only, missing] = [9]
+assertEq(only, 9)
+assertEq(missing == null, true)
+
+// Object destructuring shorthand dan rename key: variable.
+{name, age} = {name: "Budi", age: 17}
+assertEq(name, "Budi")
+assertEq(age, 17)
+
+{x: p, y: q} = {x: 10, y: 20}
+assertEq(p, 10)
+assertEq(q, 20)
+
+// Rest: sisa item array / field object.
+[first, ...rest] = [1, 2, 3, 4]
+assertEq(first, 1)
+assertEq(rest.length, 3)
+assertEq(rest[0], 2)
+assertEq(rest[2], 4)
+
+{nama, ...sisa} = {nama: "Ani", kota: "Bandung", umur: 20}
+assertEq(nama, "Ani")
+assertEq(sisa.kota, "Bandung")
+assertEq(sisa.umur, 20)
+
+// const mengunci semua binding pola.
+const [c1, c2] = [5, 6]
+assertEq(c1 + c2, 11)
+locked = 0
+try {
+  c1 = 99
+} catch(e) {
+  locked = 1
+}
+assertEq(locked, 1)
+
+// Nilai dari fungsi / expression.
+pair(): number[] {
+  return [7, 8]
+}
+[u, v] = pair()
+assertEq(u + v, 15)
+
+// Bekerja di dalam function dan statement satu baris.
+total(): number {
+  [m, n] = [3, 4]
+  return m + n
+}
+assertEq(total(), 7)
+
+x = 0
+[i, j] = [3, 4]; x = i + j
+assertEq(x, 7)
+
+// RHS yang bukan array/object adalah error runtime (bisa ditangkap).
+caught = 0
+try {
+  [bad] = 5
+} catch(e) {
+  caught = 1
+}
+assertEq(caught, 1)
+
+println("ok")

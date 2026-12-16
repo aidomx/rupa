@@ -33,6 +33,9 @@ enum NodeType {
   NODE_STRUCT_DECL = 24,
   NODE_CLASS_DECL = 26,
   NODE_ENUM_DECL = 53, /* design/enum.txt: enum Nama { MEMBER = 1, ... } */
+  NODE_TRY = 54, /* try { ... } catch(error) { ... } */
+  NODE_DESTRUCTURE = 55, /* [a, b] = arr / {name, age} = obj */
+  NODE_YIELD = 56, /* yield expr — kumpulkan nilai ke array generator */
   NODE_MARKER = 89, /* @name — method marker (mis. @created); parent = name, body = value */
   NODE_ANNOTATION = 25,
   NODE_EXTENDS = 28,

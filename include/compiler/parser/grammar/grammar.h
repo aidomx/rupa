@@ -174,6 +174,9 @@ int grammarParseKeywordBody(struct Request *r, int bodyStart, int limit, int *ne
  * @return GRAMMAR_NO_MATCH jika token[a] bukan keyword if/elseif/else.
  */
 int grammarParseIf(struct Request *r, int a, int b, int limit, int *pos);
+/* try { ... } catch(error) { ... } — catch opsional (`catch` tanpa
+ * parameter juga diterima). */
+int grammarParseTry(struct Request *r, int a, int b, int limit, int *pos);
 int grammarParseCase(struct Request *r, int a, int b, int limit, int *pos);
 
 /**
@@ -193,6 +196,8 @@ int grammarParsePrint(struct Request *r, int a, int b, int *pos);
  * @return GRAMMAR_NO_MATCH jika token[a] bukan keyword return.
  */
 int grammarParseReturnKeyword(struct Request *r, int a, int b, int *pos);
+int grammarParseYieldKeyword(struct Request *r, int a, int b, int *pos);
+bool grammarNodeHasYield(Node *node, int id);
 
 /** Grammar `break` dan `continue` tanpa expression. */
 int grammarParseControl(struct Request *r, int a, int b, int *pos);

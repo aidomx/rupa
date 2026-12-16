@@ -8,6 +8,7 @@ struct RuntimeFunction {
   int paramLength;
   int body;
   int returnType; /* node id return-type annotation — -1 jika tanpa */
+  bool hasYield; /* fungsi generator gula array */
   RuntimeEnv *closure;
 };
 #endif

@@ -1,0 +1,54 @@
+// Error runtime di dalam try ditangkap; pesannya di-bind ke variable
+// catch. Sisa body try tidak dijalankan setelah error.
+msg = ""
+reached = 0
+try {
+  foo()
+  reached = 1
+} catch(err) {
+  msg = err
+}
+assertEq(reached, 0)
+assertEq(msg, "foo is not defined")
+
+// Program lanjut normal setelah catch.
+after = 0
+try {
+  after = undefinedVar + 1
+} catch(e) {
+  after = 1
+}
+assertEq(after, 1)
+
+// Tanpa error: handler tidak dijalankan.
+flag = 0
+try {
+  flag = 1
+} catch(e) {
+  flag = 2
+}
+assertEq(flag, 1)
+
+// Error di dalam fungsi yang dipanggil dari try ikut tertangkap.
+boom(): number {
+  return undefinedFn + 1
+}
+
+inner = ""
+try {
+  boom()
+} catch(e) {
+  inner = e
+}
+assertEq(inner, "undefinedFn is not defined")
+
+// Catch tanpa parameter tetap menelan error.
+ok = 0
+try {
+  nope()
+} catch {
+  ok = 1
+}
+assertEq(ok, 1)
+
+println("ok")

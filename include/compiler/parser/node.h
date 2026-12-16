@@ -67,6 +67,7 @@ int createNumber(struct Node *root, long long value);
 
 int createProgram(struct Node *root);
 int createReturn(struct Node *root, int expression_id);
+int createYield(struct Node *root, int expression_id);
 int createExpressionStatement(struct Node *root, int expression_id);
 int createBreak(struct Node *root);
 int createContinue(struct Node *root);
@@ -112,6 +113,13 @@ int createCall(struct Node *root, int callee, int *args, int length);
 int createPrint(struct Node *root, int *args, int length);
 int createBlock(struct Node *root, int *items, int length);
 int createIf(struct Node *root, int condition, int thenBlock, int elseBlock, bool isBlock);
+/* try { body } catch(errorVar) { handler } — errorVar NULL bila `catch`
+ * tanpa parameter, handler -1 bila `catch` tidak ditulis. */
+int createTry(struct Node *root, int body, const char *errorVar, int handler);
+/* Destructuring: pola array `[a, b]` atau object `{x, y: z}` di kiri `=`.
+ * entries disalin (string di-dup) ke GC arena. */
+int createDestructure(struct Node *root, bool isObject, bool isConst, bool isPub, int value,
+                      struct AstDestructureEntry *entries, int length);
 int createLoop(struct Node *root, const char *kind, int condition, int body);
 /* design/next_loop.txt mixed/old loop: `for i=0; i < 10: ...` —
  * init (assignment) dieksekusi sekali sebelum loop. `step` = segmen

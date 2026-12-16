@@ -1,0 +1,35 @@
+// Module session (rupamod/session): signed cookie helpers.
+// Key eksplisit dipakai di sini; di rupa go key diambil dari
+// .spec.settings.secretKey lewat createSession/readSession.
+
+import crypto, datetime from rupa
+import session from rupa
+import createSessionWithKey, readSessionWithKey, cookieValue, setCookieHeader, clearCookieHeader from rupa.session
+
+assertEq(isNull(session.secretKey()), true)
+assertEq(isNull(session.createSession("alice", 3600)), true)
+
+key = "test-key"
+token = createSessionWithKey("alice", key, 3600)
+assertEq(!isNull(token), true)
+
+sessionData = readSessionWithKey(token, key)
+assertEq(!isNull(sessionData) && sessionData.user == "alice", true)
+assertEq(isNull(readSessionWithKey(token, "wrong-key")), true)
+
+parts = token.split(".")
+assertEq(isNull(readSessionWithKey(parts[0] + ".x", key)), true)
+assertEq(isNull(readSessionWithKey(parts[0] + "x." + parts[1], key)), true)
+
+expired = createSessionWithKey("bob", key, -10)
+assertEq(isNull(readSessionWithKey(expired, key)), true)
+
+headers = "Host: localhost\r\nCookie: foo=bar; sid=" + token + "\r\nAccept: */*"
+assertEq(cookieValue(headers, "sid") == token, true)
+assertEq(isNull(cookieValue(headers, "missing")), true)
+
+assertEq(setCookieHeader("sid", "abc", 60) == "sid=abc; Path=/; HttpOnly; SameSite=Lax; Max-Age=60", true)
+assertEq(clearCookieHeader("sid") == "sid=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0", true)
+assertEq(session.sessionCookieName() == "rupa_sid", true)
+
+println("ok")

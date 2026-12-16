@@ -1,0 +1,13 @@
+// random() builtin: decimal acak 0 <= x < 1.
+r = random()
+assertEq(type(r), "decimal")
+assertEq(r >= 0, true)
+assertEq(r < 1, true)
+
+for i < 100 {
+  v = random()
+  assertEq(v >= 0, true)
+  assertEq(v < 1, true)
+}
+
+println("ok")

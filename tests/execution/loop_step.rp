@@ -1,0 +1,32 @@
+// Segmen ketiga header: step tiap iterasi GANTI increment bawaan (+1).
+up = ""
+for i = 0; i < 6; i += 2 {
+  up = up + i + ","
+}
+assertEq(up, "0,2,4,")
+assertEq(i, 6)
+
+// `;` penutup gaya C di akhir segmen boleh.
+up2 = ""
+for j = 0; j < 5; j += 2; {
+  up2 = up2 + j + ","
+}
+assertEq(up2, "0,2,4,")
+
+// rev dengan step.
+down = ""
+rev k = 6; k > 0; k -= 2 {
+  down = down + k + ","
+}
+assertEq(down, "6,4,2,")
+assertEq(k, 0)
+
+// Step membaca counter saat itu, jadi perubahan di body ikut dihitung.
+mix = ""
+for m = 0; m < 10; m += 3 {
+  m += 1
+  mix = mix + m + ","
+}
+assertEq(mix, "1,5,9,")
+
+println("ok")

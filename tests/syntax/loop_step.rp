@@ -1,0 +1,9 @@
+for i = 0; i < 6; i += 2 {
+  print(i + "\n")
+}
+rev j = 6; j > 0; j -= 2 {
+  print(j + "\n")
+}
+for k = 0; k < 5; k += 2; {
+  print(k + "\n")
+}

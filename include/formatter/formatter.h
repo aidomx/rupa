@@ -64,6 +64,7 @@ extern void fmtUpdate(Formatter *f, Node *node, int id);
 extern void fmtAnnotation(Formatter *f, Node *node, int id);
 extern void fmtArrayType(Formatter *f, Node *node, int id);
 extern void fmtReturn(Formatter *f, Node *node, int id);
+extern void fmtYield(Formatter *f, Node *node, int id);
 extern void fmtThen(Formatter *f, Node *node, int id);
 extern void fmtFallback(Formatter *f, Node *node, int id);
 
@@ -73,6 +74,8 @@ extern void fmtAssign(Formatter *f, Node *node, int id);
 extern void fmtConditionalAssign(Formatter *f, Node *node, int id);
 extern void fmtBlock(Formatter *f, Node *node, int id);
 extern void fmtIf(Formatter *f, Node *node, int id);
+extern void fmtTry(Formatter *f, Node *node, int id);
+extern void fmtDestructure(Formatter *f, Node *node, int id);
 extern void fmtLoop(Formatter *f, Node *node, int id);
 extern void fmtFunctionDecl(Formatter *f, Node *node, int id);
 extern void fmtStructDecl(Formatter *f, Node *node, int id);

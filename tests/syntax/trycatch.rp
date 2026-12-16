@@ -1,0 +1,7 @@
+try {
+  print(1)
+} catch(error) {
+  print(error)
+}
+
+try { print(2) } catch { print(3) }
