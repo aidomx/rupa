@@ -1,0 +1,70 @@
+// Modul paint (native C, bade/src/paint.c + library C++ graphic).
+import paint from rupa
+import fs from rupa
+
+png = "/tmp/rupa_paint_test.png"
+bmp = "/tmp/rupa_paint_test.bmp"
+auto = "/tmp/rupa_paint_test_auto.png"
+
+img = paint.image(64, 48)
+assertEq(img.width, 64)
+assertEq(img.height, 48)
+
+assertEq(paint.fill(img, "#112233"), true)
+assertEq(paint.pixel(img, 0, 0, "#f00"), true)
+assertEq(paint.rect(img, 8, 8, 20, 12, "#ff0000"), true)
+assertEq(paint.frame(img, 4, 4, 28, 20, "#00ff0080"), true)
+assertEq(paint.line(img, 0, 0, 63, 47, "#ffffff"), true)
+assertEq(paint.circle(img, 40, 30, 8, "#00ff00"), true)
+assertEq(paint.ring(img, 20, 20, 10, "#0000ff"), true)
+
+assertEq(paint.savePng(img, png), true)
+assertEq(paint.saveBmp(img, bmp), true)
+assertEq(paint.save(img, auto), true)
+assertEq(fs.exists(png), true)
+assertEq(fs.exists(bmp), true)
+assertEq(fs.exists(auto), true)
+assertEq(fs.size(png) > 8, true)
+assertEq(fs.size(bmp) > 8, true)
+
+// Warna tidak valid ditolak.
+msg = ""
+try {
+  paint.pixel(img, 0, 0, "merah")
+} catch(err) {
+  msg = err
+}
+assertEq(msg != "", true)
+
+// Ukuran tidak valid ditolak.
+msg = ""
+try {
+  paint.image(0, 10)
+} catch(err) {
+  msg = err
+}
+assertEq(msg != "", true)
+
+// Radius negatif ditolak.
+msg = ""
+try {
+  paint.circle(img, 1, 1, -1, "#fff")
+} catch(err) {
+  msg = err
+}
+assertEq(msg != "", true)
+
+// Handle yang sudah dibebaskan ditolak (tidak double free).
+assertEq(paint.free(img), true)
+msg = ""
+try {
+  paint.fill(img, "#000")
+} catch(err) {
+  msg = err
+}
+assertEq(msg != "", true)
+
+fs.remove(png)
+fs.remove(bmp)
+fs.remove(auto)
+print("paint: all assertions passed")

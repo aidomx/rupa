@@ -1,0 +1,30 @@
+// Top-level global lintas fungsi + pub (IR_MARK_PUB).
+// Baca global dari fungsi memakai sel modul; assignment di fungsi tetap
+// membentuk binding lokal (seperti interpreter), jadi global tidak berubah.
+x = 10
+pub pv = 41
+const limit = 5
+label = "rupa"
+pub bump(n) { return n + 1 }
+
+sum() { return x + pv }
+
+shadow() {
+  before = x
+  x = 30
+  return before
+}
+
+readConst() { return limit }
+readLabel() { return label }
+
+println(x)
+println(sum())
+x = 20
+println(sum())
+println(bump(x))
+println(shadow())
+println(x)
+println(shadow())
+println(readConst())
+println(readLabel())

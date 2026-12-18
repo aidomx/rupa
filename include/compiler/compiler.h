@@ -8,6 +8,8 @@
 #include "ir/ir.h"
 #include "ir/rewrite.h"
 #include "codegen/c.h"
+#include "codegen/wasm.h"
+#include "codegen/backend.h"
 #include "lexer/lexer.h"
 #include "parser/parser.h"
 #include "semantic/analyzer.h"

@@ -1,0 +1,11 @@
+// `for _` / `rev _` di backend C / IR.
+n = 0
+for _ {
+  n += 1
+  if n == 3: break
+}
+rev _ {
+  n -= 1
+  if n == 0: break
+}
+print("%d\n", n)

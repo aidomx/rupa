@@ -1,0 +1,21 @@
+// Array dan object: alloc, index, member, length, kesetaraan, render.
+a = [1, 2, 3]
+println(a)
+println(a[0], a.length)
+a[1] = 20
+println(a[1])
+o = {name: "budi", n: 7}
+println(o.name, o["n"])
+o.n = 9
+println(o.n)
+b = []
+i = 0
+while i < 4 {
+  b[i] = i * i
+  i = i + 1
+}
+println(b, b.length)
+nested = [1, [2, 3], "x"]
+println(nested, nested[1][0], nested[2])
+println(a == [1, 20, 3], a == [1, 2, 3])
+println(o == {name: "budi", n: 9}, o == {n: 9, name: "budi"})

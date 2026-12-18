@@ -1,0 +1,37 @@
+add(a: number, b: number): number {
+  return a + b
+}
+fact(n: number): number {
+  if n <= 1 {
+    return 1
+  }
+  return n * fact(n - 1)
+}
+x = 10
+y = 3
+z = add(x, y)
+println(z)
+if z > 10 && x != 0 {
+  println("ok")
+} else {
+  println("bad")
+}
+if !(x < 5) || false {
+  println("logic")
+}
+msg = "a" + 1 + true + null
+println(msg)
+println("hi", x, true, null)
+i = 0
+sum = 0
+while i < 5 {
+  sum = sum + i
+  i = i + 1
+}
+println(sum)
+println(fact(6))
+const c = 7
+println(c)
+neg = -x
+println(neg)
+println(x == 10, x != 10, x < 20, x >= 10, x > 100)

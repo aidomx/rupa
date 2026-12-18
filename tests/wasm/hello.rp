@@ -1,0 +1,3 @@
+print("hello from rupa wasm\n")
+println(true)
+print(42)

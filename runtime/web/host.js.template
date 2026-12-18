@@ -1,0 +1,45 @@
+// Bridge host generated untuk Rupa WASM (Level A: 0% JS aplikasi).
+// File ini hanya berisi binding host, bukan logika aplikasi.
+// Template ini dihasilkan compiler; jangan diedit di proyek aplikasi.
+
+export async function instantiate(source, options = {}) {
+  const bytes =
+    source instanceof ArrayBuffer || ArrayBuffer.isView(source)
+      ? source
+      : await (await fetch(source)).arrayBuffer();
+
+  const decoder = new TextDecoder();
+  const write =
+    options.write ||
+    ((text) => {
+      if (typeof process !== "undefined" && process.stdout)
+        process.stdout.write(text);
+      else
+        console.log(text);
+    });
+
+  let memory = null;
+  const imports = {
+    wasi_snapshot_preview1: {
+      // Shim minimal: cukup fd_write untuk stdout/stderr.
+      fd_write(fd, iovsPtr, iovsLen, nwrittenPtr) {
+        const view = new DataView(memory.buffer);
+        let written = 0;
+        for (let i = 0; i < iovsLen; i++) {
+          const base = iovsPtr + i * 8;
+          const ptr = view.getUint32(base, true);
+          const len = view.getUint32(base + 4, true);
+          const text = decoder.decode(new Uint8Array(memory.buffer, ptr, len));
+          write(text);
+          written += len;
+        }
+        view.setUint32(nwrittenPtr, written, true);
+        return 0;
+      },
+    },
+  };
+
+  const { instance } = await WebAssembly.instantiate(bytes, imports);
+  memory = instance.exports.memory;
+  return instance;
+}

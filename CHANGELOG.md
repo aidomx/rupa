@@ -6,6 +6,54 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Backend WebAssembly (`--target wasm32` / `wasm32-c`)** — Track B
+  (`--target wasm32`) mengeluarkan module WASM langsung (encoder LEB128,
+  module WASI `fd_write`/`proc_exit`, export `_start`, `rupa_start`,
+  `rupa_alloc`, `rupa_free`, `rupa_gc`, `memory`); Track A
+  (`--target wasm32-c`) menghasilkan C standalone lalu mengompilasi dengan
+  `clang --target=wasm32-wasi`. Subset bersama: nilai
+  null/number/decimal/boolean/string, array/object dasar (alloc, member,
+  index, `length`, equality struktural, render), variabel dengan `const`
+  guard, aritmetika `+ - * / %` dan unary `-` (modulo decimal/mixed
+  memakai `fmod`, disamakan juga di IR fold/execute), perbandingan,
+  logika `! && ||`, branch/jump/return, fungsi + rekursi, binding implisit
+  loop `for`/`rev` lewat `IR_PROBE_ABSENT`/`IR_UNBIND`, `print`/`println`
+  multi-arg, dan `check` tipe number/decimal/boolean/string. Format string
+  `print` printf-style (`%s/%d/%i/%u/%x/%X/%o/%f/%F/%e/%E/%g/%G/%c/%%`,
+  flag/width/presisi) didukung di Track A dan Track B. Track B memakai
+  nilai sel 16 byte `{tag, len, payload}` (decimal = bit f64), shadow
+  stack dengan area presence per nama, bump heap, 35 helper runtime, dan
+  12 tipe tetap. `IR_MARK_PUB` (no-op metadata), `IR_CAST` (salin nilai),
+  dan top-level global lintas fungsi didukung di kedua backend (Track B:
+  sel global data modul + fallback presence; Track A: `static Val gv_N`).
+  Opcode di luar subset (`IR_REALLOC`, `IR_FREE`, `IR_STRSLOT_*`,
+  `IR_INTERP`) ditolak dengan error jelas. Bridge host ada di
+  `runtime/web/host.js.template` dan uji differential di `tests/wasm/`
+  (`hello`, `arith`, `format`, `format_ext`, `decimal`, `loop_binding`,
+  `array_object`, `global_pub`, `unsupported`). Arah transpile ke JS
+  dibatalkan; section `transpile` dihapus dari `.spec`.
+
+- **Infinite loop `for _` dan `rev _`** — wildcard `_` pada `for`/`rev`
+  membuat loop tanpa kondisi sampai `break`/`return`; tersedia dalam bentuk
+  blok (`for _ { ... }`) dan `:` satu baris (`for _: ...`). `for` dan `rev`
+  sama-sama didukung. `_` bukan variable loop sehingga tidak ada binding
+  yang dibuat. Berjalan di interpreter, IR, `rupa fmt`, dan codegen C.
+
+- **Modul `paint` + library C++ `graphic`** — modul native raster 2D
+  (`bade/src/paint.c`) yang memanggil library C++ `graphic`
+  (`graphic/src/graphic.cpp`) lewat C ABI. API: `image`, `fill`, `pixel`,
+  `line`, `rect`, `frame`, `circle`, `ring`, `savePng`, `saveBmp`, `save`,
+  `free`. PNG ditulis tanpa dependensi eksternal; BMP 24-bit juga
+  tersedia. Bekerja lewat `import paint from rupa` di interpreter, IR, dan
+  binary hasil `rupa <file> -o` (codegen ikut menautkan `libgraphic.a`).
+
+- **Modul `moment` (`rupamod/moment`)** — pustaka waktu yang ditulis
+  dengan Rupa (dipindahkan dari `experiment/moment`): class `Moment`
+  (`timeAgo`, `delta`, `countdown`, `expired`, `schedule`) dan helper
+  `ref`, `create`, `getMoment`, `getTimeAgo`, `getBirthday`,
+  `getExpired`, `getSchedule`, `getCountdown`. Akses lewat
+  `import Moment from rupa.moment` (atau `import * as moment from rupa.moment`).
+
 - **Modul `session` (`rupamod/session`)** — session stateless berbasis
   signed cookie HMAC-SHA256: `createSession`, `readSession`,
   `createSessionWithKey`, `readSessionWithKey`, `secretKey`, `cookieValue`,

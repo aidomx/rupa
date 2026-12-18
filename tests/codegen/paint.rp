@@ -1,0 +1,9 @@
+// Modul native paint ikut ter-link di binary hasil codegen C.
+import paint from rupa
+
+img = paint.image(16, 16)
+paint.fill(img, "#102030")
+paint.rect(img, 2, 2, 8, 8, "#f0a")
+print("%d %d\n", img.width, img.height)
+paint.savePng(img, "/tmp/rupa_codegen_paint.png")
+paint.free(img)

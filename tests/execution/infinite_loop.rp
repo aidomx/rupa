@@ -1,0 +1,65 @@
+// Infinite loop: `for _` dan `rev _` (blok maupun `:` satu baris).
+// `rev _` adalah loop tanpa kondisi; arah mundur diatur oleh counter
+// manual (turunkan sampai 0 lalu break).
+count = 0
+for _ {
+  count += 1
+  if count == 3: break
+}
+assertEq(count, 3)
+
+j = 4
+rev _ {
+  j -= 1
+  if j == 0: break
+}
+assertEq(j, 0)
+
+// Colon body satu statement.
+for _: break
+rev _: break
+
+// Continue tetap jalan.
+total = 0
+i = 0
+for _ {
+  i += 1
+  if i == 2: continue
+  total += i
+  if i == 4: break
+}
+assertEq(total, 8)
+assertEq(i, 4)
+
+// Colon body dengan blok: rev mundur dari 2 ke 0.
+k = 2
+rev _: {
+  k -= 1
+  if k == 0: break
+}
+assertEq(k, 0)
+
+// Nested: luar maju, dalam mundur.
+nested = 0
+for _ {
+  inner = 2
+  rev _ {
+    inner -= 1
+    nested += 1
+    if inner == 0: break
+  }
+  if nested >= 4: break
+}
+assertEq(nested, 4)
+
+// Return dari dalam loop tanpa henti.
+first() {
+  n = 0
+  for _ {
+    n += 1
+    if n == 3: return n
+  }
+}
+assertEq(first(), 3)
+
+print("infinite_loop: all assertions passed")

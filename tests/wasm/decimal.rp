@@ -1,0 +1,12 @@
+// Decimal, division, modulo, dan konversi teks.
+a = 5.5
+b = 2
+println(a + b, a - b, a * b, a / b, a % b)
+println(-a, a > b, a == 5.5, 1.0, 3.14)
+println(5 / 2, 10 / 4, 10 % 4, 5.5 % 2)
+println(10 / 0, 10 % 0)
+x = 7.25
+y = -2.5
+println(x + y, x * y, x / y)
+println("dec = %s", x)
+println("%d %f %.2f %g", x, x, x, x)

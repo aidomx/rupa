@@ -1,0 +1,30 @@
+// Module moment (rupamod/moment): class Moment + helper.
+
+import Moment, ref, create, getMoment, getTimeAgo, getBirthday, getExpired, getSchedule, getCountdown from rupa.moment
+
+HOUR = 3600000
+DAY = 86400000
+
+m = new Moment()
+assertEq(m.get("language"), "id-ID")
+assertEq(m.get("isDebug"), false)
+assertEq(m.timeAgo(""), null)
+assertEq(m.timeListAgo("hour"), HOUR)
+assertEq(m.timeListAgo("day"), DAY)
+
+m.set("datetime", "8/18/1991, 05:30:30")
+assertEq(m.get("datetime"), "8/18/1991, 05:30:30")
+
+m2 = new Moment({ datetime: "12/7/2020, 16:11:00", language: "en-US" })
+assertEq(m2.get("language"), "en-US")
+
+// Helper.
+r = ref({ datetime: "12/7/2020, 16:11:00", language: "en-US" }, true)
+assertEq(r.isDebug, true)
+assertEq(create({ datetime: "12/7/2020, 16:11:00" }).isDebug, false)
+
+bad = new Moment({ datetime: "bukan tanggal", language: "id-ID" })
+assertEq(bad.timeAgo(""), null)
+assertEq(bad.delta("second"), null)
+
+print("moment module: all assertions passed")
