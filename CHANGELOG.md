@@ -24,14 +24,18 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   nilai sel 16 byte `{tag, len, payload}` (decimal = bit f64), shadow
   stack dengan area presence per nama, bump heap, 35 helper runtime, dan
   12 tipe tetap. `IR_MARK_PUB` (no-op metadata), `IR_CAST` (salin nilai),
-  dan top-level global lintas fungsi didukung di kedua backend (Track B:
-  sel global data modul + fallback presence; Track A: `static Val gv_N`).
-  Opcode di luar subset (`IR_REALLOC`, `IR_FREE`, `IR_STRSLOT_*`,
-  `IR_INTERP`) ditolak dengan error jelas. Bridge host ada di
-  `runtime/web/host.js.template` dan uji differential di `tests/wasm/`
-  (`hello`, `arith`, `format`, `format_ext`, `decimal`, `loop_binding`,
-  `array_object`, `global_pub`, `unsupported`). Arah transpile ke JS
-  dibatalkan; section `transpile` dihapus dari `.spec`.
+  enum konstan (di-lower ke `IR_ALLOC` object + `IR_MEMBER_SET` + binding
+  member, dengan counter auto-increment/eksplisit/reset; enum bertipe
+  `color`/nilai non-literal tetap fallback `IR_INTERP`), dan top-level
+  global lintas fungsi didukung di kedua backend (Track B: sel global data
+  modul + fallback presence; Track A: `static Val gv_N`). Opcode di luar
+  subset (`IR_REALLOC`, `IR_FREE`, `IR_STRSLOT_*`, `IR_INTERP`) ditolak
+  dengan error jelas. Bridge host ada di `runtime/web/host.js.template` dan
+  uji differential di `tests/wasm/` (`hello`, `arith`, `format`,
+  `format_ext`, `decimal`, `loop_binding`, `array_object`, `global_pub`,
+  `enum`, `unsupported`), dijalankan dengan wasmtime 51.0.2 (Node WASI
+  tetap tersedia). Arah transpile ke JS dibatalkan; section `transpile`
+  dihapus dari `.spec`.
 
 - **Infinite loop `for _` dan `rev _`** — wildcard `_` pada `for`/`rev`
   membuat loop tanpa kondisi sampai `break`/`return`; tersedia dalam bentuk

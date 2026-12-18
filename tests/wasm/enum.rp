@@ -1,0 +1,27 @@
+// Enum konstan di-lower ke IR murni (object + member_set + binding member),
+// tanpa IR_INTERP, sehingga ikut Track A/B.
+enum Direction {
+  NORTH
+  EAST = 10
+  SOUTH
+  WEST: string = "west"
+  NEXT
+}
+
+println(Direction.NORTH)
+println(Direction.EAST)
+println(Direction.SOUTH)
+println(Direction.WEST)
+println(Direction.NEXT)
+println(NORTH, EAST, SOUTH)
+
+// Enum kedua berdiri sendiri (counter kembali ke 0)
+enum Status {
+  OK
+  FAIL = 5
+  RETRY
+}
+
+println(Status.OK)
+println(Status.FAIL)
+println(Status.RETRY)
