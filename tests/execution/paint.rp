@@ -1,4 +1,4 @@
-// Modul paint (native C, bade/src/paint.c + library C++ graphic).
+// Modul paint (native C, bade/src/paint.c + library C++ multimedia).
 import paint from rupa
 import fs from rupa
 

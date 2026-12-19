@@ -68,13 +68,13 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   sama-sama didukung. `_` bukan variable loop sehingga tidak ada binding
   yang dibuat. Berjalan di interpreter, IR, `rupa fmt`, dan codegen C.
 
-- **Modul `paint` + library C++ `graphic`** — modul native raster 2D
-  (`bade/src/paint.c`) yang memanggil library C++ `graphic`
-  (`graphic/src/graphic.cpp`) lewat C ABI. API: `image`, `fill`, `pixel`,
+- **Modul `paint` + library C++ `multimedia`** — modul native raster 2D
+  (`bade/src/paint.c`) yang memanggil library C++ `multimedia`
+  (`multimedia/src/graphic/graphic.cpp`) lewat C ABI. API: `image`, `fill`, `pixel`,
   `line`, `rect`, `frame`, `circle`, `ring`, `savePng`, `saveBmp`, `save`,
   `free`. PNG ditulis tanpa dependensi eksternal; BMP 24-bit juga
   tersedia. Bekerja lewat `import paint from rupa` di interpreter, IR, dan
-  binary hasil `rupa <file> -o` (codegen ikut menautkan `libgraphic.a`).
+  binary hasil `rupa <file> -o` (codegen ikut menautkan `libmultimedia.a`).
 
 - **Modul `moment` (`rupamod/moment`)** — pustaka waktu yang ditulis
   dengan Rupa (dipindahkan dari `experiment/moment`): class `Moment`

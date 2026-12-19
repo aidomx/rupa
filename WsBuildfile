@@ -4,7 +4,7 @@ use workspace hybrid
 projects.rupamod as mod
 
 # Daftar project
-projects = bade, core, rupamod, graphic
+projects = bade, core, rupamod, multimedia
 
 # Pengaturan global
 flags = Wall, Wextra, MMD, MP, O2
@@ -49,27 +49,27 @@ badeout.libraryShared = true
 
 bade.embedded.modules as bademod
 
-bade.depends_on = rupamod, graphic
-bade.cdeps = graphic
-core.cdeps = bade, graphic
+bade.depends_on = rupamod, multimedia
+bade.cdeps = multimedia
+core.cdeps = bade, multimedia
 
 bademod.file = modules/rupa_modules.tar
 bademod.variable = MODULES
 bademod.extract = /tmp/rupa-system
 bademod.pattern = .rp
 
-# D. graphic — library C++ (raster 2D) untuk modul native `paint`.
-graphic.sources = src
-graphic.headers = include
-graphic.lang = cpp
-graphic.std = c++17
-graphic.compiler = g++, clang++
+# D. multimedia — library C++ multimedia (saat ini raster 2D) untuk modul native `paint`.
+multimedia.sources = src
+multimedia.headers = include
+multimedia.lang = cpp
+multimedia.std = c++17
+multimedia.compiler = g++, clang++
 
-graphic.output as gfxout
-graphic.library as gfxlib
-gfxout.binary = false
-gfxout.libraryName = graphic
-gfxout.libraryStatic = true
+multimedia.output as mmout
+multimedia.library as mmlib
+mmout.binary = false
+mmout.libraryName = multimedia
+mmout.libraryStatic = true
 
 # core dan bade saling terikat lewat library (rupa <-> bade). Workspace
 # satria menanganinya dengan DUA FASE: fase 1 (library pass) tiap proyek
