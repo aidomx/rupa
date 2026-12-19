@@ -2,26 +2,290 @@
 // File ini hanya berisi binding host, bukan logika aplikasi.
 // Template ini dihasilkan compiler; jangan diedit di proyek aplikasi.
 
+function writeOutput(text, isError) {
+  let shown = false;
+  if (typeof document !== "undefined") {
+    const out = document.getElementById("out");
+    if (out) {
+      out.textContent += text;
+      shown = true;
+    }
+  }
+  if (!shown && typeof console !== "undefined") {
+    if (isError && console.error) console.error(text.trimEnd());
+    else if (console.log) console.log(text);
+  }
+}
+
 export async function instantiate(source, options = {}) {
   const bytes =
     source instanceof ArrayBuffer || ArrayBuffer.isView(source)
       ? source
-      : await (await fetch(source)).arrayBuffer();
+      : await (
+          await fetch(source, { cache: options.cache || "default" })
+        ).arrayBuffer();
 
   const decoder = new TextDecoder();
-  const write =
-    options.write ||
-    ((text) => {
-      if (typeof process !== "undefined" && process.stdout)
-        process.stdout.write(text);
-      else
-        console.log(text);
-    });
-
+  const encoder = new TextEncoder();
   let memory = null;
+  let instance = null;
+  let exitCode = 0;
+
+  // Handle node DOM: integer -> elemen. id 0 = null.
+  const nodes = [null];
+  const nodeAt = (id) => nodes[id] || null;
+  const nodeId = (node) => {
+    if (!node) return 0;
+    nodes.push(node);
+    return nodes.length - 1;
+  };
+  const str = (ptr, len) =>
+    decoder.decode(new Uint8Array(memory.buffer, ptr, len));
+  const writeBuf = (text, outPtr, outCap) => {
+    const data = encoder.encode(text);
+    const n = Math.min(data.length, Math.max(0, outCap | 0));
+    if (n > 0) new Uint8Array(memory.buffer, outPtr, n).set(data.subarray(0, n));
+    return n;
+  };
+
+  const listeners = new WeakMap();
+  let batch = null;
+  const run = (fn) => {
+    if (batch) batch.push(fn);
+    else fn();
+  };
+  const report = (err) =>
+    writeOutput(
+      "Error handler event: " +
+        (err && err.message ? err.message : String(err)) +
+        "\n",
+      true
+    );
+  const dispatch = (handlerId) => {
+    if (!instance) return;
+    try {
+      instance.exports.rupa_dispatch(handlerId);
+    } catch (err) {
+      report(err);
+    }
+  };
+
+  let nextTimer = 1;
+  const timers = new Map();
+
+  const host = {
+    dom_query(ptr, len) {
+      if (typeof document === "undefined") return 0;
+      return nodeId(document.querySelector(str(ptr, len)));
+    },
+    dom_create(ptr, len) {
+      if (typeof document === "undefined") return 0;
+      return nodeId(document.createElement(str(ptr, len)));
+    },
+    dom_create_text(ptr, len) {
+      if (typeof document === "undefined") return 0;
+      return nodeId(document.createTextNode(str(ptr, len)));
+    },
+    dom_set_text(node, ptr, len) {
+      const el = nodeAt(node);
+      const value = str(ptr, len);
+      if (el) run(() => (el.textContent = value));
+    },
+    dom_set_attr(node, nptr, nlen, pairPtr) {
+      const el = nodeAt(node);
+      if (!el || !el.setAttribute) return;
+      const view = new DataView(memory.buffer);
+      const vptr = view.getUint32(pairPtr, true);
+      const vlen = view.getUint32(pairPtr + 4, true);
+      const name = str(nptr, nlen);
+      const value = str(vptr, vlen);
+      run(() => el.setAttribute(name, value));
+    },
+    dom_remove_attr(node, nptr, nlen) {
+      const el = nodeAt(node);
+      if (!el || !el.removeAttribute) return;
+      const name = str(nptr, nlen);
+      run(() => el.removeAttribute(name));
+    },
+    dom_set_prop(node, nptr, nlen, pairPtr) {
+      const el = nodeAt(node);
+      if (!el) return;
+      const view = new DataView(memory.buffer);
+      const vptr = view.getUint32(pairPtr, true);
+      const vlen = view.getUint32(pairPtr + 4, true);
+      const name = str(nptr, nlen);
+      const value = str(vptr, vlen);
+      run(() => {
+        const cur = el[name];
+        if (typeof cur === "boolean") el[name] = value === "true";
+        else if (typeof cur === "number") el[name] = Number(value) || 0;
+        else el[name] = value;
+      });
+    },
+    dom_append(parent, child) {
+      const p = nodeAt(parent);
+      const c = nodeAt(child);
+      if (p && c && p.appendChild) run(() => p.appendChild(c));
+    },
+    dom_insert_before(parent, child, ref) {
+      const p = nodeAt(parent);
+      const c = nodeAt(child);
+      const r = nodeAt(ref);
+      if (!p || !c) return;
+      run(() => {
+        if (r && p.insertBefore) p.insertBefore(c, r);
+        else if (p.appendChild) p.appendChild(c);
+      });
+    },
+    dom_remove(node) {
+      const el = nodeAt(node);
+      if (!el) return;
+      run(() => {
+        if (el.parentNode && el.parentNode.removeChild)
+          el.parentNode.removeChild(el);
+        else if (el.remove) el.remove();
+      });
+    },
+    dom_move(parent, node, ref) {
+      const p = nodeAt(parent);
+      const c = nodeAt(node);
+      const r = nodeAt(ref);
+      if (!p || !c) return;
+      run(() => {
+        if (r && p.insertBefore) p.insertBefore(c, r);
+        else if (p.appendChild) p.appendChild(c);
+      });
+    },
+    dom_add_event(node, eptr, elen, handlerId) {
+      const el = nodeAt(node);
+      if (!el || !el.addEventListener) return;
+      const name = str(eptr, elen);
+      const wrapper = () => dispatch(handlerId);
+      let map = listeners.get(el);
+      if (!map) {
+        map = new Map();
+        listeners.set(el, map);
+      }
+      let arr = map.get(name);
+      if (!arr) {
+        arr = [];
+        map.set(name, arr);
+      }
+      arr.push(wrapper);
+      run(() => el.addEventListener(name, wrapper));
+    },
+    dom_remove_event(node, eptr, elen) {
+      const el = nodeAt(node);
+      if (!el || !el.removeEventListener) return;
+      const name = str(eptr, elen);
+      const map = listeners.get(el);
+      const arr = map && map.get(name);
+      if (!arr) return;
+      for (const wrapper of arr) el.removeEventListener(name, wrapper);
+      map.delete(name);
+    },
+    dom_focus(node) {
+      const el = nodeAt(node);
+      if (el && el.focus) run(() => el.focus());
+    },
+    dom_scroll_into_view(node) {
+      const el = nodeAt(node);
+      if (el && el.scrollIntoView) run(() => el.scrollIntoView());
+    },
+    dom_batch_begin() {
+      if (!batch) batch = [];
+    },
+    dom_batch_end() {
+      if (!batch) return;
+      const queue = batch;
+      batch = null;
+      for (const fn of queue) fn();
+    },
+    log_write(level, ptr, len) {
+      const text = str(ptr, len);
+      const key =
+        level >= 3 ? "error" : level == 2 ? "warn" : level == 1 ? "info" : "log";
+      if (typeof console !== "undefined" && console[key])
+        console[key](text.trimEnd());
+      else writeOutput(text, level >= 2);
+    },
+    storage_get(kptr, klen, outPtr, outCap) {
+      try {
+        if (typeof localStorage === "undefined") return -1;
+        const value = localStorage.getItem(str(kptr, klen));
+        if (value === null) return -1;
+        return writeBuf(value, outPtr, outCap);
+      } catch (err) {
+        return -1;
+      }
+    },
+    storage_set(kptr, klen, vptr, vlen) {
+      try {
+        if (typeof localStorage === "undefined") return;
+        localStorage.setItem(str(kptr, klen), str(vptr, vlen));
+      } catch (err) {
+        /* storage tidak tersedia/ditolak: abaikan */
+      }
+    },
+    nav_push(ptr, len) {
+      try {
+        if (typeof history !== "undefined" && history.pushState)
+          history.pushState(null, "", str(ptr, len));
+      } catch (err) {
+        /* history tidak tersedia: abaikan */
+      }
+    },
+    nav_replace(ptr, len) {
+      try {
+        if (typeof history !== "undefined" && history.replaceState)
+          history.replaceState(null, "", str(ptr, len));
+      } catch (err) {
+        /* history tidak tersedia: abaikan */
+      }
+    },
+    nav_current(outPtr, outCap) {
+      try {
+        if (typeof location === "undefined") return -1;
+        const path =
+          (location.pathname || "") +
+          (location.search || "") +
+          (location.hash || "");
+        return writeBuf(path, outPtr, outCap);
+      } catch (err) {
+        return -1;
+      }
+    },
+    env_now_ms() {
+      return Date.now();
+    },
+    env_random() {
+      return Math.random();
+    },
+    timer_set(delay, handlerId) {
+      const id = nextTimer++;
+      const fire = () => {
+        timers.delete(id);
+        dispatch(handlerId);
+      };
+      if (typeof setTimeout === "function") timers.set(id, setTimeout(fire, delay | 0));
+      return id;
+    },
+    timer_clear(id) {
+      const handle = timers.get(id);
+      if (handle === undefined) return;
+      if (typeof clearTimeout === "function") clearTimeout(handle);
+      timers.delete(id);
+    },
+    queue_microtask(handlerId) {
+      const fire = () => dispatch(handlerId);
+      if (typeof queueMicrotask === "function") queueMicrotask(fire);
+      else Promise.resolve().then(fire);
+    },
+  };
+
   const imports = {
     wasi_snapshot_preview1: {
-      // Shim minimal: cukup fd_write untuk stdout/stderr.
+      // Shim minimal: cukup fd_write (stdout/stderr) + proc_exit.
       fd_write(fd, iovsPtr, iovsLen, nwrittenPtr) {
         const view = new DataView(memory.buffer);
         let written = 0;
@@ -30,16 +294,83 @@ export async function instantiate(source, options = {}) {
           const ptr = view.getUint32(base, true);
           const len = view.getUint32(base + 4, true);
           const text = decoder.decode(new Uint8Array(memory.buffer, ptr, len));
-          write(text);
+          writeOutput(text, fd === 2);
           written += len;
         }
         view.setUint32(nwrittenPtr, written, true);
         return 0;
       },
+      proc_exit(code) {
+        exitCode = code | 0;
+      },
     },
+    rupa_host: host,
   };
 
-  const { instance } = await WebAssembly.instantiate(bytes, imports);
+  const result = await WebAssembly.instantiate(bytes, imports);
+  instance = result.instance;
   memory = instance.exports.memory;
+  const start = instance.exports._start;
+  if (start) start();
+  Object.defineProperty(instance, "exitCode", { value: exitCode });
   return instance;
+}
+
+// Build id aktif. `rupa go dev` menulis ulang manifest.json tiap rebuild;
+// bridge membandingkan id lalu reload halaman (cache-bust app.wasm).
+let liveBuild = null;
+let reloading = false;
+
+async function readManifest() {
+  if (typeof fetch !== "function") return null;
+  try {
+    const res = await fetch("./manifest.json?t=" + Date.now(), {
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (err) {
+    return null;
+  }
+}
+
+async function pollReload() {
+  const info = await readManifest();
+  if (!info || info.reload !== true) return;
+  if (liveBuild === null) {
+    liveBuild = info.build || null;
+    return;
+  }
+  if (info.build && liveBuild && info.build !== liveBuild && !reloading) {
+    reloading = true;
+    location.reload();
+  }
+}
+
+async function boot() {
+  const out = document.getElementById("out");
+  if (out) out.textContent = "";
+  const supported =
+    typeof WebAssembly === "object" &&
+    typeof WebAssembly.instantiate === "function";
+  if (!supported) {
+    writeOutput("Browser ini tidak mendukung WebAssembly.\n", true);
+    return;
+  }
+  const info = await readManifest();
+  if (info && info.build) liveBuild = info.build;
+  const source = info && info.build ? "./app.wasm?v=" + info.build : "./app.wasm";
+  try {
+    await instantiate(source);
+  } catch (err) {
+    writeOutput("Gagal menjalankan app.wasm: " + (err && err.message ? err.message : String(err)) + "\n", true);
+  }
+  if (info && info.reload === true)
+    setInterval(pollReload, 1000);
+}
+
+if (typeof document !== "undefined") {
+  if (document.readyState === "loading")
+    document.addEventListener("DOMContentLoaded", boot);
+  else boot();
 }

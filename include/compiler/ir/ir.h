@@ -157,6 +157,12 @@ struct IRFunction {
   bool *param_const; /* sejajar params: true = parameter `const` */
   size_t param_count;
 
+  /* Nama variabel scope luar yang di-capture body closure (IR_INTERP).
+   * Backend WASM memakainya untuk environment closure; interpreter tetap
+   * memakai jalur IR_INTERP/AST. */
+  char **captures;
+  size_t capture_count;
+
   IRBlock *first_block;
   IRBlock *last_block;
   IRBlock *current_block;

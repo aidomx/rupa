@@ -1,0 +1,31 @@
+// Closure dengan capture: top-level (sel global) dan lokal (environment
+// bersama fungsi induk; baca melihat mutasi outer, tulis tetap lokal).
+k = 1
+f = (x) => x + k
+k = 10
+println(f(2))
+
+make(n: number) {
+  return (x) => x + n
+}
+add5 = make(5)
+add7 = make(7)
+println(add5(3), add7(3))
+
+makeCounter(start: number) {
+  c = start
+  return (d) => c + d
+}
+c1 = makeCounter(10)
+c2 = makeCounter(20)
+println(c1(1), c2(1))
+
+makeMut() {
+  c = 10
+  inc = (d) => { c = c + d; return c }
+  c = 20
+  return inc
+}
+inc = makeMut()
+println(inc(1))
+println(inc(2))

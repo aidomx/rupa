@@ -6,10 +6,31 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Host ABI WebAssembly Track B (DOM & platform)** — builtin host
+  Track B (`domQuery`, `domCreate`, `domText`, `domSetText`, `domSetAttr`,
+  `domSetProp`, `domAppend`, `domInsertBefore`, `domRemove`, `domMove`,
+  `domOn`, `domOff`, `domFocus`, `domScrollIntoView`, `domBatchBegin/End`,
+  `logWrite`, `storageGet/Set`, `navPush/Replace/Current`, `nowMs`,
+  `random`, `timerSet/Clear`, `queueMicrotask`) dipetakan ke helper runtime
+  baru (`wasm_runtime_dom.c`, `wasm_runtime_host.c`). Import `rupa_host`
+  (28 fungsi: 17 DOM + 11 platform) hanya ditambahkan bila program memakai
+  builtin host (total 30 import bersama 2 WASI; program WASI murni tetap 2
+  import dan valid di wasmtime); handler event/timer/microtask disimpan di
+  tabel heap 1024 sel dan dipanggil host lewat export `rupa_dispatch`.
+  Bridge generated `runtime/web/host.js.template` kini memuat binding DOM
+  (handle node integer, `WeakMap` listener, batch queue), localStorage,
+  history, Date/Math, timer map, microtask, dan pelaporan error. Uji mock
+  Node di `tests/wasm/host/` (`run_host.mjs` 21 call/54 write,
+  `run_bridge.mjs` fake DOM). Contoh counter `experiment/webwasm` kini
+  memakai DOM/event sepenuhnya di Rupa dan diuji build + bridge; bridge
+  11438 B mentah / 3201 B gzip (< 8 KB gzip), `app.wasm` 14168 B /
+  5204 B gzip. Kontrak `include/runtime/wasm/host.h` diperbarui.
+
 - **Backend WebAssembly (`--target wasm32` / `wasm32-c`)** — Track B
   (`--target wasm32`) mengeluarkan module WASM langsung (encoder LEB128,
   module WASI `fd_write`/`proc_exit`, export `_start`, `rupa_start`,
-  `rupa_alloc`, `rupa_free`, `rupa_gc`, `memory`); Track A
+  `rupa_alloc`, `rupa_free`, `rupa_gc`, `rupa_dispatch`, `memory`; import
+  `rupa_host` kondisional bila memakai builtin host); Track A
   (`--target wasm32-c`) menghasilkan C standalone lalu mengompilasi dengan
   `clang --target=wasm32-wasi`. Subset bersama: nilai
   null/number/decimal/boolean/string, array/object dasar (alloc, member,
@@ -22,20 +43,24 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `print` printf-style (`%s/%d/%i/%u/%x/%X/%o/%f/%F/%e/%E/%g/%G/%c/%%`,
   flag/width/presisi) didukung di Track A dan Track B. Track B memakai
   nilai sel 16 byte `{tag, len, payload}` (decimal = bit f64), shadow
-  stack dengan area presence per nama, bump heap, 35 helper runtime, dan
-  12 tipe tetap. `IR_MARK_PUB` (no-op metadata), `IR_CAST` (salin nilai),
-  enum konstan (di-lower ke `IR_ALLOC` object + `IR_MEMBER_SET` + binding
-  member, dengan counter auto-increment/eksplisit/reset; enum bertipe
-  `color`/nilai non-literal tetap fallback `IR_INTERP`), dan top-level
-  global lintas fungsi didukung di kedua backend (Track B: sel global data
-  modul + fallback presence; Track A: `static Val gv_N`). Opcode di luar
-  subset (`IR_REALLOC`, `IR_FREE`, `IR_STRSLOT_*`, `IR_INTERP`) ditolak
-  dengan error jelas. Bridge host ada di `runtime/web/host.js.template` dan
-  uji differential di `tests/wasm/` (`hello`, `arith`, `format`,
-  `format_ext`, `decimal`, `loop_binding`, `array_object`, `global_pub`,
-  `enum`, `unsupported`), dijalankan dengan wasmtime 51.0.2 (Node WASI
-  tetap tersedia). Arah transpile ke JS dibatalkan; section `transpile`
-  dihapus dari `.spec`.
+  stack dengan area presence per nama, bump heap, 63 helper runtime
+  (36 inti+format, 16 DOM, 11 platform), dan 13 tipe tetap. `IR_MARK_PUB`
+  (no-op metadata), `IR_CAST` (salin nilai), enum konstan (di-lower ke
+  `IR_ALLOC` object + `IR_MEMBER_SET` + binding member, dengan counter
+  auto-increment/eksplisit/reset; enum bertipe `color`/nilai non-literal
+  tetap fallback `IR_INTERP`), top-level global lintas fungsi (Track B:
+  sel global data modul + fallback presence; Track A: `static Val gv_N`),
+  dan closure tanpa/dengan capture lewat `IR_INTERP` + indirect call
+  (`tests/wasm/closure.rp`, `tests/wasm/closure_capture.rp`, environment
+  bersama untuk capture lokal) didukung di kedua backend. Opcode/fitur di
+  luar subset (`IR_REALLOC`, `IR_FREE`, `IR_STRSLOT_*`, `IR_INTERP` untuk
+  class/struct/module, enum `color`/non-literal) ditolak dengan error
+  jelas. Bridge host ada di `runtime/web/host.js.template` dan uji
+  differential di `tests/wasm/` (`hello`, `arith`, `format`, `format_ext`,
+  `decimal`, `loop_binding`, `array_object`, `global_pub`, `enum`,
+  `closure`, `closure_capture`, `unsupported`) dijalankan dengan wasmtime
+  51.0.2 (Node WASI tetap tersedia). Arah transpile ke JS dibatalkan;
+  section `transpile` dihapus dari `.spec`.
 
 - **Infinite loop `for _` dan `rev _`** — wildcard `_` pada `for`/`rev`
   membuat loop tanpa kondisi sampai `break`/`return`; tersedia dalam bentuk

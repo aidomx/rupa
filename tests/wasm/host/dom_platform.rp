@@ -1,0 +1,46 @@
+// Host ABI Track B: DOM lanjutan + platform (mock rupa_host di run_host.mjs).
+root = domQuery("#app")
+box = domCreate("div")
+domAppend(root, box)
+domSetAttr(box, "data-x", "1")
+domSetProp(box, "hidden", false)
+domSetProp(box, "hidden", true)
+text = domText("halo")
+domAppend(box, text)
+first = domCreate("span")
+domInsertBefore(box, text, first)
+domMove(root, box, 0)
+domFocus(box)
+domScrollIntoView(box)
+
+calls = { clicks: 0 }
+onClick = () => {
+  calls.clicks = calls.clicks + 1
+  println("click=%d", calls.clicks)
+}
+domOn(box, "gone", () => println("bad"))
+domOff(box, "gone")
+domOn(box, "click", onClick)
+
+domBatchBegin()
+domSetText(text, "batch")
+domSetAttr(box, "title", "t")
+domBatchEnd()
+domRemove(first)
+
+logWrite(2, "pesan")
+storageSet("k", "v")
+println("stored=%s", storageGet("k"))
+println("missing=%d", storageGet("nope") == null)
+navPush("/a")
+navReplace("/b")
+println("nav=%s", navCurrent())
+println("now=%d", nowMs() > 0)
+r = random()
+println("random=%d", r >= 0 && r < 1)
+
+tid = timerSet(1000, () => println("bad-timer"))
+timerClear(tid)
+timerSet(1, () => println("timer"))
+queueMicrotask(() => println("micro"))
+println("start-done")

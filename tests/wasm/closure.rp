@@ -1,0 +1,9 @@
+// Closure tanpa capture: arrow function disimpan di variabel lalu dipanggil.
+add = (a, b) => a + b
+println("add=%d", add(2, 3))
+
+sq = (x) => x * x
+println("sq=%d", sq(7))
+
+twice = (f, v) => f(f(v))
+println("twice=%d", twice(sq, 3))

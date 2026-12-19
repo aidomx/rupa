@@ -1,4 +1,12 @@
 // Fitur di luar subset backend WASM harus gagal dengan error jelas.
-// Closure/lambda memakai IR_INTERP yang belum didukung backend WASM.
-f = (x) => x + 1
-println(f(2))
+// Class/struct (lewat IR_INTERP) belum didukung backend WASM.
+PointType {
+  x: number
+}
+Point: PointType {
+  construct() {
+    this.set({x: 2})
+  }
+}
+p = new Point()
+println(p.x)

@@ -1,0 +1,23 @@
+// Counter client WASM: logika dan event ditulis di Rupa, tanpa JS aplikasi.
+// Jalankan dari folder ini: ../../bin/rupa go dev
+// Buka http://127.0.0.1:8080 lalu klik tombol "Tambah".
+
+state = { n: 0 }
+
+root = domQuery("#app")
+label = domCreate("p")
+domAppend(root, label)
+domSetText(label, "Klik: 0")
+
+btn = domCreate("button")
+domSetAttr(btn, "id", "inc")
+domSetText(btn, "Tambah")
+domAppend(root, btn)
+
+onClick = () => {
+  state.n = state.n + 1
+  domSetText(label, state.n)
+}
+domOn(btn, "click", onClick)
+
+print("counter siap\n")

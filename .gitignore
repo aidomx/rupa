@@ -49,6 +49,9 @@ examples/classweb/public/*.css
 experiment/*
 !bench_render.rp
 !node_bench.js
+!experiment/webwasm
+!experiment/webwasm/**
+experiment/webwasm/dist/
 !examples/todos
 # Runtime data & generated static build output (never commit)
 examples/todos/data/

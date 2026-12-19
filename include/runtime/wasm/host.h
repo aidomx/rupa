@@ -1,47 +1,78 @@
 #pragma once
 /*
- * Kontrak host ABI WebAssembly Rupa (design/wasm.md).
+ * Kontrak host ABI WebAssembly Rupa (design/wasm.md, maps/host-abi.md).
  *
- * Semua import berada di module "rupa" dan memakai tipe WASM dasar
- * (i32/i64/f64). String adalah UTF-8 di linear memory sebagai
- * (ptr, len); host wajib menyalin sebelum kembali.
+ * Track B (`--target wasm32`) memakai import WASI dasar untuk stdout/exit.
+ * Import `rupa_host` (DOM + platform) hanya ditambahkan bila program
+ * memakai salah satu builtin host (domQuery, domOn, storageGet, ...):
+ *   - program WASI murni: 2 import (wasi_snapshot_preview1)
+ *   - program dengan builtin host: 30 import (2 WASI + 28 rupa_host)
+ * dengan tipe WASM dasar (i32/i64/f64).
  *
- * File ini adalah kontrak dokumentasi untuk encoder/emitter WASM dan
- * bridge host. Tidak di-include oleh kode C runtime.
+ * String adalah UTF-8 di linear memory sebagai (ptr, len); host wajib
+ * menyalin sebelum kembali. Pair `{ptr i32, len i32}` adalah 8 byte di
+ * linear memory. Nilai DOM adalah handle integer (0 = null/tidak ada).
+ *
+ * File ini dokumentasi kontrak untuk encoder/emitter WASM dan bridge host;
+ * tidak di-include oleh kode C runtime.
  */
 
-/* ---- Import: log ---- */
-/* log_write(level, ptr, len) -> () ; level 0=debug 1=info 2=warn 3=error */
-#define RUPA_LOG_DEBUG 0
-#define RUPA_LOG_INFO 1
-#define RUPA_LOG_WARN 2
-#define RUPA_LOG_ERROR 3
-
-/* ---- Export WASM ---- */
-/* rupa_start() -> i32            entry aplikasi; 0 sukses
- * rupa_alloc(size) -> ptr        alokasi dari host (bila perlu)
- * rupa_free(ptr)                 free
- * rupa_gc()                      trigger GC manual (dev)
- * memory                         linear memory (exported)
+/* ---- Export WASM ----
+ * memory                     linear memory (exported)
+ * _start() -> ()             entry WASI; memanggil program
+ * rupa_start() -> i32        entry aplikasi; 0 sukses
+ * rupa_alloc(size i32) -> i32 alokasi bump heap
+ * rupa_free(ptr i32) -> ()   stub (belum ada free-list/GC)
+ * rupa_gc() -> ()            stub (belum ada mark-sweep)
+ * rupa_dispatch(id i32) -> () panggil handler event/timer/microtask dari host
  */
 
-/* ---- Import platform (Fase 2) ----
- * net_fetch(url_ptr, url_len, opt_ptr, opt_len) -> request_id
- * net_abort(request_id)
- * timer_set(delay_ms, callback_id) -> timer_id
- * timer_clear(timer_id)
- * queue_microtask(callback_id)
- * storage_get(key_ptr, key_len) -> ptr
- * storage_set(key_ptr, key_len, val_ptr, val_len)
- * nav_push(path_ptr, path_len)
- * nav_replace(path_ptr, path_len)
- * nav_current() -> ptr
+/* ---- Import WAJI: wasi_snapshot_preview1 ----
+ * fd_write(fd i32, iovs i32, iovs_len i32, nwritten i32) -> i32
+ * proc_exit(code i32) -> ()
+ */
+
+/* ---- Import rupa_host: DOM ----
+ * dom_query(sel_ptr, sel_len) -> node_id
+ * dom_create(tag_ptr, tag_len) -> node_id
+ * dom_create_text(text_ptr, text_len) -> node_id
+ * dom_set_text(node_id, text_ptr, text_len) -> ()
+ * dom_set_attr(node_id, name_ptr, name_len, value_pair_ptr) -> ()
+ *   value_pair_ptr menunjuk 8 byte {ptr, len} teks nilai.
+ * dom_remove_attr(node_id, name_ptr, name_len) -> ()
+ * dom_set_prop(node_id, name_ptr, name_len, value_pair_ptr) -> ()
+ *   properti DOM (checked/disabled/value/...); host menyesuaikan tipe.
+ * dom_append(parent_id, child_id) -> ()
+ * dom_insert_before(parent_id, child_id, ref_id) -> ()
+ * dom_remove(node_id) -> ()
+ * dom_move(parent_id, node_id, ref_id) -> ()
+ * dom_add_event(node_id, event_ptr, event_len, handler_id) -> ()
+ *   host memanggil export rupa_dispatch(handler_id) saat event terjadi.
+ * dom_remove_event(node_id, event_ptr, event_len) -> ()
+ * dom_focus(node_id) -> ()
+ * dom_scroll_into_view(node_id) -> ()
+ * dom_batch_begin() -> ()
+ * dom_batch_end() -> ()
+ */
+
+/* ---- Import rupa_host: platform ----
+ * log_write(level i32, text_ptr, text_len) -> ()
+ *   level 0=debug 1=info 2=warn 3=error.
+ * storage_get(key_ptr, key_len, out_ptr, out_cap) -> i32
+ *   mengembalikan panjang byte yang ditulis, atau -1 bila tidak ada.
+ * storage_set(key_ptr, key_len, val_ptr, val_len) -> ()
+ * nav_push(path_ptr, path_len) -> ()
+ * nav_replace(path_ptr, path_len) -> ()
+ * nav_current(out_ptr, out_cap) -> i32
+ *   mengembalikan panjang byte path saat ini, atau -1 bila tidak tersedia.
  * env_now_ms() -> f64
+ *   milidetik Unix (Date.now()).
  * env_random() -> f64
+ *   0 <= x < 1 (Math.random()).
+ * timer_set(delay_ms i32, handler_id i32) -> timer_id i32
+ * timer_clear(timer_id i32) -> ()
+ * queue_microtask(handler_id i32) -> ()
  *
- * ---- Import DOM (Fase 2): lihat todos/5_12_2026.md bagian 7.1 ----
- * dom_create, dom_create_text, dom_set_text, dom_set_attr,
- * dom_remove_attr, dom_set_prop, dom_append, dom_insert_before,
- * dom_remove, dom_move, dom_add_event, dom_remove_event, dom_focus,
- * dom_scroll_into_view, dom_batch_begin, dom_batch_end
+ * Belum diimplementasi (rencana): net_fetch/net_abort, async resume,
+ * event payload/event delegation penuh.
  */
