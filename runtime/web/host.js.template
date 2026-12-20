@@ -10,11 +10,30 @@ function writeOutput(text, isError) {
       out.textContent += text;
       shown = true;
     }
+    if (isError) showError(text);
   }
   if (!shown && typeof console !== "undefined") {
     if (isError && console.error) console.error(text.trimEnd());
     else if (console.log) console.log(text);
   }
+}
+
+// Overlay error minimal (dev): kotak merah di atas halaman untuk error runtime
+// atau gagal instantiate. Error tetap masuk #out/console.
+function showError(text) {
+  if (typeof document === "undefined" || !document.body) return;
+  let box = document.getElementById("rupa-error");
+  if (!box) {
+    box = document.createElement("pre");
+    box.id = "rupa-error";
+    box.style.cssText =
+      "position:fixed;left:0;right:0;bottom:0;z-index:9999;margin:0;" +
+      "padding:12px;max-height:40vh;overflow:auto;background:#2b0b0b;" +
+      "color:#ffd7d7;font:12px/1.4 monospace;white-space:pre-wrap;";
+    document.body.appendChild(box);
+  }
+  box.textContent = text.trimEnd();
+  box.style.display = "block";
 }
 
 export async function instantiate(source, options = {}) {
@@ -48,7 +67,6 @@ export async function instantiate(source, options = {}) {
     return n;
   };
 
-  const listeners = new WeakMap();
   let batch = null;
   const run = (fn) => {
     if (batch) batch.push(fn);
@@ -70,8 +88,39 @@ export async function instantiate(source, options = {}) {
     }
   };
 
+  // Event delegation: satu listener per jenis event di document, bukan
+  // listener per node. Event dicocokkan dengan node handle terdaftar lalu
+  // memanggil rupa_dispatch(handlerId).
+  const delegated = new Map();
+  const delegationWrappers = new Map();
+  const delegationWrapper = (name) => {
+    let fn = delegationWrappers.get(name);
+    if (fn) return fn;
+    fn = (event) => {
+      if (!event || !event.target) return;
+      const entries = delegated.get(name);
+      if (!entries) return;
+      let target = event.target;
+      while (target) {
+        for (const entry of entries) {
+          if (entry.el === target) dispatch(entry.handlerId);
+        }
+        target = target.parentNode || null;
+      }
+    };
+    delegationWrappers.set(name, fn);
+    return fn;
+  };
+
   let nextTimer = 1;
+  let nextRequest = 1;
   const timers = new Map();
+  const requests = new Map();
+  const reportEvent = (prefix, err) =>
+    writeOutput(
+      prefix + (err && err.message ? err.message : String(err)) + "\n",
+      true
+    );
 
   const host = {
     dom_query(ptr, len) {
@@ -158,31 +207,32 @@ export async function instantiate(source, options = {}) {
     },
     dom_add_event(node, eptr, elen, handlerId) {
       const el = nodeAt(node);
-      if (!el || !el.addEventListener) return;
+      if (!el || typeof document === "undefined" || !document.addEventListener)
+        return;
       const name = str(eptr, elen);
-      const wrapper = () => dispatch(handlerId);
-      let map = listeners.get(el);
-      if (!map) {
-        map = new Map();
-        listeners.set(el, map);
+      let entries = delegated.get(name);
+      if (!entries) {
+        entries = [];
+        delegated.set(name, entries);
+        run(() => document.addEventListener(name, delegationWrapper(name)));
       }
-      let arr = map.get(name);
-      if (!arr) {
-        arr = [];
-        map.set(name, arr);
-      }
-      arr.push(wrapper);
-      run(() => el.addEventListener(name, wrapper));
+      entries.push({ el, handlerId });
     },
     dom_remove_event(node, eptr, elen) {
       const el = nodeAt(node);
-      if (!el || !el.removeEventListener) return;
+      if (!el) return;
       const name = str(eptr, elen);
-      const map = listeners.get(el);
-      const arr = map && map.get(name);
-      if (!arr) return;
-      for (const wrapper of arr) el.removeEventListener(name, wrapper);
-      map.delete(name);
+      const entries = delegated.get(name);
+      if (!entries) return;
+      const kept = entries.filter((entry) => entry.el !== el);
+      if (kept.length === entries.length) return;
+      if (kept.length === 0) {
+        delegated.delete(name);
+        if (typeof document !== "undefined" && document.removeEventListener)
+          run(() => document.removeEventListener(name, delegationWrapper(name)));
+      } else {
+        delegated.set(name, kept);
+      }
     },
     dom_focus(node) {
       const el = nodeAt(node);
@@ -280,6 +330,61 @@ export async function instantiate(source, options = {}) {
       const fire = () => dispatch(handlerId);
       if (typeof queueMicrotask === "function") queueMicrotask(fire);
       else Promise.resolve().then(fire);
+    },
+    net_fetch(urlPtr, urlLen, handlerId) {
+      const id = nextRequest++;
+      const url = str(urlPtr, urlLen);
+      const req = {
+        controller:
+          typeof AbortController === "function" ? new AbortController() : null,
+        cancelled: false,
+      };
+      requests.set(id, req);
+      const finish = (status, text) => {
+        requests.delete(id);
+        if (req.cancelled || !instance) return;
+        const data = encoder.encode(text || "");
+        const ptr = instance.exports.rupa_alloc(data.length || 1);
+        if (data.length)
+          new Uint8Array(memory.buffer, ptr, data.length).set(data);
+        try {
+          instance.exports.rupa_resume(handlerId, status | 0, ptr, data.length);
+        } catch (err) {
+          reportEvent("Error handler fetch: ", err);
+        }
+      };
+      if (typeof fetch !== "function") {
+        if (typeof setTimeout === "function") setTimeout(() => finish(0, ""), 0);
+        else finish(0, "");
+        return id;
+      }
+      try {
+        const init = req.controller ? { signal: req.controller.signal } : undefined;
+        fetch(url, init)
+          .then((res) =>
+            res.text().then((text) => finish(res.status | 0, text))
+          )
+          .catch(() => {
+            if (!req.cancelled) finish(0, "");
+          });
+      } catch (err) {
+        if (typeof setTimeout === "function") setTimeout(() => finish(0, ""), 0);
+        else finish(0, "");
+      }
+      return id;
+    },
+    net_abort(requestId) {
+      const req = requests.get(requestId | 0);
+      if (!req) return;
+      req.cancelled = true;
+      requests.delete(requestId | 0);
+      if (req.controller) {
+        try {
+          req.controller.abort();
+        } catch (_err) {
+          // AbortController bisa sudah selesai; abaikan.
+        }
+      }
     },
   };
 

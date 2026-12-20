@@ -1,7 +1,7 @@
 // File ini sengaja menguji penyuntikan HTML mentah lewat render(), jadi
 // butuh pragma @unsafe:html (lihat experiment/unsafe_html.rp).
 @unsafe:html
-import resources as r, render, renderAll, renderDocument, renderHtml from rupa.view
+import resources as r, render, renderAll, renderDocument, renderHydratable, addRids, renderHtml from rupa.view
 import renderHtml as renderHtmlNative from rupa.rpx
 
 // Template dirakit dari potongan brace: string literal Rupa
@@ -74,6 +74,15 @@ assertEq(render(parsed[0], "<b>x</b>"),
   "<div id=\"@card\"><b>x</b></div>")
 assertEq(renderDocument(parsed[0], {title: "Hai"}),
   "<!doctype html>\n<div id=\"@card\"><h1>Hai</h1></div>")
+
+// Hydration: data-rid stabil pada setiap elemen, tanpa menyentuh komentar
+// atau isi <script>.
+assertEq(renderHydratable(parsed[0], {title: "Hai"}),
+  "<!doctype html>\n<div id=\"@card\" data-rid=\"r1\"><h1 data-rid=\"r2\">Hai</h1></div>")
+assertEq(addRids("<div><br/><img src='x'><!-- <p> --><script>a < b</script></div>"),
+  "<div data-rid=\"r1\"><br data-rid=\"r2\"/><img src='x' data-rid=\"r3\"><!-- <p> --><script>a < b</script></div>")
+assertEq(addRids("<div data-rid=\"r9\">x</div>"),
+  "<div data-rid=\"r9\">x</div>")
 
 // Pseudo-tag <layout>: akar dokumen tanpa id tetap terdaftar sebagai
 // marker `layout` dan dirender sebagai <html>; renderDocument menambah

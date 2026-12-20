@@ -16,7 +16,7 @@ domAppend(root, btn)
 
 onClick = () => {
   state.n = state.n + 1
-  domSetText(label, state.n)
+  domSetText(label, "Klik: " + state.n)
 }
 domOn(btn, "click", onClick)
 

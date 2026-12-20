@@ -1,0 +1,22 @@
+// Benchmark DOM: buat 10.000 baris (create+text+append) lalu update teks
+// semuanya lewat host mock. Waktu diukur dari nowMs() host (monotonic).
+root = domQuery("#list")
+rows = []
+t0 = nowMs()
+i = 0
+while i < 10000 {
+  row = domCreate("li")
+  label = domText("baris-awal")
+  domAppend(row, label)
+  domAppend(root, row)
+  rows[i] = row
+  i = i + 1
+}
+t1 = nowMs()
+i = 0
+while i < 10000 {
+  domSetText(rows[i], "baris-baru")
+  i = i + 1
+}
+t2 = nowMs()
+println("create-ms=%f update-ms=%f", t1 - t0, t2 - t1)

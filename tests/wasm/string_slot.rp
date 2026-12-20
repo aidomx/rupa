@@ -1,0 +1,7 @@
+// Variabel string bertipe (IR_STRSLOT_GET/SET) — baca/tulis nilai.
+s: string = "hello"
+println(s)
+s = "world"
+println(s + "!")
+t: string = "a" + "b"
+println(t)

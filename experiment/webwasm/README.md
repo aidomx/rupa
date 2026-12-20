@@ -41,8 +41,9 @@ Menghasilkan di `dist/`:
 ## Builtin host (khusus target WASM)
 
 Semua nama ini dipetakan ke import `rupa_host.*` dan hanya ada di backend
-Track B. Program memakai builtin host mengimpor 28 fungsi `rupa_host`
-(+ 2 WASI = 30 import); program tanpa builtin host tetap 2 import.
+Track B. Program memakai builtin host mengimpor 30 fungsi `rupa_host`
+(17 DOM + 11 platform + 2 network; + 2 WASI = 32 import); program tanpa
+builtin host tetap 2 import.
 
 ### DOM
 
@@ -77,22 +78,29 @@ Track B. Program memakai builtin host mengimpor 28 fungsi `rupa_host`
 | `random()` | decimal acak `0 <= x < 1` |
 | `timerSet(delayMs, fn)` / `timerClear(id)` | jadwalkan/batalkan timer |
 | `queueMicrotask(fn)` | jadwalkan microtask |
+| `netFetch(url, fn)` | fetch GET; hasil id request; `fn(status, body)` saat selesai |
+| `netAbort(id)` | batalkan `netFetch` aktif; handler tidak dipanggil |
 
 Batasan: handler harus fungsi tanpa argumen, payload event belum
 diteruskan; string hasil `storageGet`/`navCurrent` dibatasi buffer WASM
-4096 byte (dipotong). `fetch`/async belum ada.
+4096 byte (dipotong). `netFetch` baru mendukung GET callback; opsi
+method/header/body dan promise/`await` belum ada.
 
 ## Batas saat ini
 
 - Subset IR backend WASM: null/number/decimal/boolean/string, array/object,
-  aritmetika, kontrol alur, fungsi, closure, format string, dan builtin
-  host DOM/platform di atas.
-- Class/module, reactive, template `.rpx`, `fetch`/async, hydration, dan
-  GC mark-sweep belum jalan di WASM.
-- Handler event tanpa argumen; event delegation penuh dan scheduler
-  reactive belum ada (batch DOM di bridge mengantre mutasi sinkron).
-- `rupa go dev` sudah watch + rebuild + reload lewat polling.
-- Bridge generated contoh ini 11438 B mentah / 3201 B gzip (< 8 KB gzip);
-  `app.wasm` 14168 B / 5204 B gzip. Uji host/bridge ada di
-  `tests/wasm/host/` (mock Node + DOM palsu); browser nyata belum diuji
-  di mesin ini.
+  aritmetika, kontrol alur, fungsi, closure, format string, stream
+  `print(stdout, ...)`, class/struct dasar, import modul lokal, variabel
+  string bertipe, dan builtin host DOM/platform/network di atas. `sizeof`,
+  `new T(n)`, enum `color`/non-literal, dan modul stdlib `rupa.*` ditolak
+  dengan error jelas.
+- Reactive di WASM, template `.rpx`, hydration `hydrate(template, scope)`,
+  dan GC mark-sweep belum jalan.
+- Handler event tanpa argumen; event payload penuh dan scheduler reactive
+  belum ada (batch DOM di bridge mengantre mutasi sinkron).
+- `rupa go dev` sudah watch + rebuild + reload lewat polling (teruji di
+  Firefox ESR headless dan Chrome 159).
+- Bridge generated contoh ini 15142 B mentah / ~4.2 KB gzip (< 8 KB gzip);
+  `app.wasm` 14657 B / ~5.4 KB gzip. Uji host/bridge ada di
+  `tests/wasm/host/` (`run_host.mjs`, `run_bridge.mjs`, benchmark, dan
+  `check_budget.mjs`); Safari belum diuji di mesin ini.

@@ -1,0 +1,7 @@
+// Module lokal di-inline saat compile: pub, import alias, nested import,
+// global modul, dan modul dieksekusi sekali.
+import add, value, bump, quad from ./modules/helper
+import add as plus from ./modules/helper
+
+println(add(2, 3), " ", plus(4, 5), " ", value)
+println(bump(), " ", quad(3))

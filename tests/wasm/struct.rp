@@ -1,0 +1,24 @@
+// Struct: deklarasi metadata, object literal bertipe, new T() default.
+Point {
+  x: number
+  y: number
+}
+
+Box {
+  label: string
+  point: Point
+}
+
+p: Point = {x: 3, y: 4}
+println(p.x + p.y)
+
+q = new Point()
+q.x = 10
+q.y = 20
+println(q.x + q.y)
+
+b = new Box()
+b.point.x = 7
+b.point.y = 8
+b.label = "box"
+println(b.label, " ", b.point.x + b.point.y)

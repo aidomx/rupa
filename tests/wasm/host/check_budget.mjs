@@ -1,0 +1,89 @@
+// Periksa budget artefak web WASM hasil `rupa go build` di experiment/webwasm.
+// Usage: node tests/wasm/host/check_budget.mjs
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = resolve(here, "../../..");
+const project = join(root, "experiment/webwasm");
+const dist = join(project, "dist");
+
+const MAX_BRIDGE_GZIP = 8 * 1024;
+const MAX_APP_GZIP = 150 * 1024;
+
+function fail(message) {
+  console.error("budget FAIL: " + message);
+  process.exitCode = 1;
+}
+
+function walkSourceJs(dir, out) {
+  for (const name of readdirSync(dir)) {
+    if (name === "dist" || name === ".git" || name === "node_modules") continue;
+    const path = join(dir, name);
+    const st = statSync(path);
+    if (st.isDirectory()) walkSourceJs(path, out);
+    else if (/\.(js|mjs|cjs)$/.test(name)) out.push(path);
+  }
+}
+
+const manifestPath = join(dist, "manifest.json");
+if (!existsSync(manifestPath)) {
+  fail("dist/manifest.json belum ada; jalankan `rupa go build` dulu");
+} else {
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  const wasm = readFileSync(join(dist, manifest.wasm || "app.wasm"));
+  const bridge = readFileSync(join(dist, manifest.bridge || "rupa-host.js"));
+  const indexHtml = readFileSync(join(dist, manifest.index || "index.html"), "utf8");
+  const wasmGzip = gzipSync(wasm).length;
+  const bridgeGzip = gzipSync(bridge).length;
+  const bridgeText = bridge.toString("utf8");
+
+  if (manifest.format !== "rupa-web-wasm-v1") fail("format manifest tidak dikenal");
+  if (manifest.source_js !== 0) fail("manifest source_js=" + manifest.source_js + ", harus 0");
+  if (manifest.generated_js !== 1) fail("manifest generated_js=" + manifest.generated_js + ", harus 1");
+  if (manifest.dev !== false || manifest.reload !== false)
+    fail("manifest build statis harus dev=false dan reload=false");
+  if (manifest.wasm_bytes !== wasm.length)
+    fail("wasm_bytes manifest tidak cocok dengan file (" + wasm.length + ")");
+  if (manifest.bridge_bytes !== bridge.length)
+    fail("bridge_bytes manifest tidak cocok dengan file (" + bridge.length + ")");
+  if (bridgeGzip >= MAX_BRIDGE_GZIP)
+    fail("bridge " + bridgeGzip + " B gzip >= budget " + MAX_BRIDGE_GZIP + " B");
+  if (wasmGzip >= MAX_APP_GZIP)
+    fail("app.wasm " + wasmGzip + " B gzip >= budget " + MAX_APP_GZIP + " B");
+  if (bridgeText.includes("eval("))
+    fail("bridge memuat eval(");
+  if (bridgeText.includes("Function("))
+    fail("bridge memuat Function(");
+  if (!bridgeText.includes("WebAssembly.instantiate"))
+    fail("bridge tidak meng-instansiasi WASM");
+  if (!indexHtml.includes('type="module"'))
+    fail("index.html tidak memuat module script");
+  if (/<script(?![^>]*src=)/i.test(indexHtml))
+    fail("index.html memuat inline script");
+
+  const sourceJs = [];
+  walkSourceJs(project, sourceJs);
+  if (sourceJs.length > 0)
+    fail("source proyek memuat file JS: " + sourceJs.map((p) => p.slice(root.length + 1)).join(", "));
+
+  if (!process.exitCode) {
+    console.log(
+      "budget OK: app.wasm " +
+        wasm.length +
+        " B / " +
+        wasmGzip +
+        " B gzip (< " +
+        MAX_APP_GZIP +
+        "), bridge " +
+        bridge.length +
+        " B / " +
+        bridgeGzip +
+        " B gzip (< " +
+        MAX_BRIDGE_GZIP +
+        "), source_js=0, generated_js=1, CSP-safe"
+    );
+  }
+}

@@ -1,12 +1,10 @@
+// wasm: expect-fail
 // Fitur di luar subset backend WASM harus gagal dengan error jelas.
-// Class/struct (lewat IR_INTERP) belum didukung backend WASM.
-PointType {
+// sizeof (layout memori struct) belum didukung di kedua backend WASM.
+Point {
   x: number
+  y: number
 }
-Point: PointType {
-  construct() {
-    this.set({x: 2})
-  }
-}
+
 p = new Point()
-println(p.x)
+println(sizeof(Point))

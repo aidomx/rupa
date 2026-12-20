@@ -11,25 +11,44 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `domSetProp`, `domAppend`, `domInsertBefore`, `domRemove`, `domMove`,
   `domOn`, `domOff`, `domFocus`, `domScrollIntoView`, `domBatchBegin/End`,
   `logWrite`, `storageGet/Set`, `navPush/Replace/Current`, `nowMs`,
-  `random`, `timerSet/Clear`, `queueMicrotask`) dipetakan ke helper runtime
-  baru (`wasm_runtime_dom.c`, `wasm_runtime_host.c`). Import `rupa_host`
-  (28 fungsi: 17 DOM + 11 platform) hanya ditambahkan bila program memakai
-  builtin host (total 30 import bersama 2 WASI; program WASI murni tetap 2
+  `random`, `timerSet/Clear`, `queueMicrotask`, `netFetch`, `netAbort`)
+  dipetakan ke helper runtime baru (`wasm_runtime_dom.c`,
+  `wasm_runtime_host.c`). Import `rupa_host` (30 fungsi: 17 DOM + 11
+  platform + 2 network) hanya ditambahkan bila program memakai builtin
+  host (total 32 import bersama 2 WASI; program WASI murni tetap 2
   import dan valid di wasmtime); handler event/timer/microtask disimpan di
   tabel heap 1024 sel dan dipanggil host lewat export `rupa_dispatch`.
-  Bridge generated `runtime/web/host.js.template` kini memuat binding DOM
-  (handle node integer, `WeakMap` listener, batch queue), localStorage,
-  history, Date/Math, timer map, microtask, dan pelaporan error. Uji mock
-  Node di `tests/wasm/host/` (`run_host.mjs` 21 call/54 write,
-  `run_bridge.mjs` fake DOM). Contoh counter `experiment/webwasm` kini
-  memakai DOM/event sepenuhnya di Rupa dan diuji build + bridge; bridge
-  11438 B mentah / 3201 B gzip (< 8 KB gzip), `app.wasm` 14168 B /
-  5204 B gzip. Kontrak `include/runtime/wasm/host.h` diperbarui.
+  `netFetch(url, fn)` mengembalikan id request dan handler `(status, body)`
+  dipanggil lewat export `rupa_resume`; `netAbort(id)` membatalkan request
+  aktif lewat `AbortController` dan menekan resume. Bridge generated
+  `runtime/web/host.js.template` kini memuat binding DOM (handle node
+  integer, listener delegasi root per jenis event, batch queue),
+  localStorage, history, Date/Math, timer map, microtask, fetch/abort,
+  dan pelaporan error. Uji mock Node di `tests/wasm/host/` (`run_host.mjs`
+  21 call/64 write, `run_bridge.mjs` fake DOM + abort, benchmark boundary
+  dan update 10k baris, `check_budget.mjs`). Contoh counter
+  `experiment/webwasm` memakai DOM/event sepenuhnya di Rupa; bridge
+  15142 B mentah / ~4.2 KB gzip (< 8 KB gzip), `app.wasm` 14657 B /
+  ~5.4 KB gzip, `source_js=0`, `generated_js=1`. Kontrak
+  `include/runtime/wasm/host.h` diperbarui.
+
+- **Pembaruan WASM 20 Des 2026** — stream `print(stdout, ...)` /
+  `print(stderr, ...)` dan variabel string bertipe
+  (`IR_STRSLOT_GET`/`IR_STRSLOT_SET`) didukung kedua track; `rupa test
+  wasm` 17/17 (16 differential + `unsupported.rp` expect-fail); reactive
+  nested effect disposal + diamond test; benchmark 10k baris create+update
+  (~12–15 ms total, 50k call host mock Node) dan boundary (~66–142
+  ns/call); CI `.github/workflows/wasm.yml` + budget CSP `check_budget.mjs`;
+  docs
+  `guide/router.md`, `modules/syntax/app.md`, `syntax/reactive.md`,
+  `modules/syntax/reactive.md`, `syntax/client-template.md` + maps
+  disinkronkan.
 
 - **Backend WebAssembly (`--target wasm32` / `wasm32-c`)** — Track B
   (`--target wasm32`) mengeluarkan module WASM langsung (encoder LEB128,
   module WASI `fd_write`/`proc_exit`, export `_start`, `rupa_start`,
-  `rupa_alloc`, `rupa_free`, `rupa_gc`, `rupa_dispatch`, `memory`; import
+  `rupa_alloc`, `rupa_free`, `rupa_gc`, `rupa_dispatch`, `rupa_resume`,
+  `memory`; import
   `rupa_host` kondisional bila memakai builtin host); Track A
   (`--target wasm32-c`) menghasilkan C standalone lalu mengompilasi dengan
   `clang --target=wasm32-wasi`. Subset bersama: nilai
@@ -43,8 +62,8 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `print` printf-style (`%s/%d/%i/%u/%x/%X/%o/%f/%F/%e/%E/%g/%G/%c/%%`,
   flag/width/presisi) didukung di Track A dan Track B. Track B memakai
   nilai sel 16 byte `{tag, len, payload}` (decimal = bit f64), shadow
-  stack dengan area presence per nama, bump heap, 63 helper runtime
-  (36 inti+format, 16 DOM, 11 platform), dan 13 tipe tetap. `IR_MARK_PUB`
+  stack dengan area presence per nama, bump heap, 65 helper runtime
+  (36 inti+format, 16 DOM, 13 platform/network), dan 13 tipe tetap. `IR_MARK_PUB`
   (no-op metadata), `IR_CAST` (salin nilai), enum konstan (di-lower ke
   `IR_ALLOC` object + `IR_MEMBER_SET` + binding member, dengan counter
   auto-increment/eksplisit/reset; enum bertipe `color`/nilai non-literal
@@ -52,14 +71,19 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   sel global data modul + fallback presence; Track A: `static Val gv_N`),
   dan closure tanpa/dengan capture lewat `IR_INTERP` + indirect call
   (`tests/wasm/closure.rp`, `tests/wasm/closure_capture.rp`, environment
-  bersama untuk capture lokal) didukung di kedua backend. Opcode/fitur di
-  luar subset (`IR_REALLOC`, `IR_FREE`, `IR_STRSLOT_*`, `IR_INTERP` untuk
-  class/struct/module, enum `color`/non-literal) ditolak dengan error
+  bersama untuk capture lokal), class/struct/module lokal (lowering IR
+  murni), stream `print(stdout/stderr, ...)`, variabel string bertipe
+  (`IR_STRSLOT_GET`/`IR_STRSLOT_SET`), dan enum konstan lewat IR murni
+  didukung di kedua backend. Opcode/fitur di luar subset (`IR_REALLOC`,
+  `IR_FREE`, `IR_INTERP` untuk `sizeof`/`new T(n)`/`try`/async/stdlib
+  module/enum `color`/non-literal) ditolak dengan error
   jelas. Bridge host ada di `runtime/web/host.js.template` dan uji
   differential di `tests/wasm/` (`hello`, `arith`, `format`, `format_ext`,
   `decimal`, `loop_binding`, `array_object`, `global_pub`, `enum`,
-  `closure`, `closure_capture`, `unsupported`) dijalankan dengan wasmtime
-  51.0.2 (Node WASI tetap tersedia). Arah transpile ke JS dibatalkan;
+  `stream`, `string_slot`, `closure`, `closure_capture`, `class`, `struct`,
+  `module`, `unsupported`) dijalankan dengan wasmtime
+  51.0.2 (Node WASI tetap tersedia); `rupa test wasm` 17/17. Arah transpile
+  ke JS dibatalkan;
   section `transpile` dihapus dari `.spec`.
 
 - **Infinite loop `for _` dan `rev _`** — wildcard `_` pada `for`/`rev`

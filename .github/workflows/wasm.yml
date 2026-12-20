@@ -1,0 +1,67 @@
+name: WebAssembly
+
+on:
+  push:
+    branches: [main, master, dev]
+  pull_request:
+
+jobs:
+  wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Rewrite public submodule URLs to HTTPS
+        run: git config --global url."https://github.com/".insteadOf "git@github.com:"
+
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install build and WASM toolchain dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bison flex build-essential libssl-dev libsqlite3-dev clang lld wasi-libc
+          major=$(clang -dumpversion | cut -d. -f1)
+          sudo apt-get install -y "libclang-rt-${major}-dev-wasm32" \
+            || sudo apt-get install -y libclang-rt-18-dev-wasm32 \
+            || sudo apt-get install -y libclang-rt-19-dev-wasm32
+
+      - name: Install satria and wasmtime
+        shell: bash
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/aidomx/satria/main/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          curl -fsSL https://wasmtime.dev/install.sh | bash
+          echo "$HOME/.wasmtime/bin" >> "$GITHUB_PATH"
+
+      - name: Build Rupa
+        shell: bash
+        run: satria -w --dev
+
+      - name: Differential WASM tests
+        run: ./bin/rupa test wasm
+
+      - name: Reactive, DOM, and view tests
+        run: |
+          ./bin/rupa exec tests/execution/reactive.rp
+          ./bin/rupa exec tests/execution/dom.rp
+          ./bin/rupa exec tests/execution/view_render.rp
+
+      - name: Host ABI and bridge tests
+        run: |
+          node tests/wasm/host/run_host.mjs
+          node tests/wasm/host/run_bridge.mjs
+
+      - name: Boundary and update benchmarks
+        run: |
+          node tests/wasm/host/bench_boundary.mjs
+          node tests/wasm/host/bench_update.mjs
+
+      - name: Build web example and enforce budget
+        run: |
+          cd experiment/webwasm
+          ../../bin/rupa go build --audit-js
+          node ../../tests/wasm/host/check_budget.mjs

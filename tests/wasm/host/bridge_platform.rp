@@ -31,3 +31,7 @@ domOn(box, "click", () => {
 domOff(box, "other")
 timerSet(1, () => println("timer"))
 queueMicrotask(() => println("micro"))
+netFetch("https://bridge.test/data", (status, body) => println("fetch=%d:%s", status, body))
+rid = netFetch("https://bridge.test/cancel", (status, body) => println("cancelled=%d", status))
+println("abort-id=%d", rid > 0)
+netAbort(rid)

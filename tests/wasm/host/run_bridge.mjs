@@ -85,9 +85,23 @@ try {
   appRoot.attrs.id = "app";
   const out = new FakeNode("pre");
   out.attrs.id = "out";
+  const docListeners = new Map();
   const doc = {
     readyState: "loading",
-    addEventListener() {},
+    addEventListener(event, fn) {
+      if (!docListeners.has(event)) docListeners.set(event, []);
+      docListeners.get(event).push(fn);
+    },
+    removeEventListener(event, fn) {
+      const arr = docListeners.get(event);
+      if (!arr) return;
+      const i = arr.indexOf(fn);
+      if (i >= 0) arr.splice(i, 1);
+    },
+    dispatchEvent(event) {
+      const arr = docListeners.get(event.type) || [];
+      for (const fn of arr) fn(event);
+    },
     createElement(tag) {
       return new FakeNode(tag);
     },
@@ -113,6 +127,11 @@ try {
       store.set(k, String(v));
     },
   };
+  globalThis.fetch = async (url) => ({
+    ok: true,
+    status: 200,
+    text: async () => "body:" + url,
+  });
   globalThis.location = { pathname: "/", search: "", hash: "", reload() {} };
   globalThis.history = {
     pushState(_s, _t, p) {
@@ -138,9 +157,13 @@ try {
     "nav=/b",
     "timer",
     "micro",
+    "fetch=200:body:https://bridge.test/data",
+    "abort-id=1",
   ]) {
     if (!text.includes(line)) throw new Error("output hilang: " + line + "\n" + text);
   }
+  if (text.includes("cancelled="))
+    throw new Error("netAbort tidak membatalkan handler\n" + text);
   const box = appRoot.findById("box");
   if (!box) throw new Error("node box tidak ditemukan di DOM");
   if (box.checked !== true) throw new Error("domSetProp checked tidak boolean true");
@@ -153,9 +176,13 @@ try {
   if (!child || child.textContent !== "y")
     throw new Error("batch/domSetText gagal: " + (child && child.textContent));
 
-  const clicks = box.listeners.get("click") || [];
-  if (clicks.length !== 1) throw new Error("listener click tidak tepat: " + clicks.length);
-  clicks[0]();
+  // Event delegation: tidak ada listener per node, satu listener di root.
+  if ((box.listeners.get("click") || []).length !== 0)
+    throw new Error("listener per node masih terpasang");
+  const docClicks = docListeners.get("click") || [];
+  if (docClicks.length !== 1)
+    throw new Error("listener root click tidak tepat: " + docClicks.length);
+  doc.dispatchEvent({ type: "click", target: box });
   if (child.textContent !== "clicked")
     throw new Error("event click tidak mengubah DOM: " + child.textContent);
   if (!out.textContent.includes("click=1"))

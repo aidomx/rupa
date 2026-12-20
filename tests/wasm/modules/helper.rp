@@ -1,0 +1,15 @@
+import double from ./base
+
+pub value = 7
+
+pub add(a, b) {
+  return a + b
+}
+
+pub bump() {
+  return value + 1
+}
+
+pub quad(x) {
+  return double(double(x))
+}

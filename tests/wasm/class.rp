@@ -1,0 +1,35 @@
+// Class di-lower ke IR murni: construct, this, set/get, method, new,
+// extends/super, @created. Harus sama dengan interpreter.
+class Animal {
+  name: string
+  construct() {
+    this.set({name: "animal"})
+  }
+  speak() {
+    return "..."
+  }
+  @created
+  ready() {
+    this.set({active: true})
+  }
+}
+
+class Dog extends Animal {
+  construct() {
+    super.construct()
+    this.set({name: "dog"})
+  }
+  speak() {
+    return "woof " + this.name
+  }
+}
+
+a = new Animal()
+d = new Dog()
+println(a.name, " ", d.name)
+println(d.speak())
+println(a.active, " ", d.active)
+d.set({active: false})
+println(d.get("name"), " ", d.active)
+b = new Dog()
+println(b.active)

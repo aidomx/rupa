@@ -1,5 +1,5 @@
-// rupa.reactive — signal, computed, effect, untrack.
-import signal, computed, effect, untrack, resource from rupa.reactive
+// rupa.reactive — signal, computed, effect, untrack, batch, scope.
+import signal, computed, effect, untrack, resource, batch, scope from rupa.reactive
 
 count = signal(0)
 assertEq(count.get(), 0)
@@ -53,5 +53,128 @@ assertEq(profile.error.get(), null)
 profile.refetch()
 assertEq(profile.loading.get(), false)
 assertEq(profile.data.get().name, "Rupa")
+
+// batch: dua set di dalam batch hanya memicu effect sekali di akhir.
+bstate = { runs: 0, seen: 0 }
+bsig = signal(1)
+bstop = effect(() => {
+  bstate.runs = bstate.runs + 1
+  bstate.seen = bsig.get()
+})
+assertEq(bstate.runs, 1)
+assertEq(bstate.seen, 1)
+batch(() => {
+  bsig.set(2)
+  bsig.set(3)
+})
+assertEq(bstate.runs, 2)
+assertEq(bstate.seen, 3)
+bstop()
+bsig.set(4)
+assertEq(bstate.runs, 2)
+
+// nested batch tetap flush sekali.
+nruns = { n: 0 }
+nsig = signal(0)
+nstop = effect(() => {
+  nruns.n = nruns.n + 1
+  nsig.get()
+})
+assertEq(nruns.n, 1)
+batch(() => {
+  batch(() => {
+    nsig.set(1)
+    nsig.set(2)
+  })
+  nsig.set(3)
+})
+assertEq(nruns.n, 2)
+nstop()
+
+// scope: dispose membersihkan semua effect yang dibuat di dalamnya.
+sruns = { n: 0 }
+ssig = signal(0)
+disposeScope = scope(() => {
+  effect(() => {
+    sruns.n = sruns.n + 1
+    ssig.get()
+  })
+})
+assertEq(sruns.n, 1)
+ssig.set(1)
+assertEq(sruns.n, 2)
+disposeScope()
+ssig.set(2)
+assertEq(sruns.n, 2)
+
+// scope bersarang: dispose scope luar ikut mematikan scope dalam.
+iruns = { n: 0 }
+isig = signal(0)
+disposeOuter = scope(() => {
+  scope(() => {
+    effect(() => {
+      iruns.n = iruns.n + 1
+      isig.get()
+    })
+  })
+})
+isig.set(1)
+assertEq(iruns.n, 2)
+disposeOuter()
+isig.set(2)
+assertEq(iruns.n, 2)
+
+// cleanup saat dispose: stop() menghentikan langganan effect.
+clean = { n: 0 }
+csig = signal(0)
+stopClean = effect(() => {
+  clean.n = clean.n + 1
+  csig.get()
+})
+csig.set(1)
+assertEq(clean.n, 2)
+stopClean()
+csig.set(2)
+assertEq(clean.n, 2)
+
+// Diamond dependency: a -> b,c -> d; satu perubahan a hanya menghitung d sekali.
+diamondRuns = { n: 0 }
+a = signal(1)
+b = computed(() => a.get() * 2)
+c = computed(() => a.get() + 10)
+d = computed(() => b.get() + c.get())
+dStop = effect(() => {
+  diamondRuns.n = diamondRuns.n + 1
+  d.get()
+})
+assertEq(diamondRuns.n, 1)
+a.set(2)
+assertEq(diamondRuns.n, 2)
+assertEq(b.get(), 4)
+assertEq(c.get(), 12)
+assertEq(d.get(), 16)
+dStop()
+
+// Nested effect mengikuti owner: re-run melepas anak lama, dispose mematikan anak.
+outerRuns = { n: 0 }
+innerRuns = { n: 0 }
+trigger = signal(0)
+stopOuter = effect(() => {
+  outerRuns.n = outerRuns.n + 1
+  v = trigger.get()
+  effect(() => {
+    innerRuns.n = innerRuns.n + 1
+    v
+  })
+})
+assertEq(outerRuns.n, 1)
+assertEq(innerRuns.n, 1)
+trigger.set(1)
+assertEq(outerRuns.n, 2)
+assertEq(innerRuns.n, 2)
+stopOuter()
+trigger.set(2)
+assertEq(outerRuns.n, 2)
+assertEq(innerRuns.n, 2)
 
 print("reactive: all assertions passed")

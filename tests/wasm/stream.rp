@@ -1,0 +1,5 @@
+// Stream target print(stdout, ...) + format printf-style.
+print(stdout, "out-a\n")
+print(stdout, "%s=%d\n", "x", 2)
+print("plain\n")
+println(stdout, "line=%s", "ok")

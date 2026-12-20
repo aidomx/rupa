@@ -24,6 +24,8 @@ state = {
   handler: null,
   classOn: null,
   alertText: "",
+  propName: "",
+  propValue: null,
   hydrated: 0
 }
 
@@ -54,6 +56,10 @@ adapter = {
   },
   toggleClass: (target, name, force) => {
     state.classOn = force
+  },
+  prop: (target, name, value) => {
+    state.propName = name
+    state.propValue = value
   },
   alert: (message) => {
     state.alertText = message
@@ -229,6 +235,53 @@ client = dom.browserSource()
 assert(client.contains("RupaDOM"))
 assert(client.contains("query"))
 assert(client.contains("addEventListener"))
+assert(client.contains("prop: function"))
+
+// Form binding: bindValue dua arah (prop value + input -> signal).
+name = signal("awal")
+state.handler = null
+stopValue = dom.bindValue("@name", name)
+assertEq(state.selector, "[id=\"@name\"]")
+assertEq(state.event, "input")
+assertEq(state.propName, "value")
+assertEq(state.propValue, "awal")
+state.handler({ value: "baru" })
+assertEq(name.get(), "baru")
+assertEq(state.propValue, "baru")
+name.set("lagi")
+assertEq(state.propValue, "lagi")
+stopValue()
+
+// bindChecked: boolean checked + change -> signal.
+agree = signal(false)
+state.handler = null
+stopChecked = dom.bindChecked("@agree", agree)
+assertEq(state.event, "change")
+assertEq(state.propName, "checked")
+assertEq(state.propValue, false)
+state.handler({ checked: true })
+assertEq(agree.get(), true)
+assertEq(state.propValue, true)
+stopChecked()
+
+// Keyed diff + LIS: rotate satu item cukup satu move.
+diff = dom.keyedDiff(["a", "b", "c", "d"], ["d", "a", "b", "c"])
+assertEq(len(diff.removes), 0)
+assertEq(len(diff.inserts), 0)
+assertEq(len(diff.moves), 1)
+assertEq(diff.moves[0].key, "d")
+assertEq(diff.moves[0].before, "a")
+
+// Insert + remove + LIS: tidak ada move yang tidak perlu.
+diff2 = dom.keyedDiff(["a", "b", "c"], ["a", "x", "c", "d"])
+assertEq(len(diff2.removes), 1)
+assertEq(diff2.removes[0], "b")
+assertEq(len(diff2.inserts), 2)
+assertEq(diff2.inserts[0].key, "x")
+assertEq(diff2.inserts[0].before, "c")
+assertEq(diff2.inserts[1].key, "d")
+assertEq(diff2.inserts[1].before, null)
+assertEq(len(diff2.moves), 0)
 
 // Tanpa host, operasi mengembalikan null dan tidak error.
 dom.install(null)

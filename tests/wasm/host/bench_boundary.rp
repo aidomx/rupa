@@ -1,0 +1,7 @@
+// Benchmark biaya boundary WASM -> host: 100000 panggilan domSetText.
+node = domQuery("#bench")
+i = 0
+while i < 100000 {
+  domSetText(node, "x")
+  i = i + 1
+}

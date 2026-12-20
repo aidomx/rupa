@@ -6,7 +6,7 @@
  * Import `rupa_host` (DOM + platform) hanya ditambahkan bila program
  * memakai salah satu builtin host (domQuery, domOn, storageGet, ...):
  *   - program WASI murni: 2 import (wasi_snapshot_preview1)
- *   - program dengan builtin host: 30 import (2 WASI + 28 rupa_host)
+ *   - program dengan builtin host: 32 import (2 WASI + 30 rupa_host)
  * dengan tipe WASM dasar (i32/i64/f64).
  *
  * String adalah UTF-8 di linear memory sebagai (ptr, len); host wajib
@@ -25,6 +25,8 @@
  * rupa_free(ptr i32) -> ()   stub (belum ada free-list/GC)
  * rupa_gc() -> ()            stub (belum ada mark-sweep)
  * rupa_dispatch(id i32) -> () panggil handler event/timer/microtask dari host
+ * rupa_resume(id i32, status i32, ptr i32, len i32) -> ()
+ *                            panggil handler fetch dengan (status, body)
  */
 
 /* ---- Import WAJI: wasi_snapshot_preview1 ----
@@ -72,7 +74,13 @@
  * timer_set(delay_ms i32, handler_id i32) -> timer_id i32
  * timer_clear(timer_id i32) -> ()
  * queue_microtask(handler_id i32) -> ()
+ * net_fetch(url_ptr, url_len, handler_id i32) -> request_id i32
+ *   host fetch GET; saat selesai menulis body ke rupa_alloc(len) lalu
+ *   memanggil rupa_resume(handler_id, status, body_ptr, body_len).
+ * net_abort(request_id i32) -> ()
+ *   batalkan request net_fetch yang masih berjalan; handler tidak dipanggil.
  *
- * Belum diimplementasi (rencana): net_fetch/net_abort, async resume,
- * event payload/event delegation penuh.
+ * Belum diimplementasi (rencana): opsi method/header/body fetch,
+ * promise/await di WASM, payload event di handler (delegasi root event
+ * sudah ada di bridge), batching berbasis scheduler/reactive.
  */

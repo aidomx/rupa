@@ -36,6 +36,7 @@ try {
   let currentPath = "/";
   let nextNode = 1;
   let nextTimer = 1;
+  let nextRequest = 1;
   const timers = new Map();
 
   const str = (ptr, len) =>
@@ -161,6 +162,20 @@ try {
     queue_microtask(hid) {
       queueMicrotask(() => dispatch(hid));
     },
+    net_fetch(urlPtr, urlLen, hid) {
+      const url = str(urlPtr, urlLen);
+      const id = nextRequest++;
+      setTimeout(() => {
+        const data = encoder.encode("body:" + url);
+        const ptr = instance.exports.rupa_alloc(data.length || 1);
+        if (data.length) new Uint8Array(memory.buffer, ptr, data.length).set(data);
+        instance.exports.rupa_resume(hid, 200, ptr, data.length);
+      }, 0);
+      return id;
+    },
+    net_abort(id) {
+      calls.push("net_abort:" + id);
+    },
   };
 
   const imports = {
@@ -206,6 +221,7 @@ try {
     "start-done",
     "micro",
     "timer",
+    "fetch=200:body:https://host.test/a",
   ];
   for (const line of expected) {
     if (!text.includes(line)) throw new Error("output hilang: " + line + "\n" + text);
