@@ -22,6 +22,14 @@ for k = 0; k < 4 {
 assertEq(sum, 6)
 assertEq(k, 4)
 
+// Shorthand jumlah literal: counter `i`.
+up = ""
+for 3: up = up + i + ","
+assertEq(up, "0,1,2,")
+down = ""
+rev 3 { down = down + i + "," }
+assertEq(down, "3,2,1,")
+
 // rev: body boleh memperlambat/mempercepat decrement.
 down = ""
 rev r = 5; r > 0 {

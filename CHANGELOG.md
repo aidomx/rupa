@@ -6,6 +6,54 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Shorthand jumlah loop `for 3` / `rev 3`** — literal angka saja;
+  diekspansi menjadi loop `for`/`rev` biasa dengan counter `i`
+  (`for i = 0; i < 3` / `rev i = 3; i > 0`) tanpa kind baru, berlaku
+  untuk body `:` maupun blok.
+
+- **`for k, v of arr` dan `rev k, v of arr`** — loop array berpasangan:
+  `k` binding indeks, `v` binding elemen; `rev` membaca dari elemen
+  terakhir. Didukung di parser, interpreter, IR, codegen C, formatter,
+  dan debug AST. Parser menerima binding kedua sebagai `LITERAL_ID`
+  (hasil posisi value setelah koma), sehingga bentuk `for k,v of arr`
+  tanpa spasi tidak lagi jatuh ke loop range kosong. Test regresi di
+  `tests/execution/for_in.rp` + `tests/codegen/for_in.rp`.
+
+- **`rupa.keyboard` + builtin `ctrl`/`SIGINT`/`input`** — modul native
+  `keyboard` (`key()`, `readLine(prompt?)`) untuk baca tombol/baris raw
+  terminal; global `ctrl(ch)` (kode kontrol ASCII, mis. `ctrl('C') == 3`),
+  konstanta sinyal POSIX `SIGINT`/`SIGHUP`/`SIGTERM`/`SIGQUIT`, dan
+  `input(prompt?)` tersedia tanpa import. `toNumber` global kini
+  mengikuti kontrak `rupa.io` (string invalid → `null`, bukan `0`).
+  Test: `tests/execution/keyboard.rp`.
+
+- **Anotasi `T[]` pada alokasi `mc`/`mcc`** — handle mentah `mc(n)`
+  dan `mcc(count, size)` kini bisa diberi anotasi `number[]`,
+  `Person[]`, dan seterusnya. Anotasi memasang tipe elemen ke handle,
+  sehingga indeks dan member struct memakai ukuran elemen `T`. Tanpa
+  anotasi, `mc` tetap blok byte mentah untuk `ptr`. Berlaku di
+  interpreter, mesin IR, dan backend C.
+
+- **Format `%s` membaca handle string** — `%s` pada `dupl("hello")`
+  mencetak `hello`, bukan `<ptr>`; handle `new String()` dibaca lewat
+  slot string-nya. Pointer non-string tetap `<ptr>`; berlaku di
+  interpreter, mesin IR, backend C, dan `snprint`.
+
+- **Format `%p` untuk print/println/snprint** — `%p` mencetak alamat
+  pointer (`0x...`, paritas `printf` C) untuk `VALUE_PTR` non-null;
+  `null`/bukan pointer mencetak `(nil)`. Sebelumnya `%p` tidak dikenali
+  sebagai konversi sehingga `println("%p", p)` mencetak `%p <ptr>`.
+  Berlaku di jalur interpreter, mesin IR, backend C, dan `snprint`.
+
+- **Array `sort` berarah + literal postfix** — `sort(arr)`,
+  `sort(arr, "asc"|"desc")` (builtin global), `arr.sort(order?)`, dan
+  `collections.sort(arr, order?)` memakai satu implementasi
+  (`collectionsSort`); default `"asc"`, nilai order lain menghasilkan
+  `TypeError` (`sort() order must be "asc" or "desc"`), dan array asli
+  tidak diubah. Parser kini menerima literal array diikuti postfix
+  (`[1,2,3].sort("desc")`, `[1,2,3].length`, `[1,2,3][0]`).
+  `reverseList` di `rupamod/dom/dom.rp` memakai loop `rev`.
+
 - **Host ABI WebAssembly Track B (DOM & platform)** — builtin host
   Track B (`domQuery`, `domCreate`, `domText`, `domSetText`, `domSetAttr`,
   `domSetProp`, `domAppend`, `domInsertBefore`, `domRemove`, `domMove`,
@@ -142,6 +190,18 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   lagi, lalu program lanjut setelah `catch`. Bekerja di interpreter,
   IR (`rupa <file>`, `irexec`), REPL multiline, `rupa fmt`, `rupa ast`,
   dan codegen C.
+
+### Fixed
+
+- **`sizeof(Struct)` di IR dan backend C** — deklarasi struct kini
+  dijalankan lewat `IR_INTERP`, sehingga analyzer mengenal layout untuk
+  `sizeof(Name)` dan validasi anotasi. Sebelumnya `sizeof(Person)` di
+  `rupa irexec` dan binary `-o` menghasilkan `undefined`.
+
+- **Member struct lewat handle di backend C** — helper `rupa_member_get`
+  dan `rupa_member_set` kini meneruskan `VALUE_PTR` ke
+  `memoryMemberGet/Set`. Sebelumnya akses field struct handle (termasuk
+  array of struct) gagal dengan `member access on non-object`.
 
 ### Changed
 

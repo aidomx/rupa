@@ -1,0 +1,27 @@
+Type {
+  x: number
+  y: number
+  operator: unknown
+  form: unknown[]
+}
+
+pub class CalculatorActivity: Type {
+  construct(input: Input) {
+    this.set({
+      form: [
+        {x: toNumber(input.get("x"))},
+        {op: input.get("operator")},
+        {y: toNumber(input.get("y"))}
+      ]
+    })
+  }
+
+  @input
+  handler() {
+    return {
+      x: "First number: ",
+      operator: "Operator: ",
+      y: "Second number: "
+    }
+  }
+}

@@ -1,0 +1,15 @@
+import math from rupa
+// ── Calculate using case ──
+export pub calculate(x: number, op: string, y: number) {
+  case op => {
+    "+": return math.add(x, y)
+    "-": return math.sub(x, y)
+    "*": return math.mul(x, y)
+    "/": return math.div(x, y)
+    "%": return math.mod(x, y)
+    default: {
+      println("Unknown operator: {op}")
+      return null
+    }
+  }
+}

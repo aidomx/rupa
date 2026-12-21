@@ -22,3 +22,9 @@ v = 0
 for v in [7, 8] { }
 print(v)
 print("\n")
+
+for k, v of [10, 20] {
+  print(k + ":" + v + "\n")
+}
+
+rev k, v of [10, 20]: print(k + ":" + v + "\n")

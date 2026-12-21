@@ -1,0 +1,21 @@
+// rupa.keyboard + builtin global ctrl/SIGINT/input.
+import keyboard from rupa
+import key, readLine from rupa.keyboard
+
+assertEq(type(keyboard), "object")
+assertEq(type(keyboard.key), "native")
+assertEq(type(keyboard.readLine), "native")
+assertEq(type(key), "native")
+assertEq(type(readLine), "native")
+
+// ctrl(ch): kode kontrol ASCII (Ctrl+C = 3); input tidak valid = null.
+assertEq(ctrl('C'), 3)
+assertEq(ctrl('c'), 3)
+assertEq(ctrl('@'), 0)
+assertEq(ctrl('x'), 24)
+assertEq(ctrl("ab"), null)
+assertEq(ctrl('1'), null)
+
+// Nomor sinyal POSIX dan input global tersedia tanpa import.
+assertEq(SIGINT, 2)
+assertEq(type(input), "native")

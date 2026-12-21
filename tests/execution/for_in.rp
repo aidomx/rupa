@@ -36,3 +36,22 @@ for e in [10, 20, 30] {
   seen = seen + e
 }
 assertEq(seen, 60)
+
+// for-of berpasangan: indeks + elemen (`for k, v of arr`).
+pairs = ""
+for k, v of [10, 20, 30] {
+  pairs = pairs + k + ":" + v + ";"
+}
+assertEq(pairs, "0:10;1:20;2:30;")
+
+// rev of: indeks dan elemen dibaca mundur.
+rpairs = ""
+rev k, v of [10, 20, 30]: rpairs = rpairs + k + ":" + v + ";"
+assertEq(rpairs, "2:30;1:20;0:10;")
+
+// Binding indeks/nilai yang sudah ada tetap hidup setelah loop.
+k = -1
+val = -1
+for k, val of [7, 8] { }
+assertEq(k, 1)
+assertEq(val, 8)

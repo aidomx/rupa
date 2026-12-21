@@ -22,6 +22,8 @@ state = {
   attrValue: null,
   event: "",
   handler: null,
+  offEvent: "",
+  offCount: 0,
   classOn: null,
   alertText: "",
   propName: "",
@@ -47,6 +49,10 @@ adapter = {
   on: (target, event, handler) => {
     state.event = event
     state.handler = handler
+  },
+  off: (target, event, handler) => {
+    state.offEvent = event
+    state.offCount = state.offCount + 1
   },
   addClass: (target, name) => {
     state.classOn = true
@@ -251,6 +257,8 @@ assertEq(state.propValue, "baru")
 name.set("lagi")
 assertEq(state.propValue, "lagi")
 stopValue()
+assertEq(state.offEvent, "input")
+assertEq(state.offCount, 1)
 
 // bindChecked: boolean checked + change -> signal.
 agree = signal(false)
@@ -263,6 +271,16 @@ state.handler({ checked: true })
 assertEq(agree.get(), true)
 assertEq(state.propValue, true)
 stopChecked()
+assertEq(state.offEvent, "change")
+assertEq(state.offCount, 2)
+
+// dom.off melepas listener secara eksplisit.
+released = { n: 0 }
+manual = (e) => { released.n = released.n + 1 }
+dom.on("@drop", "click", manual)
+dom.off("@drop", "click", manual)
+assertEq(state.offEvent, "click")
+assertEq(state.offCount, 3)
 
 // Keyed diff + LIS: rotate satu item cukup satu move.
 diff = dom.keyedDiff(["a", "b", "c", "d"], ["d", "a", "b", "c"])

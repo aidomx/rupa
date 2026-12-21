@@ -1,0 +1,69 @@
+// ============================================
+// Calculator — Interactive Mode
+// ============================================
+
+import readLine from rupa.keyboard
+import calculate from ./modules.op
+
+// ── Display menu ──
+
+print("╔══════════════════════════╗\n")
+print("║   Rupa Calculator v2.0   ║\n")
+print("╚══════════════════════════╝\n")
+print("\n")
+print("Operators: +, -, *, /, %\n")
+print("Press Ctrl+C to quit\n")
+print("\n")
+
+// --- struct type
+Form {
+  first: number
+  operator: string
+  second: number
+  run: boolean
+}
+
+quit(f: Form) {
+  if ctrl('C'): println("Good bye!")
+  f.run = false
+  return false
+}
+
+processForm(f: Form) {
+  f.first = readLine("First number  : ")
+  if isNull(f.first): return quit(f)
+
+  f.operator = readLine("Operator      : ")
+  if isNull(f.operator): return quit(f)
+
+  f.second = readLine("Second number : ")
+  if isNull(f.second): return quit(f)
+
+  a = toNumber(f.first)
+  b = toNumber(f.second)
+
+  if isNull(a) || isNull(b) {
+    println("Invalid input:", !isNull(a) ? "" : a, !isNull(b) ? "" : b)
+    println("")
+    return false
+  }
+
+  result = calculate(a, f.operator, b)
+
+  if !isNull(result) {
+    for i < 30: print("-")
+    println("\nResult {f.first} {f.operator} {f.second} = {result}")
+  }
+
+  println("")
+}
+
+pub main() {
+  f: Form = {
+    first: 0,
+    operator: "",
+    second: 0,
+    run: true
+  }
+  while f.run: processForm(f)
+}

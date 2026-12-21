@@ -128,6 +128,10 @@ int createLoopInit(struct Node *root, const char *kind, int init, int condition,
                    int step, int body);
 /* `for c in chars: ...` — iterName = binding, iterable = ekspresi array. */
 int createLoopIn(struct Node *root, const char *iterName, int iterable, int body);
+/* `for k, v of chars` / `rev k, v of chars` — iterIndexName = binding
+ * indeks (NULL untuk bentuk in lama), reverse = iterasi mundur. */
+int createLoopInPair(struct Node *root, const char *iterIndexName, const char *iterName,
+                     int iterable, bool reverse, int body);
 int createFunctionDecl(struct Node *root, int name, int *params, int paramLength, int body,
                        int returnType);
 /* Varian lengkap: paramConst sejajar params (true = parameter `const`),

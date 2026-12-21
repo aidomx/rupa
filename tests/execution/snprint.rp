@@ -51,6 +51,21 @@ assertEq(compare(buf, "50%"), 0)
 assertEq(snprint(buf, 64, "%s", [1, 2]), 6)
 assertEq(compare(buf, "[1, 2]"), 0)
 
+// === %s handle string: dupl dibaca isinya (paritas char* C) ===
+str = dupl("hello")
+assertEq(snprint(buf, 64, "%s", str), 5)
+assertEq(compare(buf, "hello"), 0)
+del(str)
+
+// === %p alamat pointer (null/bukan ptr = (nil), paritas printf C) ===
+ptr = mc(16)
+assertEq(snprint(buf, 64, "%p", ptr) > 2, true)
+assertEq(buf[0], 48)
+assertEq(buf[1], 120)
+assertEq(snprint(buf, 64, "%p", null), 5)
+assertEq(compare(buf, "(nil)"), 0)
+del(ptr)
+
 // === arg berlebih dipisah spasi ===
 assertEq(snprint(buf, 64, "%d", 1, 2, 3), 5)
 assertEq(compare(buf, "1 2 3"), 0)

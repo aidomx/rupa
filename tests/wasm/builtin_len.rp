@@ -1,0 +1,9 @@
+// Builtin len() dan isNull() di backend wasm.
+println(len("abc"))
+println(len(""))
+println(len([1, 2, 3]))
+e = []
+println(len(e))
+println(isNull(null))
+println(isNull(5))
+println(isNull("x"))

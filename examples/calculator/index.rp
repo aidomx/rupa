@@ -3,8 +3,8 @@
 // Uses rupa.io for user input
 // ============================================
 
-import input, toNumber from rupa.io
-import calculate from ./modules.op
+import key, readLine from rupa.keyboard
+import calculate from ./modules / op
 
 // ── Display menu ──
 
@@ -13,48 +13,54 @@ print("║   Rupa Calculator v1.0   ║\n")
 print("╚══════════════════════════╝\n")
 print("\n")
 print("Operators: +, -, *, /, %\n")
-print("Type 'q' to quit\n")
+print("Press Ctrl+C to quit\n")
 print("\n")
+
+quit() {
+  if ctrl('C') {
+    println("Good bye!")
+  }
+
+  return false
+}
 
 // ── Interactive loop ──
 
 running = true
 
 while running {
-    a_str = input("First number: ")
-    if a_str == "q" {
-      running = false
-      return false
-    }
+  a_str = readLine("First number: ")
+  if a_str == null {
+    running = false
+    return quit()
+  }
 
-    op = input("Operator (+, -, *, /, %): ")
-    if op == "q" {
-      running = false
-      return false
-    }
+  op = readLine("Operator (+, -, *, /, %): ")
+  if op == null {
+    running = false
+    return quit()
+  }
 
-    b_str = input("Second number: ")
-    if b_str == "q" {
-      running = false
-      return false
-    }
+  b_str = readLine("Second number: ")
+  if b_str == null {
+    running = false
+    return quit()
+  }
 
-    a = toNumber(a_str)
-    b = toNumber(b_str)
+  a = toNumber(a_str)
+  b = toNumber(b_str)
 
-    if a == null:
-      print("Invalid number: " + a_str)
+  if a == null:
+    print("Invalid number: " + a_str)
 
-    if b == null:
-      print("Invalid number: " + b_str)
-      
-    if a != null && b != null {
-      result = calculate(a, op, b)
+  if b == null:
+    print("Invalid number: " + b_str)
 
-      if result != null:
-        print("{a} {op} {b} = {result}\n")
-    }
-    print("\n")
+  if a != null && b != null {
+    result = calculate(a, op, b)
+
+    if result != null:
+      print("{a} {op} {b} = {result}\n")
+  }
+  print("\n")
 }
-
-print("Goodbye!\n")

@@ -1,0 +1,21 @@
+// Anotasi T[] pada handle mc/mcc di backend C.
+Person {
+  name: string
+  age: number
+}
+
+nums: number[] = mc(3 * sizeof(number))
+nums[0] = 10
+nums[1] = 20
+nums[2] = 30
+println(nums[0], " ", nums[1], " ", nums[2], " ", sizeof(nums))
+del(nums)
+
+people: Person[] = mc(2 * sizeof(Person))
+people[0].name = "Ayu"
+people[0].age = 20
+people[1].name = "Budi"
+people[1].age = 21
+println(people[0].name, " ", people[0].age)
+println(people[1].name, " ", people[1].age)
+del(people)

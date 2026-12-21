@@ -1,0 +1,39 @@
+// Anotasi T[] memasang tipe elemen pada handle mc/mcc mentah.
+// Setelah itu indeks memakai ukuran elemen T, bukan per byte.
+
+Person {
+  name: string
+  age: number
+}
+
+// Array angka dari mc: 4 elemen number (64-bit).
+nums: number[] = mc(4 * sizeof(number))
+assertEq(sizeof(nums), 4 * sizeof(number))
+nums[0] = 11
+nums[1] = 22
+nums[3] = 44
+assertEq(nums[0], 11)
+assertEq(nums[1], 22)
+assertEq(nums[3], 44)
+del(nums)
+
+// Array angka dari mcc: zeroed.
+zeros: number[] = mcc(3, sizeof(number))
+assertEq(zeros[0], 0)
+zeros[2] = 7
+assertEq(zeros[2], 7)
+del(zeros)
+
+// Array of object dari mc.
+people: Person[] = mc(2 * sizeof(Person))
+people[0].name = "Ayu"
+people[0].age = 20
+people[1].name = "Budi"
+people[1].age = 21
+assertEq(people[0].name, "Ayu")
+assertEq(people[0].age, 20)
+assertEq(people[1].name, "Budi")
+assertEq(people[1].age, 21)
+del(people)
+
+print("memory_typed_mc: all assertions passed")

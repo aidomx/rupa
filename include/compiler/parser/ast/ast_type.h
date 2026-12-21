@@ -270,8 +270,11 @@ struct AstLoop {
   int step;
   /* `for c in chars: ...` (kind "forin"): iterName = binding per
    * elemen, condition = ekspresi iterable (array). NULL bila bukan
-   * for-in. */
+   * for-in. `for k, v of chars` / `rev k, v of chars` memakai kind
+   * "forin"/"forinrev": iterIndexName = binding indeks, iterName =
+   * binding nilai. */
   char *iterName;
+  char *iterIndexName;
 };
 
 struct AstFunctionDecl {

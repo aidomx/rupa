@@ -6,7 +6,8 @@ Contoh minimal aplikasi web client Rupa yang dikompilasi ke WebAssembly
 
 Contoh ini adalah counter: satu paragraf, satu tombol, dan satu handler
 `click`. Semua logika dan event ada di Rupa; bridge hanya menyediakan
-binding DOM ke browser.
+binding DOM ke browser. Contoh asset ada di `assets/style.css` dan
+`assets/logo.svg`.
 
 ## Jalankan
 
@@ -33,10 +34,11 @@ browser reload otomatis (polling manifest, sekitar 1 detik).
 
 Menghasilkan di `dist/`:
 
-- `index.html` — shell halaman
+- `index.html` — shell halaman (+ link `assets/style.css?v=<hash>`)
 - `app.wasm` — hasil compile `app/main.rp` lewat backend Track B
 - `rupa-host.js` — bridge host generated (WASI stdout/stderr + import DOM)
-- `manifest.json` — ukuran, build id, audit 0 file JS aplikasi
+- `manifest.json` — ukuran, build id, audit 0 file JS aplikasi, daftar asset `{path, bytes, hash}`
+- `assets/` — salinan asset proyek dengan hash FNV-1a di manifest
 
 ## Builtin host (khusus target WASM)
 
@@ -101,6 +103,6 @@ method/header/body dan promise/`await` belum ada.
 - `rupa go dev` sudah watch + rebuild + reload lewat polling (teruji di
   Firefox ESR headless dan Chrome 159).
 - Bridge generated contoh ini 15142 B mentah / ~4.2 KB gzip (< 8 KB gzip);
-  `app.wasm` 14657 B / ~5.4 KB gzip. Uji host/bridge ada di
+  `app.wasm` ~15 KB / ~5.7 KB gzip. Uji host/bridge ada di
   `tests/wasm/host/` (`run_host.mjs`, `run_bridge.mjs`, benchmark, dan
   `check_budget.mjs`); Safari belum diuji di mesin ini.

@@ -1,0 +1,129 @@
+// Leak test: mount/unmount 1000x dan update 100k tetap terbatas.
+// Jalankan: ./bin/rupa exec tests/stress/leak.rp
+import process from rupa
+import dom from rupa.dom
+import signal, computed, scope from rupa.reactive
+
+state = {
+  text: 0,
+  attr: 0,
+  cls: 0,
+  prop: 0,
+  lastText: "",
+  listeners: 0,
+  offs: 0
+}
+node = { id: "node" }
+
+adapter = {
+  query: (selector) => node,
+  text: (target, value) => {
+    state.text = state.text + 1
+    state.lastText = value
+    return value
+  },
+  attr: (target, name, value) => {
+    state.attr = state.attr + 1
+  },
+  on: (target, event, handler) => {
+    state.listeners = state.listeners + 1
+  },
+  off: (target, event, handler) => {
+    state.listeners = state.listeners - 1
+    state.offs = state.offs + 1
+  },
+  addClass: (target, name) => null,
+  removeClass: (target, name) => null,
+  toggleClass: (target, name, force) => {
+    state.cls = state.cls + 1
+  },
+  prop: (target, name, value) => {
+    state.prop = state.prop + 1
+  },
+  alert: (message) => null,
+  hydrate: () => null
+}
+dom.install(adapter)
+
+/* Paksa collector konservatif menyapu sampah dengan alokasi sementara,
+ * lalu ambil titik heap terendah (seperti experiment/bench_render.rp). */
+forceGc() {
+  lowest = -1
+  for round = 0; round < 6 {
+    for i = 0; i < 3000 {
+      junk = { a: i, b: "x" + toString(i) }
+      junk.a
+    }
+    now = process.memoryUsage().heapUsed
+    if lowest < 0 || now < lowest {
+      lowest = now
+    }
+  }
+  return lowest
+}
+
+heapBefore = forceGc()
+
+/* ==================== mount/unmount 1000x ==================== */
+
+for i = 0; i < 1000 {
+  dispose = scope(() => {
+    sig = signal(i)
+    flag = signal(true)
+    dom.bindText("@mount", sig)
+    dom.bindAttr("@mount", "data-v", sig)
+    dom.bindClass("@mount", "active", flag)
+    dom.bindValue("@field", sig)
+    dom.bindChecked("@toggle", flag)
+  })
+  dispose()
+}
+
+assertEq(state.text, 1000)
+assertEq(state.attr, 1000)
+assertEq(state.cls, 1000)
+assertEq(state.prop, 2000)
+// Semua listener form dilepas lewat onCleanup saat scope di-dispose.
+assertEq(state.listeners, 0)
+assertEq(state.offs, 2000)
+
+heapAfterMount = forceGc()
+
+// Setelah unmount, perubahan signal tidak boleh menyentuh host lagi.
+mountSignal = signal(0)
+disposeMount = scope(() => {
+  dom.bindText("@mount", mountSignal)
+})
+assertEq(state.text, 1001)
+disposeMount()
+mountSignal.set(99)
+assertEq(state.text, 1001)
+
+/* ==================== update 100k ==================== */
+
+count = signal(0)
+double = computed(() => count.get() * 2)
+disposeUpdate = scope(() => {
+  dom.bindText("@count", double)
+})
+assertEq(state.lastText, "0")
+
+for i = 1; i < 100000 {
+  count.set(i)
+}
+assertEq(state.lastText, "199998")
+count.set(100000)
+assertEq(state.lastText, "200000")
+assertEq(state.text, 101002)
+
+disposeUpdate()
+count.set(100001)
+assertEq(state.lastText, "200000")
+assertEq(state.text, 101002)
+
+heapAfterUpdate = forceGc()
+growth = heapAfterUpdate - heapBefore
+print("leak: heap %d -> %d -> %d B", heapBefore, heapAfterMount, heapAfterUpdate)
+assert(growth < 4 * 1048576)
+
+print("leak: all assertions passed")

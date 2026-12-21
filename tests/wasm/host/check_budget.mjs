@@ -18,6 +18,50 @@ function fail(message) {
   process.exitCode = 1;
 }
 
+function fnv1aHex(buf) {
+  let h = 1469598103934665603n;
+  for (const byte of buf) {
+    h ^= BigInt(byte);
+    h = (h * 1099511628211n) & 0xffffffffffffffffn;
+  }
+  return h.toString(16).padStart(16, "0");
+}
+
+function checkAssets(distDir, manifest, indexHtml) {
+  if (!Array.isArray(manifest.assets)) {
+    fail("manifest.assets bukan array");
+    return;
+  }
+  if (manifest.assets.length === 0) {
+    fail("manifest.assets kosong; asset pipeline tidak menghasilkan file");
+    return;
+  }
+  for (const asset of manifest.assets) {
+    const rel = asset && asset.path;
+    if (typeof rel !== "string" || !rel.startsWith("assets/") || rel.includes("..")) {
+      fail("path asset tidak valid: " + String(rel));
+      continue;
+    }
+    const full = join(distDir, rel);
+    if (!existsSync(full)) {
+      fail("asset tidak ada di dist: " + rel);
+      continue;
+    }
+    const data = readFileSync(full);
+    if (asset.bytes !== data.length)
+      fail("bytes asset " + rel + " tidak cocok (" + data.length + ")");
+    const hash = fnv1aHex(data);
+    if (asset.hash !== hash)
+      fail("hash asset " + rel + " tidak cocok (" + hash + ")");
+  }
+  const css = manifest.assets.find((a) => a && a.path === "assets/style.css");
+  if (css) {
+    const link =
+      '<link rel="stylesheet" href="./assets/style.css?v=' + css.hash + '">';
+    if (!indexHtml.includes(link)) fail("index.html tidak menautkan assets/style.css dengan hash");
+  }
+}
+
 function walkSourceJs(dir, out) {
   for (const name of readdirSync(dir)) {
     if (name === "dist" || name === ".git" || name === "node_modules") continue;
@@ -63,6 +107,7 @@ if (!existsSync(manifestPath)) {
     fail("index.html tidak memuat module script");
   if (/<script(?![^>]*src=)/i.test(indexHtml))
     fail("index.html memuat inline script");
+  checkAssets(dist, manifest, indexHtml);
 
   const sourceJs = [];
   walkSourceJs(project, sourceJs);

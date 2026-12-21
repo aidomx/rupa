@@ -19,6 +19,14 @@ println(n, " ", buf)
 n = snprint(buf, 64, "%s", [1, 2])
 println(n, " ", buf)
 
+str = dupl("hello")
+n = snprint(buf, 64, "%s", str)
+println(n, " ", buf)
+del(str)
+
+n = snprint(buf, 64, "%p", null)
+println(n, " ", buf)
+
 n = snprint(buf, 64, "%d", 1, 2, 3)
 println(n, " ", buf)
 

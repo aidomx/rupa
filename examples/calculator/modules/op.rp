@@ -1,9 +1,8 @@
 import math from rupa
 // ── Calculate using case ──
-
-calculate(x: number, op: string, y: number) {
+export pub calculate(x: number, op: string, y: number) {
   case op => {
-    "+":  return math.add(x, y)
+    "+": return math.add(x, y)
     "-": return math.sub(x, y)
     "*": return math.mul(x, y)
     "/": return math.div(x, y)
@@ -14,5 +13,3 @@ calculate(x: number, op: string, y: number) {
     }
   }
 }
-
-export op

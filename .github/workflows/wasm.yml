@@ -50,6 +50,9 @@ jobs:
           ./bin/rupa exec tests/execution/dom.rp
           ./bin/rupa exec tests/execution/view_render.rp
 
+      - name: Leak test
+        run: ./bin/rupa exec tests/stress/leak.rp
+
       - name: Host ABI and bridge tests
         run: |
           node tests/wasm/host/run_host.mjs
