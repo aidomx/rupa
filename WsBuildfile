@@ -58,6 +58,14 @@ bademod.variable = MODULES
 bademod.extract = /tmp/rupa-system
 bademod.pattern = .rp
 
+# Template bridge web di-embed ke binary agar `rupa go dev/build` tidak
+# bergantung pada cwd = root repo Rupa. RUPA_WEB_TEMPLATE tetap override.
+bade.embedded.webhost as webhost
+webhost.file = runtime/web/host.js.template
+webhost.variable = WEBHOST
+webhost.key = webhost
+webhost.type = asset
+
 # D. multimedia — library C++ multimedia (saat ini raster 2D) untuk modul native `paint`.
 multimedia.sources = src
 multimedia.headers = include
@@ -80,7 +88,9 @@ cdeps = {bade,core}
 
 release.name = rupa
 release.version = 0.2.2
-release.files = bin/rupa:bin/rupa, bin/bade:bin/bade, core/src/prompt/cmd.txt:share/rupa/cmd.txt
+release.files = bin/rupa:bin/rupa,
+  bin/bade:bin/bade,
+  core/src/prompt/cmd.txt:share/rupa/cmd.txt
 release.exclude = build, dist
 release.output = dist/{name}-v{version}.tar.gz
 release.optimize = true

@@ -130,6 +130,11 @@ RuntimeValue specModuleBuild(const char *host, const char *port, const char *pro
 /* Initialize built-in functions (type, len, isNull, toNumber, toString) */
 void builtinsInit(RuntimeEnv *env);
 
+/* Embedded asset dari satria (bade/manager/embedded.c, WsBuildfile
+ * `bade.embedded.*`). Return true + pointer/ukuran bila key ada; false
+ * bila build tanpa embedded.h atau key tidak dikenal. */
+bool badeEmbeddedAsset(const char *key, const unsigned char **data, size_t *size);
+
 /* print engine: println(...) — print + newline otomatis (print_format.c) */
 void printBuiltinsInit(RuntimeEnv *env);
 

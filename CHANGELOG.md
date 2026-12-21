@@ -19,6 +19,20 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   tanpa spasi tidak lagi jatuh ke loop range kosong. Test regresi di
   `tests/execution/for_in.rp` + `tests/codegen/for_in.rp`.
 
+- **`spec`/`spec.example` terlihat + `rupa spec web` format baru** — nama
+  utama konfigurasi proyek kini `spec` dan `spec.example` (tanpa titik di
+  depan); `.spec`/`.spec.example` tetap didukung dan dipakai sebagai
+  fallback sehingga proyek lama tidak perlu migrasi. `rupa spec web`
+  menghasilkan `spec.example` dengan format map (`root:`, `settings: { ... }`,
+  `view.engine`, `build`, `hot.*`, `alias_paths`). `rupa spec -e/-d`
+  mempertahankan pasangan nama sumber (visible ↔ legacy).
+
+- **Template bridge web di-embed ke binary** — `runtime/web/host.js.template`
+  di-embed lewat `bade.embedded.webhost` sehingga `rupa go dev/build` jalan
+  di luar root repositori tanpa bergantung cwd; `RUPA_WEB_TEMPLATE` tetap
+  menjadi override, dan pencarian fallback file/ancestor tersedia untuk
+  build tanpa satria.
+
 - **`rupa.keyboard` + builtin `ctrl`/`SIGINT`/`input`** — modul native
   `keyboard` (`key()`, `readLine(prompt?)`) untuk baca tombol/baris raw
   terminal; global `ctrl(ch)` (kode kontrol ASCII, mis. `ctrl('C') == 3`),
