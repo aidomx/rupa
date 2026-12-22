@@ -1,10 +1,9 @@
-# Codegen artifact
+# Artifacts
 bin
 build
 compile_commands.json
 dist
 lib
-/modules
 .satria
 *.rupa.gen.c
 
@@ -34,25 +33,10 @@ problems
 todos
 
 # Example app by rupa language
-!examples/web/app/lib/
-!examples/web/app/lib/**
 examples/*
-!calculator
-!classweb
-!reactive
-examples/classweb/public/*.css
-# *.rpx adalah view: hanya di res/, bukan logic di app/
-**/app/**/*.rpx
-!web
-!examples/search
-!examples/search/**
+!.gitignore
+!examples/web-reactive
+
+# Experiment by rupa language
 experiment/*
-!bench_render.rp
-!node_bench.js
-!experiment/webwasm
-!experiment/webwasm/**
-experiment/webwasm/dist/
-!examples/todos
-# Runtime data & generated static build output (never commit)
-examples/todos/data/
-examples/todos/dist/
+!.gitignore

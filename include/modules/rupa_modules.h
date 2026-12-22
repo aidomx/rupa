@@ -274,7 +274,15 @@ RuntimeValue stdlibLoadModule(const char *name, Error *error);
 /* Refresh stdlib cache after adding/removing packages */
 void stdlibLoaderRefresh(void);
 
-/* Get the path to ~/.rupa/rupa_modules.tar.gz (global archive)
+/* Direktori modul pengguna: $HOME/.rupa (Windows: %USERPROFILE%/.rupa).
+ * Satu lokasi untuk semua modul Rupa, tanpa global/local. */
+bool getModulesDir(char *out, size_t n);
+
+/* Flag tar baca/tulis sesuai ekstensi arsip modul. */
+const char *stdlibArchiveReadFlags(const char *path);
+const char *stdlibArchiveWriteFlags(const char *path);
+
+/* Get the path to ~/.rupa/rupa_modules<ext> (single module archive)
  * Caller must free() the returned string. */
 char *getGlobalArchive(void);
 

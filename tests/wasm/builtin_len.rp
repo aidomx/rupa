@@ -4,6 +4,10 @@ println(len(""))
 println(len([1, 2, 3]))
 e = []
 println(len(e))
+e[len(e)] = 7
+println(len(e))
+e[len(e)] = 8
+println(len(e))
 println(isNull(null))
 println(isNull(5))
 println(isNull("x"))

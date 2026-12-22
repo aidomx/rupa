@@ -1,3 +1,4 @@
 #pragma once
 
-#define LOCAL_ARCHIVE "modules/rupa_modules.tar.gz"
+/* Arsip modul tunggal berada di ~/.rupa/rupa_modules<ext>.
+ * Lihat getModulesDir() di modules/rupa_modules.h. */

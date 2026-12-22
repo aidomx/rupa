@@ -1,0 +1,29 @@
+// Verifikasi sanitasi DOM di bridge generated: tag/attr/prop/URL berbahaya
+// ditolak, sedangkan operasi aman tetap bekerja.
+root = domQuery("#app")
+
+script = domCreate("script")
+iframe = domCreate("iframe")
+println("script=%d", script == 0)
+println("iframe=%d", iframe == 0)
+
+domSetAttr(root, "onclick", "alert(1)")
+domSetAttr(root, "style", "background:url(javascript:alert(1))")
+domSetAttr(root, "data-ok", "yes")
+domSetProp(root, "innerHTML", "<img src=x onerror=alert(1)>")
+domSetProp(root, "textContent", "aman")
+
+link = domCreate("a")
+domAppend(root, link)
+domSetAttr(link, "href", "javascript:alert(1)")
+domSetProp(link, "href", "java\nscript:alert(2)")
+domSetAttr(link, "href", "https://example.test/ok")
+
+img = domCreate("img")
+domAppend(root, img)
+domSetAttr(img, "src", "data:image/png;base64,iVBORw0KGgo=")
+domSetAttr(img, "src", "data:text/html,<script>alert(3)</script>")
+
+safe = domCreate("div")
+domAppend(root, safe)
+domSetText(safe, "<img src=x onerror=alert(4)>")

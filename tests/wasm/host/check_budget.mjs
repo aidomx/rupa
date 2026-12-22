@@ -1,5 +1,6 @@
-// Periksa budget artefak web WASM hasil `rupa go build` di experiment/webwasm.
-// Usage: node tests/wasm/host/check_budget.mjs
+// Periksa budget artefak web WASM hasil `rupa go build` di proyek web.
+// Usage: node tests/wasm/host/check_budget.mjs [project-dir]
+// Default proyek: experiment/webwasm.
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,7 +8,7 @@ import { gzipSync } from "node:zlib";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "../../..");
-const project = join(root, "experiment/webwasm");
+const project = resolve(root, process.argv[2] || "experiment/webwasm");
 const dist = join(project, "dist");
 
 const MAX_BRIDGE_GZIP = 8 * 1024;
@@ -107,7 +108,37 @@ if (!existsSync(manifestPath)) {
     fail("index.html tidak memuat module script");
   if (/<script(?![^>]*src=)/i.test(indexHtml))
     fail("index.html memuat inline script");
+  const cspMatch = indexHtml.match(
+    /<meta[^>]+http-equiv="Content-Security-Policy"[^>]+content="([^"]+)"/i
+  );
+  if (!cspMatch) {
+    fail("index.html tidak memuat meta Content-Security-Policy");
+  } else {
+    const csp = cspMatch[1];
+    for (const token of [
+      "default-src 'self'",
+      "script-src 'self' 'wasm-unsafe-eval'",
+      "style-src 'self'",
+      "object-src 'none'",
+      "base-uri 'none'",
+    ]) {
+      if (!csp.includes(token)) fail("CSP tidak memuat direktif: " + token);
+    }
+    if (/(^|[\s;])'unsafe-eval'/.test(csp))
+      fail("CSP memuat 'unsafe-eval' (JS eval diizinkan)");
+  }
   checkAssets(dist, manifest, indexHtml);
+  if (!Array.isArray(manifest.capabilities) || manifest.capabilities.length === 0) {
+    fail("manifest.capabilities kosong atau bukan array");
+  } else {
+    let sawWasi = false;
+    for (const cap of manifest.capabilities) {
+      if (typeof cap !== "string" || !/^(wasi_snapshot_preview1\.(fd_write|proc_exit)|rupa_host\.[a-z_]+)$/.test(cap))
+        fail("capability tidak dikenal: " + String(cap));
+      if (cap === "wasi_snapshot_preview1.fd_write") sawWasi = true;
+    }
+    if (!sawWasi) fail("manifest.capabilities tidak mencatat WASI fd_write");
+  }
 
   const sourceJs = [];
   walkSourceJs(project, sourceJs);
@@ -128,7 +159,8 @@ if (!existsSync(manifestPath)) {
         bridgeGzip +
         " B gzip (< " +
         MAX_BRIDGE_GZIP +
-        "), source_js=0, generated_js=1, CSP-safe"
+        "), source_js=0, generated_js=1, CSP-safe, capabilities=" +
+        (Array.isArray(manifest.capabilities) ? manifest.capabilities.length : 0)
     );
   }
 }

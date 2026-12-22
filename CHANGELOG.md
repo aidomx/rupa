@@ -6,6 +6,40 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Auto reload browser di `rupa go dev` tanpa `serve.rp`** — dev server
+  default (dipakai proyek SSR/statis seperti `examples/todos`) kini
+  menyisipkan script kecil ke halaman HTML. Script mem-polling endpoint
+  `/__rupa/dev` tiap 1 detik; endpoint mengembalikan stamp dari mtime/ukuran
+  file `.rp/.rpx/.css/.js/.mjs/.html` di root project. Stamp berubah →
+  `location.reload()`. Watcher di server memantau stamp yang sama tiap
+  400 ms dan mencetak `watch: perubahan file terdeteksi` di terminal, jadi
+  ada umpan balik tanpa reload manual. Aktif hanya bila `hot.reload` true
+  dan tidak ikut ke hasil `rupa go build` (build statis tetap bersih tanpa
+  script). Halaman WASM tidak berubah karena sudah memakai polling
+  `manifest.json` + watcher rebuild sendiri.
+
+- **TodoMVC client-only + `domValue` WASM** — contoh baru
+  `examples/web-reactive/todo` ditulis 100% Rupa (tanpa file JS aplikasi):
+  tambah item, toggle selesai, filter semua/aktif/selesai, hapus, dan
+  bersihkan item selesai memakai DOM builtins + `domValue(node)` untuk
+  membaca `.value` input. Host ABI `rupa_host.dom_get_value` ditambahkan
+  (allowlist capability kini 31 helper; bridge generated membaca `.value`
+  field form), backend Track B memetakan `domValue` ke helper
+  `H_DOM_VALUE`, dan `len(array)` diperbaiki membaca panjang aktual di
+  header `+0` (bukan kapasitas `+4`) sehingga append berulang benar.
+  `tests/wasm/host/check_budget.mjs` menerima argumen folder proyek dan CI
+  memeriksa counter + todo; hasil todo: `app.wasm` 29099 B / ~9.1 KB gzip,
+  bridge 17607 B / ~4.9 KB gzip, `capabilities=12`, `source_js=0`.
+
+- **Penyimpanan modul tunggal di `~/.rupa`** — satria mengekspansi
+  placeholder `{user}` pada path Buildfile/WsBuildfile (`/home/{user}`
+  menjadi `$HOME` di POSIX dan `%USERPROFILE%` di Windows), sehingga
+  arsip `rupa_modules.tar` dan embed tujuan berada di `~/.rupa`. Bade/rupa
+  membaca dan mengelola satu arsip `~/.rupa/rupa_modules<ext>` serta
+  ekstraksinya di `~/.rupa/extracted`; tidak ada lagi pemisahan
+  global/local maupun penyimpanan modul di `/tmp`. `-g` lama diterima
+  tanpa efek, dan usage CLI modul memakai nama `bade`.
+
 - **Shorthand jumlah loop `for 3` / `rev 3`** — literal angka saja;
   diekspansi menjadi loop `for`/`rev` biasa dengan counter `i`
   (`for i = 0; i < 3` / `rev i = 3; i > 0`) tanpa kind baru, berlaku
@@ -93,6 +127,25 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   15142 B mentah / ~4.2 KB gzip (< 8 KB gzip), `app.wasm` 14657 B /
   ~5.4 KB gzip, `source_js=0`, `generated_js=1`. Kontrak
   `include/runtime/wasm/host.h` diperbarui.
+
+- **Keamanan web WASM: CSP, capability import minimal, sanitasi DOM** —
+  `rupa go build/dev` menulis meta CSP di `index.html` (`default-src
+  'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src
+  'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none';
+  form-action 'self'`; tanpa `'unsafe-eval'`/inline script). Backend Track B
+  kini hanya mengimpor helper `rupa_host` yang dipanggil IR (maks 30; counter
+  contoh 7 helper + 2 WASI = 9 import) memakai `gWasmImportMap`; `goWasmEmit`
+  mengaudit section import WASM terhadap allowlist, menolak import tak dikenal
+  sebelum output ditimpa, dan menulis daftar `capabilities` ke `manifest.json`.
+  Bridge generated menyaring batas DOM: tag `script`/`iframe`/`object`/`embed`/
+  `style`/`link`/`meta`/`base` dsb. ditolak, atribut `on*`/`style`/`srcdoc`/
+  `http-equiv` dan properti `innerHTML`/`outerHTML`/`srcdoc`/`style`/`__proto__`
+  ditolak, URL `javascript:`/`vbscript:`/`data:` non-gambar ditolak, teks
+  selalu lewat `textContent`; pelanggaran dilaporkan ke overlay error. Uji
+  baru `tests/wasm/host/run_security.mjs` (`bridge_security.rp`),
+  `check_budget.mjs` memeriksa CSP + `capabilities`, dan CI menjalankannya.
+  Contoh `experiment/webwasm` kini `app.wasm` 13901 B / ~5.2 KB gzip,
+  bridge 17397 B / ~4.9 KB gzip, `capabilities=9`.
 
 - **Pembaruan WASM 20 Des 2026** — stream `print(stdout, ...)` /
   `print(stderr, ...)` dan variabel string bertipe
@@ -206,6 +259,13 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   dan codegen C.
 
 ### Fixed
+
+- **`rupa go dev` tanpa `serve.rp` pada entry app-style** — eksekusi
+  prototipe `main.rp` di awal mode dev sebelumnya menghentikan proses bila
+  entry memakai `main()`/`class main` (butuh `req`/`res`, mis. contoh
+  `examples/todos`, sehingga muncul `req is not defined`). Prototipe itu
+  kini dijalankan senyap dan kegagalannya tidak membatalkan dev server;
+  halaman tetap dijalankan per request seperti biasa.
 
 - **`sizeof(Struct)` di IR dan backend C** — deklarasi struct kini
   dijalankan lewat `IR_INTERP`, sehingga analyzer mengenal layout untuk

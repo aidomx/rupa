@@ -1,0 +1,9 @@
+!./webwasm
+./webwasm/dist
+
+./bench_render.rp
+./node_bench.js
+./bench_markdown.rp
+
+*.o
+ctest

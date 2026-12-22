@@ -58,14 +58,18 @@ jobs:
         run: |
           node tests/wasm/host/run_host.mjs
           node tests/wasm/host/run_bridge.mjs
+          node tests/wasm/host/run_security.mjs
 
       - name: Boundary and update benchmarks
         run: |
           node tests/wasm/host/bench_boundary.mjs
           node tests/wasm/host/bench_update.mjs
 
-      - name: Build web example and enforce budget
+      - name: Build web examples and enforce budget
         run: |
           cd experiment/webwasm
           ../../bin/rupa go build --audit-js
           node ../../tests/wasm/host/check_budget.mjs
+          cd ../../examples/web-reactive/todo
+          ../../../bin/rupa go build --audit-js
+          node ../../../tests/wasm/host/check_budget.mjs examples/web-reactive/todo

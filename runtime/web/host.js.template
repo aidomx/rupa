@@ -72,6 +72,73 @@ export async function instantiate(source, options = {}) {
     if (batch) batch.push(fn);
     else fn();
   };
+
+  // Sanitasi batas DOM: tolak tag yang bisa menjalankan/menyematkan kode,
+  // atribut/properti event & HTML mentah, serta URL skema berbahaya.
+  const unsafeTags = new Set([
+    "script",
+    "iframe",
+    "frame",
+    "frameset",
+    "object",
+    "embed",
+    "applet",
+    "base",
+    "meta",
+    "link",
+    "style",
+    "portal",
+  ]);
+  const urlNames = new Set([
+    "href",
+    "src",
+    "action",
+    "formaction",
+    "poster",
+    "cite",
+    "background",
+    "xlink:href",
+    "xlinkhref",
+  ]);
+  const safeDataUrl = /^data:image\/(?:png|jpeg|jpg|gif|webp|avif);base64,/i;
+  const rejectUnsafe = (kind, detail) => {
+    writeOutput("Error: unsafe DOM " + kind + ": " + detail + "\n", true);
+  };
+  const unsafeAttrName = (name) => {
+    const key = String(name || "").toLowerCase();
+    return (
+      !key ||
+      key.startsWith("on") ||
+      key === "srcdoc" ||
+      key === "style" ||
+      key === "http-equiv"
+    );
+  };
+  const unsafePropName = (name) => {
+    const key = String(name || "").toLowerCase();
+    return (
+      !key ||
+      key.startsWith("on") ||
+      key === "innerhtml" ||
+      key === "outerhtml" ||
+      key === "srcdoc" ||
+      key === "style" ||
+      key === "__proto__" ||
+      key === "constructor" ||
+      key === "prototype"
+    );
+  };
+  const unsafeUrl = (name, value) => {
+    const key = String(name || "").toLowerCase();
+    if (!urlNames.has(key)) return false;
+    const compact = String(value ?? "")
+      .replace(/[\u0000-\u0020\u007f]+/g, "")
+      .toLowerCase();
+    if (compact.startsWith("javascript:") || compact.startsWith("vbscript:"))
+      return true;
+    if (compact.startsWith("data:")) return !safeDataUrl.test(compact);
+    return false;
+  };
   const report = (err) =>
     writeOutput(
       "Error handler event: " +
@@ -129,7 +196,12 @@ export async function instantiate(source, options = {}) {
     },
     dom_create(ptr, len) {
       if (typeof document === "undefined") return 0;
-      return nodeId(document.createElement(str(ptr, len)));
+      const tag = str(ptr, len);
+      if (unsafeTags.has(String(tag).toLowerCase())) {
+        rejectUnsafe("tag", tag);
+        return 0;
+      }
+      return nodeId(document.createElement(tag));
     },
     dom_create_text(ptr, len) {
       if (typeof document === "undefined") return 0;
@@ -148,6 +220,14 @@ export async function instantiate(source, options = {}) {
       const vlen = view.getUint32(pairPtr + 4, true);
       const name = str(nptr, nlen);
       const value = str(vptr, vlen);
+      if (unsafeAttrName(name)) {
+        rejectUnsafe("attribute", name);
+        return;
+      }
+      if (unsafeUrl(name, value)) {
+        rejectUnsafe("URL", name);
+        return;
+      }
       run(() => el.setAttribute(name, value));
     },
     dom_remove_attr(node, nptr, nlen) {
@@ -164,12 +244,25 @@ export async function instantiate(source, options = {}) {
       const vlen = view.getUint32(pairPtr + 4, true);
       const name = str(nptr, nlen);
       const value = str(vptr, vlen);
+      if (unsafePropName(name)) {
+        rejectUnsafe("property", name);
+        return;
+      }
+      if (unsafeUrl(name, value)) {
+        rejectUnsafe("URL", name);
+        return;
+      }
       run(() => {
         const cur = el[name];
         if (typeof cur === "boolean") el[name] = value === "true";
         else if (typeof cur === "number") el[name] = Number(value) || 0;
         else el[name] = value;
       });
+    },
+    dom_get_value(node, outPtr, outCap) {
+      const el = nodeAt(node);
+      if (!el || el.value === undefined || el.value === null) return -1;
+      return writeBuf(String(el.value), outPtr, outCap);
     },
     dom_append(parent, child) {
       const p = nodeAt(parent);

@@ -84,6 +84,10 @@ try {
       props.push(str(nptr, nlen) + "=" + v);
       calls.push("prop:" + node + ":" + str(nptr, nlen) + "=" + v);
     },
+    dom_get_value(node, outPtr, outCap) {
+      calls.push("get_value:" + node);
+      return putStr("nilai-input", outPtr, outCap);
+    },
     dom_append(parent, child) {
       calls.push("append:" + parent + ":" + child);
     },
@@ -213,6 +217,7 @@ try {
   const text = output.join("");
   const expected = [
     "stored=v",
+    "value=nilai-input",
     "missing=1",
     "nav=/b",
     "now=1",
@@ -247,6 +252,7 @@ try {
     "log:2:pesan",
     "nav_push:/a",
     "nav_replace:/b",
+    "get_value:1",
   ];
   for (const item of need) {
     if (!calls.includes(item)) throw new Error("call hilang: " + item + "\n" + calls.join("\n"));

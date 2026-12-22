@@ -78,6 +78,8 @@ h1 { margin: 0 0 .25rem; font-size: 1.4rem; }
 }
 
 button {
+  border: 1px transparent;
+  border-radius: 7px;
   background: #2563eb;
   color: #fff; 
   cursor: pointer;

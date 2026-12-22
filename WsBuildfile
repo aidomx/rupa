@@ -4,7 +4,7 @@ use workspace hybrid
 projects.rupamod as mod
 
 # Daftar project
-projects = bade, core, rupamod, multimedia
+projects = bade, core, rupamod, multimedia, codegen
 
 # Pengaturan global
 flags = Wall, Wextra, MMD, MP, O2
@@ -20,7 +20,7 @@ mod.archive.src = .
 mod.archive.name = rupa_modules
 mod.archive.with = tar
 mod.archive.exclude = build, dist, LICENSE, README.md, .git, self_archive
-mod.archive.dir = modules
+mod.archive.dir = /home/{user}/.rupa
 mod.exclude = .git
 
 # B. Core engine
@@ -53,9 +53,9 @@ bade.depends_on = rupamod, multimedia
 bade.cdeps = multimedia
 core.cdeps = bade, multimedia
 
-bademod.file = modules/rupa_modules.tar
+bademod.file = /home/{user}/.rupa/rupa_modules.tar
 bademod.variable = MODULES
-bademod.extract = /tmp/rupa-system
+bademod.extract = /home/{user}/.rupa
 bademod.pattern = .rp
 
 # Template bridge web di-embed ke binary agar `rupa go dev/build` tidak
@@ -79,12 +79,22 @@ mmout.binary = false
 mmout.libraryName = multimedia
 mmout.libraryStatic = true
 
-# core dan bade saling terikat lewat library (rupa <-> bade). Workspace
-# satria menanganinya dengan DUA FASE: fase 1 (library pass) tiap proyek
-# mengemas lib<name>.a/.so tanpa link binary; fase 2 (binary pass) baru
-# link bin/rupa dan bin/bade setelah SEMUA library tersedia. Pada link
-# .so di fase library, artifact proyek lain otomatis dilewatkan.
-cdeps = {bade,core}
+# E. codegen — implementasi backend IR: C native + WASM (Track A: C->wasm32-wasi,
+# Track B: encoder mandiri). Sejajar core; core memanggilnya lewat header global
+# include/compiler/codegen/.
+codegen.sources = src
+codegen.lang = c
+codegen.std = gnu11
+codegen.output as cgout
+codegen.library as cglib
+cgout.binary = false
+cgout.libraryName = codegen
+cgout.libraryStatic = true
+
+# Dependensi melingkar bade<->core<->codegen: satria menanganinya lewat dua
+# fase dan satu grup cdeps. Urutan {bade, core, codegen} dipertahankan karena
+# link static bergantung pada urutan ini.
+cdeps = {bade, core, codegen}
 
 release.name = rupa
 release.version = 0.2.2

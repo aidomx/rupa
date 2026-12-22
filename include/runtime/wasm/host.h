@@ -6,7 +6,7 @@
  * Import `rupa_host` (DOM + platform) hanya ditambahkan bila program
  * memakai salah satu builtin host (domQuery, domOn, storageGet, ...):
  *   - program WASI murni: 2 import (wasi_snapshot_preview1)
- *   - program dengan builtin host: 32 import (2 WASI + 30 rupa_host)
+ *   - program dengan builtin host: maksimum 33 import (2 WASI + 31 rupa_host)
  * dengan tipe WASM dasar (i32/i64/f64).
  *
  * String adalah UTF-8 di linear memory sebagai (ptr, len); host wajib
@@ -44,6 +44,9 @@
  * dom_remove_attr(node_id, name_ptr, name_len) -> ()
  * dom_set_prop(node_id, name_ptr, name_len, value_pair_ptr) -> ()
  *   properti DOM (checked/disabled/value/...); host menyesuaikan tipe.
+ * dom_get_value(node_id, out_ptr, out_cap) -> i32
+ *   baca properti value form; panjang byte ditulis, atau -1 bila node
+ *   tidak ada/bukan field ber-value.
  * dom_append(parent_id, child_id) -> ()
  * dom_insert_before(parent_id, child_id, ref_id) -> ()
  * dom_remove(node_id) -> ()
