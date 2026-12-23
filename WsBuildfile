@@ -4,7 +4,7 @@ use workspace hybrid
 projects.rupamod as mod
 
 # Daftar project
-projects = bade, core, rupamod, multimedia, codegen
+projects = bade, core, rupamod, multimedia, codegen, host
 
 # Pengaturan global
 flags = Wall, Wextra, MMD, MP, O2
@@ -79,6 +79,15 @@ mmout.binary = false
 mmout.libraryName = multimedia
 mmout.libraryStatic = true
 
+# F. host — generator runtime/web/host.js.template (C++, terpisah dari codegen C).
+# Keluaran: bin/host. Pakai: bin/host runtime/web/host.js.template --check include/runtime/wasm/host.h
+host.sources = src
+host.lang = cpp
+host.std = c++17
+host.compiler = g++, clang++
+host.output as hostout
+hostout.binary = true
+
 # E. codegen — implementasi backend IR: C native + WASM (Track A: C->wasm32-wasi,
 # Track B: encoder mandiri). Sejajar core; core memanggilnya lewat header global
 # include/compiler/codegen/.
@@ -107,3 +116,6 @@ release.optimize = true
 release.format = deb
 release.checksum = sha256
 release.deb.install_prefix = /usr/local
+
+# logging
+log = true

@@ -1,0 +1,162 @@
+// Entry client WASM TodoMVC (hydrate DOM hasil SSR).
+// File ini dikompilasi ke dist/app.wasm oleh `rupa go dev/build` bila ada.
+// DOM statis sudah dibuat server dari res/page.rpx; di sini hanya mencari
+// elemen lewat marker `@nama`, memasang event, dan memperbarui daftar.
+import dom from rupa.dom
+
+state = {
+  nextId: 1,
+  filter: "all",
+  items: []
+}
+
+matches(item, filter) {
+  if filter == "active" {
+    return !item.done
+  }
+  if filter == "done" {
+    return item.done
+  }
+  return true
+}
+
+visibleItems() {
+  out = []
+  items = state.items
+  i = 0
+  while i < len(items) {
+    item = items[i]
+    if matches(item, state.filter) {
+      if item.done {
+        out[len(out)] = { id: item.id, text: item.text, done: true, cls: "todo done", label: "Batal" }
+      } else {
+        out[len(out)] = { id: item.id, text: item.text, done: false, cls: "todo", label: "Selesai" }
+      }
+    }
+    i = i + 1
+  }
+  return out
+}
+
+openCount() {
+  open = 0
+  items = state.items
+  i = 0
+  while i < len(items) {
+    if !items[i].done {
+      open = open + 1
+    }
+    i = i + 1
+  }
+  return open
+}
+
+render() {
+  dom.clear("@todos")
+  vis = visibleItems()
+  i = 0
+  while i < len(vis) {
+    item = vis[i]
+    li = dom.create("li")
+    dom.attrNode(li, "class", item.cls)
+    span = dom.create("span")
+    dom.textNode(span, item.text)
+    dom.appendNode(li, span)
+
+    todoId = item.id
+    tbtn = dom.create("button")
+    dom.attrNode(tbtn, "class", "small")
+    dom.textNode(tbtn, item.label)
+    dom.onNode(tbtn, "click", () => toggleId(todoId))
+    dom.appendNode(li, tbtn)
+
+    dbtn = dom.create("button")
+    dom.attrNode(dbtn, "class", "small danger")
+    dom.textNode(dbtn, "Hapus")
+    dom.onNode(dbtn, "click", () => removeTodo(todoId))
+    dom.appendNode(li, dbtn)
+
+    dom.append("@todos", li)
+    i = i + 1
+  }
+  dom.text("@open", openCount())
+}
+
+toggleId(id) {
+  items = state.items
+  i = 0
+  while i < len(items) {
+    item = items[i]
+    if item.id == id {
+      if item.done {
+        item.done = false
+      } else {
+        item.done = true
+      }
+    }
+    i = i + 1
+  }
+  render()
+}
+
+removeTodo(id) {
+  items = state.items
+  next = []
+  i = 0
+  while i < len(items) {
+    item = items[i]
+    if item.id != id {
+      next[len(next)] = item
+    }
+    i = i + 1
+  }
+  state.items = next
+  render()
+}
+
+addNew() {
+  text = dom.value("@new-todo")
+  if isNull(text) {
+    return
+  }
+  if len(text) == 0 {
+    return
+  }
+  id = state.nextId
+  state.nextId = id + 1
+  items = state.items
+  items[len(items)] = { id: id, text: text, done: false }
+  dom.prop("@new-todo", "value", "")
+  dom.focus("@new-todo")
+  render()
+}
+
+clearDone() {
+  items = state.items
+  next = []
+  i = 0
+  while i < len(items) {
+    item = items[i]
+    if !item.done {
+      next[len(next)] = item
+    }
+    i = i + 1
+  }
+  state.items = next
+  render()
+}
+
+setFilter(name) {
+  state.filter = name
+  render()
+}
+
+// DOM hasil SSR sudah ada: hydrate = pasang event + render daftar awal.
+dom.hydrate()
+dom.on("@add", "click", () => addNew())
+dom.on("@filter-all", "click", () => setFilter("all"))
+dom.on("@filter-active", "click", () => setFilter("active"))
+dom.on("@filter-done", "click", () => setFilter("done"))
+dom.on("@clear", "click", () => clearDone())
+render()
+print("todo hydrate siap\n")

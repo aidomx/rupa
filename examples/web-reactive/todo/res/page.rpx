@@ -1,0 +1,37 @@
+<!-- Halaman SSR TodoMVC. Dirender server lewat rupa.view (renderDocument).
+     Marker id="@nama" dipakai client WASM untuk hydrate DOM yang sudah ada. -->
+<html id="@page" lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <title>TodoMVC Rupa</title>
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+<main id="app">
+  <h1>TodoMVC Rupa</h1>
+
+  <div class="row">
+    <input id="@new-todo" type="text" placeholder="Apa yang perlu dikerjakan?">
+    <button id="@add" type="button">Tambah</button>
+  </div>
+
+  <div class="filters">
+    <button id="@filter-all" class="small" type="button">Semua</button>
+    <button id="@filter-active" class="small" type="button">Aktif</button>
+    <button id="@filter-done" class="small" type="button">Selesai</button>
+  </div>
+
+  <ul id="@todos" class="todos">
+    <li id="@todoRow" repeat="items" class="todo"><span>{{item.text}}</span></li>
+  </ul>
+
+  <div class="footer">
+    <p class="muted">Sisa: <span id="@open">{{open}}</span></p>
+    <button id="@clear" class="small danger" type="button">Hapus selesai</button>
+  </div>
+</main>
+<script type="module" src="/__rupa/rupa-host.js"></script>
+</body>
+</html>

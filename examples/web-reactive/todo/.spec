@@ -13,4 +13,6 @@ settings: { host: "127.0.0.1", port: 8081, protocol: http }
 hot.reload: true
 hot.list: [
   "app",
+  "res",
+  "serve.rp",
 ]

@@ -15,4 +15,9 @@ IRModule *rewrite(Node *n, int root, IRModule *ir);
 /* Peephole setelah rewrite: fusi biner + store (optimize.c). */
 void irOptimize(IRModule *module);
 
+/* Aktifkan resolusi modul stdlib `rupa.*` ke adapter WASM
+ * (`rupamod/<pkg>/wasm.rp`) selama rewrite. Thread-local: aman dipakai
+ * bersamaan dengan server SSR di thread lain. */
+void rewriteSetWasmStdlib(bool enabled);
+
 #endif

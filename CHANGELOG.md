@@ -5,6 +5,20 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased] — 2026-12-02
 
 ### Added
+- **SSR + hydrate WASM** — integrasi target WASM dengan sistem yang sudah
+  ada. Template `.rpx` dirender server lewat `rupa.view` + engine
+  `bade/src/rpx.c` (`renderDocument`/`renderAll`); WASM hanya hydrate DOM
+  yang sudah ada lewat `app/client.rp` dengan `import dom from rupa.dom`.
+  Adapter `rupamod/dom/wasm.rp` memetakan subset API `rupa.dom` ke builtin
+  host `dom*`; compiler WASM me-resolve `rupa.dom` ke adapter itu dan
+  menurunkan member call namespace (`dom.text(...)`) menjadi panggilan
+  langsung. Bridge menerjemahkan selector `@nama` menjadi `[id="@nama"]`
+  dan memuat manifest/wasm relatif terhadap `import.meta.url`. `rupa go
+  dev/build` mendeteksi `app/client.rp` + `serve.rp`: dev menjalankan SSR
+  server + watcher/reload (build id dev ikut hash sumber `.rp/.rpx/spec`),
+  build menulis halaman SSR lalu menyalin wasm/manifest ke `dist/__rupa/`.
+  Demo `examples/web-reactive/todo` dimigrasi ke SSR + hydrate (hapus
+  compiler template client `wasm_rpx.c` dan `res/view/app.rpx`).
 
 - **Auto reload browser di `rupa go dev` tanpa `serve.rp`** — dev server
   default (dipakai proyek SSR/statis seperti `examples/todos`) kini

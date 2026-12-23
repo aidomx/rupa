@@ -11,6 +11,9 @@ InterpreterResult interpretFunction(Node *node, AstNode *ast, RuntimeEnv *env,
                                     Error *error);
 InterpreterResult interpretCall(Node *node, AstNode *ast, RuntimeEnv *env,
                                 Error *error);
+/* Validasi hasil eksekusi function yang dipanggil langsung (construct
+ * deklarasi/new, lifecycle, page entry) terhadap return-type. */
+bool interpretCheckReturn(RuntimeFunction *fn, InterpreterResult r, Error *error);
 /* Panggil function value dari C (native module / callback). Function
  * Rupa dijalankan di frame baru dari closure-nya; FLOW_RETURN
  * dinormalkan menjadi nilai biasa. */
