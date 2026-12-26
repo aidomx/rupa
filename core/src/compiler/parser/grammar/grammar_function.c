@@ -178,6 +178,17 @@ int grammarParseFunction(Request *r, int a, int b, int limit, int *pos) {
     return id;
   }
 
+  /* Call statement `foo(...)` hanya sah bila call menutup seluruh statement.
+   * Tanpa cek ini `f() == x ? a : b` dan `f().member()` ditelan sebagai call
+   * `f()` dan sisa baris hilang — mis. capture di examples/chess tidak
+   * tercatat karena baris `pieceColor(t) == "b" ? ... : ...` terpotong. */
+  int tail = c + 1;
+  while (tail < b &&
+         (grammarIsWhitespace(t, tail) || t->data[tail].type == COMMENT))
+    tail++;
+  if (tail != b)
+    return GRAMMAR_NO_MATCH;
+
   int id = createCall(r->node, name, ps, n);
   *pos = b;
   return id;

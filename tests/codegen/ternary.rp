@@ -1,0 +1,38 @@
+// Ternary standar: nilai then falsy tetap dipilih saat kondisi truthy,
+// dan cabang else hanya dievaluasi saat kondisi falsy.
+println(true ? 0 : 2)
+println(false ? 2 : 0)
+println(true ? "" : "x")
+println(false ? "x" : "")
+println(true ? false : true)
+println(false ? true : false)
+println(true ? [] : [1])
+println(false ? [] : [1])
+println(true ? null : 5)
+println(false ? 5 : null)
+
+// Sisi efek pada arm yang dipilih (array push hasilnya falsy/truthy).
+a = []
+cond = false
+cond ? a.push("T") : a.push("E")
+println(a)
+b = []
+cond = true
+cond ? b.push("T") : b.push("E")
+println(b)
+
+// Arrow/pipe: chip or-else dan cascade.
+c = []
+false -> c.push("T") | c.push("E")
+println(c)
+x = 0
+println(x > 2 -> "besar" | x == 0 -> "nol" | "lain")
+println(x > 2 | "a" | x == 0 | "b" | "c")
+
+// Regresi capture chess: statement diawali call, kedua arah push tercatat.
+capW = []
+capB = []
+id = (p) => p
+id("b") == "b" ? capW.push("P") : capB.push("P")
+id("w") == "b" ? capW.push("P") : capB.push("P")
+println(capW, capB)

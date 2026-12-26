@@ -1,0 +1,31 @@
+// Differential WASM: ternary standar (? :), arrow (-> |), dan pipe (|).
+// Nilai then falsy tidak boleh jatuh ke else; arm terpilih dievaluasi
+// sekali walau hasilnya berupa pemanggilan method (array push).
+println(true ? 0 : 2)
+println(false ? 2 : 0)
+println(true ? "" : "x")
+println(false ? "x" : "")
+println(true ? false : true)
+println(false ? true : false)
+println(true ? [] : [1])
+println(false ? [] : [1])
+println(true ? null : 5)
+println(false ? 5 : null)
+
+a = []
+cond = false
+cond ? println("T") : println("E")
+cond = true
+cond ? println("T") : println("E")
+c = []
+false -> println("T") | println("E")
+println(c)
+x = 0
+println(x > 2 -> "besar" | x == 0 -> "nol" | "lain")
+println(x > 2 | "a" | x == 0 | "b" | "c")
+println(x > 5 ? "besar" : x < 0 ? "neg" : "nol")
+
+// Statement diawali call: kedua arah ternary terbaca utuh.
+id = (p) => p
+id("b") == "b" ? println("P") : println("N")
+id("w") == "b" ? println("P") : println("N")

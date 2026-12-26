@@ -512,28 +512,41 @@ IRValue *buildNode(IRBuilder *b, int id) {
       irEmit(b->block, irStore(res, irNull(nullType())));
       irEmit(b->block, irBranch(truthy, thenBlock, elseBlock));
 
+      /* Kondisi truthy: hanya lengan then (segs[0]) yang dievaluasi dan
+       * dikembalikan apa adanya (termasuk nilai falsy), tanpa menyentuh
+       * rantai fallback/else. */
       b->block = thenBlock;
-      IRValue *tv = buildNode(b, a->then.result);
+      IRValue *tv = nseg > 0 ? buildNode(b, segs[0]) : irNull(nullType());
       irEmit(b->block, irStore(res, tv ? tv : irNull(nullType())));
       irEmit(b->block, irJump(endBlock));
 
+      /* Kondisi falsy: rantai fallback dievaluasi lazy; nilai truthy
+       * pertama menang, segmen terakhir dikembalikan apa adanya. */
       b->block = elseBlock;
-      irEmit(b->block, irStore(res, irNull(nullType())));
-      for (int i = 1; i < nseg; i++) {
-        IRValue *fbv = buildNode(b, segs[i]);
-        IRBlock *okBlock = newBlock(b, "then.ok");
-        IRBlock *nextBlock = newBlock(b, "then.next");
-        IRValue *truthyFb = irTemp(boolType());
-        IRValue *notFb = irTemp(boolType());
-        irEmit(b->block, irUnary(IR_NOT, notFb, fbv));
-        irEmit(b->block, irUnary(IR_NOT, truthyFb, notFb));
-        irEmit(b->block, irStore(res, fbv ? fbv : irNull(nullType())));
-        irEmit(b->block, irBranch(truthyFb, okBlock, nextBlock));
-        b->block = okBlock;
+      if (nseg <= 1) {
+        irEmit(b->block, irStore(res, irNull(nullType())));
         irEmit(b->block, irJump(endBlock));
-        b->block = nextBlock;
+      } else {
+        for (int i = 1; i < nseg; i++) {
+          IRValue *fbv = buildNode(b, segs[i]);
+          if (i == nseg - 1) {
+            irEmit(b->block, irStore(res, fbv ? fbv : irNull(nullType())));
+            irEmit(b->block, irJump(endBlock));
+            break;
+          }
+          IRBlock *okBlock = newBlock(b, "then.ok");
+          IRBlock *nextBlock = newBlock(b, "then.next");
+          IRValue *truthyFb = irTemp(boolType());
+          IRValue *notFb = irTemp(boolType());
+          irEmit(b->block, irUnary(IR_NOT, notFb, fbv));
+          irEmit(b->block, irUnary(IR_NOT, truthyFb, notFb));
+          irEmit(b->block, irBranch(truthyFb, okBlock, nextBlock));
+          b->block = okBlock;
+          irEmit(b->block, irStore(res, fbv ? fbv : irNull(nullType())));
+          irEmit(b->block, irJump(endBlock));
+          b->block = nextBlock;
+        }
       }
-      irEmit(b->block, irJump(endBlock));
 
       b->block = endBlock;
       return res;
@@ -645,6 +658,13 @@ IRValue *buildNode(IRBuilder *b, int id) {
 
       b->block = takeBlock;
       IRValue *val = buildNode(b, segs[i + 1]);
+      IRValue *valNot = irTemp(boolType());
+      IRValue *valTruthy = irTemp(boolType());
+      irEmit(b->block, irUnary(IR_NOT, valNot, val));
+      irEmit(b->block, irUnary(IR_NOT, valTruthy, valNot));
+      IRBlock *keepBlock = newBlock(b, "pipe.keep");
+      irEmit(b->block, irBranch(valTruthy, keepBlock, nextBlock));
+      b->block = keepBlock;
       irEmit(b->block, irStore(res, val ? val : irNull(nullType())));
       irEmit(b->block, irJump(endBlock));
 

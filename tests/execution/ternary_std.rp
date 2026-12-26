@@ -25,3 +25,13 @@ assertEq(n % 2 == 0 ? "genap" : "ganjil", "ganjil")
 // Dalam interpolasi / pemakaian langsung
 v = n > 0 ? 10 : -10
 assertEq(v + 5, 15)
+
+// Expression statement yang diawali call: ternary tidak boleh terpotong
+// menjadi call saja (regresi capture examples/chess).
+seen = []
+id = (x) => x
+id("b") == "b" ? seen.push("P") : seen.push("N")
+assertEq(seen, ["P"])
+seen = []
+id("w") == "b" ? seen.push("P") : seen.push("N")
+assertEq(seen, ["N"])
