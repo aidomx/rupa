@@ -56,7 +56,7 @@ sudo apt install build-essential libssl-dev ccache gdb
 
 ## Library yang digunakan
 
-Proses link yang dijalankan satria (sesuai `Buildfile`) menggunakan empat library sistem:
+Proses link yang dijalankan satria (sesuai `Buildfile or WsBuildfile`) menggunakan empat library sistem:
 
 | Library                                  | Fungsi                                                                    |
 | ---------------------------------------- | ------------------------------------------------------------------------- |
@@ -77,10 +77,10 @@ git clone https://github.com/aidomx/rupa.git
 cd rupa
 ```
 
-Build menggunakan satria. Konfigurasi build dibaca dari `Buildfile` di root project:
+Build menggunakan satria. Konfigurasi build dibaca dari `WsBuildfile` di root project:
 
 ```bash
-satria
+satria -w -j4
 ```
 
 satria memilih compiler yang tersedia (`gcc`/`clang`), mengompilasi seluruh source di `src/`, menyiapkan `compile_commands.json`, dan menulis binary ke:
