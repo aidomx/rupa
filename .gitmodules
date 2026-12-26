@@ -1,9 +1,3 @@
-[submodule "bade"]
-	path = bade
-	url = git@github.com:aidomx/bade.git
-[submodule "core"]
-	path = core
-	url = git@github.com:aidomx/core.git
 [submodule "rupadocs"]
 	path = rupadocs
 	url = git@github.com:aidomx/rupadocs.git
