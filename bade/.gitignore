@@ -1,0 +1,8 @@
+bin
+build
+compile*.json
+dist
+lib
+modules
+.satria
+*.bak
