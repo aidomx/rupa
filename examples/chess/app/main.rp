@@ -1,0 +1,28 @@
+// Entry server catur (SSR).
+// Halaman dirender lewat rupa.view + engine .rpx yang sudah ada.
+// Interaksi dan hydrate ada di app/client.rp (dikompilasi ke WASM).
+import datetime from rupa
+import resources as r, renderDocument from rupa.view
+import chess from @chess
+
+// Papan awal untuk SSR. Client memakai state-nya sendiri setelah hydrate.
+pub page() {
+  g = chess.newGame()
+  chess.refreshStatus(g)
+  deadline = datetime.nowMs() + 300000
+  return renderDocument(r.id.page, {
+    squares: chess.boardCells(g, false),
+    statusTitle: g.statusTitle,
+    statusText: g.statusText,
+    capW: "",
+    capB: "",
+    clockW: chess.clockText(deadline),
+    clockB: chess.clockText(deadline),
+    autoLabel: "Komputer: Nyala",
+    moves: []
+  })
+}
+
+pub main() {
+  return page()
+}

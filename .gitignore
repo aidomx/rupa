@@ -35,7 +35,14 @@ todos
 # Example app by rupa language
 examples/*
 !.gitignore
+!examples/calculator
+!examples/calc_v2
+!examples/classweb
+!examples/reactive
+!examples/search
+!examples/todos
 !examples/web-reactive
+!examples/chess
 
 # Experiment by rupa language
 experiment/*

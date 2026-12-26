@@ -1,0 +1,274 @@
+// Entry client WASM catur (hydrate DOM hasil SSR).
+// File ini dikompilasi ke dist/app.wasm oleh `rupa go dev/build` bila ada.
+// DOM papan sudah dibuat server dari res/page.rpx; di sini hanya mencari
+// kotak lewat marker `@sq<index>`, memasang event, dan memperbarui tampilan.
+import dom from rupa.dom
+import chess from ../engine
+
+const TURN_MS = 300000  // 5 menit per sisi
+const TICK_MS = 1000
+
+game = chess.newGame()
+ui = {
+  flipped: false,
+  auto: true,
+  wLeft: TURN_MS,
+  bLeft: TURN_MS,
+  active: "w",
+  deadline: 0,
+  running: false,
+  tickId: -1,
+  pcId: -1
+}
+
+/* Posisi tampilan ke indeks papan. Non-flip: putih di bawah (a8 dulu). */
+seatAt(pos) {
+  return ui.flipped ? pos : 63 - pos
+}
+
+showPromo() {
+  hidden = !isNull(game.promotion) ? false : true
+  dom.prop("@promo", "hidden", hidden)
+}
+
+renderMoves() {
+  dom.clear("@moves")
+  lines = chess.moveLines(game)
+  for i < len(lines) {
+    li = dom.create("li")
+    dom.textNode(li, lines[i])
+    dom.append("@moves", li)
+  }
+}
+
+/* ==================== Jam catur (rupa.moment) ==================== */
+
+resetClock() {
+  ui.wLeft = TURN_MS
+  ui.bLeft = TURN_MS
+  ui.active = game.turn
+  ui.deadline = nowMs() + TURN_MS
+  ui.running = true
+}
+
+leftOf(side) {
+  if ui.running && ui.active == side {
+    left = ui.deadline - nowMs()
+    if left < 0 { left = 0 }
+    return left
+  }
+  if side == "w": return ui.wLeft
+  return ui.bLeft
+}
+
+deadlineOf(side) {
+  if ui.running && ui.active == side { return ui.deadline }
+  return nowMs() + leftOf(side)
+}
+
+commitActive() {
+  if !ui.running: return
+  left = ui.deadline - nowMs()
+  if left < 0 { left = 0 }
+  if ui.active == "w" {
+    ui.wLeft = left
+  } else {
+    ui.bLeft = left
+  }
+}
+
+resumeClock() {
+  if chess.isGameOver(game) {
+    ui.running = false
+    return
+  }
+  ui.active = game.turn
+  left = ui.active == "w" ? ui.wLeft : ui.bLeft
+  ui.deadline = nowMs() + left
+  ui.running = true
+}
+
+/* Samakan jam dengan giliran/status permainan saat ini. */
+syncClock() {
+  if chess.isGameOver(game) {
+    if ui.running { commitActive() }
+    ui.running = false
+    return
+  }
+  if !ui.running || ui.active != game.turn {
+    if ui.running { commitActive() }
+    resumeClock()
+  }
+}
+
+renderClocks() {
+  dom.text("@clockW", chess.clockText(deadlineOf("w")))
+  dom.text("@clockB", chess.clockText(deadlineOf("b")))
+  clsW = "Clock"
+  if ui.running && ui.active == "w" { clsW = "Clock Active" }
+  clsB = "Clock"
+  if ui.running && ui.active == "b" { clsB = "Clock Active" }
+  dom.attr("@clockWBox", "class", clsW)
+  dom.attr("@clockBBox", "class", clsB)
+}
+
+/* ==================== Komputer (autoplay) ==================== */
+
+cancelComputer() {
+  if ui.pcId >= 0 {
+    timerClear(ui.pcId)
+    ui.pcId = -1
+  }
+}
+
+scheduleComputer() {
+  if !ui.auto: return
+  if chess.isGameOver(game): return
+  if game.turn != "b": return
+  if game.promotion != null: return
+  if ui.pcId >= 0: return
+  ui.pcId = timerSet(450, pcHandler)
+}
+
+computerTurn() {
+  ui.pcId = -1
+  if !ui.auto: return
+  if chess.isGameOver(game): return
+  if game.turn != "b": return
+  if game.promotion != null: return
+  chess.computerMove(game)
+  render()
+}
+
+toggleAuto() {
+  ui.auto = !ui.auto
+  if !ui.auto { cancelComputer() }
+  render()
+}
+
+/* ==================== Render ==================== */
+
+render() {
+  syncClock()
+  for 64 {
+    n = seatAt(i)
+    target = "@sq" + toString(n)
+    dom.text(target, chess.pieceGlyph(game.board[n]))
+    dom.attr(target, "class", chess.cellClass(game, n))
+  }
+  dom.text("@statusTitle", game.statusTitle)
+  dom.text("@statusText", game.statusText)
+  dom.text("@capW", chess.capturedText(game.capturedByWhite, "b"))
+  dom.text("@capB", chess.capturedText(game.capturedByBlack, "w"))
+  renderMoves()
+  showPromo()
+  renderClocks()
+  label = "Komputer: Mati"
+  if ui.auto { label = "Komputer: Nyala" }
+  dom.text("@auto", label)
+  scheduleComputer()
+}
+
+/* Urutkan ulang kotak di DOM saat papan diputar. */
+applyOrder() {
+  board = dom.query("@board")
+  for 64 {
+    n = seatAt(i)
+    dom.appendNode(board, dom.query("@sq" + toString(n)))
+  }
+}
+
+select(idx) {
+  if ui.auto && game.turn == "b": return
+  chess.selectSquare(game, idx)
+  render()
+}
+
+promote(kind) {
+  chess.finishPromotion(game, kind)
+  render()
+}
+
+newMatch() {
+  cancelComputer()
+  chess.reset(game)
+  resetClock()
+  render()
+}
+
+undo() {
+  wasTimeout = game.status == "timeout"
+  cancelComputer()
+  commitActive()
+  chess.undoMove(game)
+  if ui.auto && game.turn == "b" && len(game.undo) > 0 {
+    chess.undoMove(game)
+  }
+  if wasTimeout {
+    ui.wLeft = TURN_MS
+    ui.bLeft = TURN_MS
+  }
+  resumeClock()
+  render()
+}
+
+flip() {
+  ui.flipped = !ui.flipped
+  applyOrder()
+  render()
+}
+
+cancelPromo() {
+  chess.cancelPromotion(game)
+  render()
+}
+
+/* Tick jam tiap detik; cek waktu habis dan jadwalkan tick berikutnya. */
+tick() {
+  if ui.running && !chess.isGameOver(game) {
+    if ui.deadline - nowMs() <= 0 {
+      loser = ui.active
+      if loser == "w" {
+        ui.wLeft = 0
+      } else {
+        ui.bLeft = 0
+      }
+      ui.running = false
+      cancelComputer()
+      chess.flagTimeout(game, loser)
+      render()
+    }
+  }
+  renderClocks()
+  ui.tickId = timerSet(TICK_MS, tickHandler)
+}
+
+// DOM hasil SSR sudah ada: hydrate = pasang event + render state awal.
+dom.hydrate()
+dom.on("@new", "click", () => newMatch())
+dom.on("@undo", "click", () => undo())
+dom.on("@flip", "click", () => flip())
+dom.on("@auto", "click", () => toggleAuto())
+dom.on("@promoQ", "click", () => promote("Q"))
+dom.on("@promoR", "click", () => promote("R"))
+dom.on("@promoB", "click", () => promote("B"))
+dom.on("@promoN", "click", () => promote("N"))
+dom.on("@promoCancel", "click", () => cancelPromo())
+
+/* Factory: closure menangkap parameter `n` milik pemanggilan ini, jadi
+ * tiap kotak punya sel capture sendiri (closure di dalam loop akan berbagi
+ * satu variabel loop). */
+selectHandler(n) {
+  return () => select(n)
+}
+
+for 64: dom.on("@sq" + toString(i), "click", selectHandler(i))
+
+/* Closure handler timer dibuat sekali di awal (bukan di dalam tick). */
+tickHandler = () => tick()
+pcHandler = () => computerTurn()
+
+resetClock()
+render()
+ui.tickId = timerSet(TICK_MS, tickHandler)
+print("catur hydrate siap\n")

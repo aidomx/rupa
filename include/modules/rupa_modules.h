@@ -146,6 +146,10 @@ void printBuiltinsInit(RuntimeEnv *env);
 FILE *printStreamOf(RuntimeValue v);
 int printRenderArgs(RuntimeValue *args, int argc, RuntimeEnv *env, Error *error,
                     FILE *fallback, bool interp, bool *streamed);
+/* Capture output print stdout selama request dev agar access log bisa
+ * dicetak sebelum output handler. */
+void printCaptureBegin(void);
+char *printCaptureEnd(size_t *lenOut);
 
 /* Initialize blok ops contract (ccpy, cmove, cset) */
 void rupaMemoryInit(RuntimeEnv *env);

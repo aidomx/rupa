@@ -4,7 +4,72 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased] — 2026-12-02
 
+### Fixed
+- **`IR_CHECK` `T[]` pada handle mc/mcc** — nama struct tidak lagi
+  dipetakan menjadi `object[]`, jadi `Person[]` tetap memberi
+  `memoryHandleTypeCheck` ukuran elemen (`sizeof(Person)`) untuk adopsi
+  tipe handle. Tulis balik elemen struct (`arr[i].f = v` hasil lowering
+  index_get + member_set + index_set) kini menyalin byte dari view
+  bertipe sama di `memoryPtrAccess`. `tests/codegen/memory_typed_mc.rp`
+  lolos (codegen 22/22, wasm 22/22).
+
 ### Added
+- **`try`/`catch` di semua backend** — `NODE_TRY` di-lower menjadi
+  `IR_TRY_START`/`IR_TRY_END`/`IR_TRY_CATCH`.
+  Mesin IR memakai `tryStack` + `frameTryRecover`; backend C native memakai
+  state `RupaTry` per fungsi + dispatch error setelah tiap instruksi sehingga
+  sisa body try tidak jalan, dengan pesan TypeError/ReferenceError selaras
+  interpreter. `tests/wasm/unsupported.rp` kembali ke `new T(n)`.
+  `rupa test codegen` 22/22 hijau. Lihat entri async/await di bawah.
+
+- **Async/await di backend WASM & native C** — plain `await` diturunkan ke
+  opcode baru `IR_AWAIT` (nilai handle `{status,data,error}` dibuka menjadi
+  data/error; nilai non-handle dikembalikan apa adanya). Fungsi
+  `: promise`/`async` membungkus return/fallthrough menjadi handle SUCCESS
+  dan error body menjadi handle ERROR di backend C native, Track A
+  (`rt_promise_obj`/`rt_await`), dan Track B (`H_PROMISE`/`H_AWAIT`, helper
+  ke-80/79, `HELPER_COUNT` 81). `await` beropsi loader/timeout dan legacy
+  `async expr` tetap `IR_INTERP` dan ditolak jelas di WASM.
+  `tests/wasm/async_await.rp` kini differential (bukan expect-fail) dan lulus
+  identik di baseline/Track A/Track B. `rupa test wasm` 25/25 (24
+  differential + `unsupported.rp` expect-fail).
+
+- **`sizeof(Type)` di backend WASM** — nama tipe scalar, struct/class
+  terdaftar, nested struct, dan `T[]` di-lower menjadi konstanta angka
+  `IR_CONST` saat rewrite, memakai layout C-style yang sama dengan
+  interpreter (bukan ukuran sel WASM). `sizeof(handle)` tetap fallback
+  `IR_INTERP`. Uji differential baru `tests/wasm/sizeof.rp`;
+  `tests/wasm/unsupported.rp` dipindah ke `try`/`catch`.
+
+- **Fix cek parameter tipe di codegen C** — `IR_CHECK` dengan `funcName`
+  NULL dulu ditulis sebagai string kosong `""` oleh `cstr()`, sehingga
+  `rupa_check` menjalankan jalur return-type dan meloloskan `null`.
+  Sekarang memakai `cstrOpt()` yang menulis `NULL`, jadi parameter opsional
+  tetap divalidasi untuk argumen yang diberikan.
+- **Jam catur + autoplay komputer di `examples/chess`** — dua jam hitung
+  mundur 5 menit per sisi memakai `rupa.moment.getCountdown` (teks
+  `MM:SS`, pembulatan ke atas, sisi aktif disorot); waktu habis menandai
+  permainan selesai lewat `chess.flagTimeout`. Tombol "Komputer"
+  menyalakan/mematikan autoplay sisi Hitam (`chess.computerMove`: pilih
+  tangkapan bernilai tertinggi, promosi jadi ratu) dengan jeda 450 ms
+  lewat `timerSet`; Undo membatalkan balasan komputer sekaligus. Adapter
+  `rupamod/moment/wasm.rp` menyediakan `getCountdown` untuk timestamp
+  angka di target WASM memakai host `nowMs()` (parser tanggal string tetap
+  di modul interpreter). `HANDLER_POOL_BYTES` dinaikkan 16 KB → 256 KB
+  karena closure timer tick dibuat tiap detik.
+
+- **Helper string/array + modul namespace di backend WASM** — metode
+  `slice`/`lower`/`upper`/`trim`/`contains`/`startsWith`/`endsWith` (string)
+  dan `push`/`pop` (array) di-lower ke helper runtime WASM (helper 68–76)
+  sehingga tidak lagi jatuh ke `IR_INTERP`; builtin `len`, `isNull`,
+  `toNumber`, `toString` dikenali dari nama callee meski callee bertipe
+  fungsi. Import modul lokal kini menerima `import * as m from ./mod`,
+  `import m from ./index` untuk modul ber-`namespace`, serta re-export
+  `export * from ./file` (tingkat modul maupun di dalam blok `namespace`)
+  untuk target WASM; IR interpreter tetap memakai trampoline AST.
+  Contoh `examples/chess` (engine `@chess` + SSR + hydrate) kini lolos
+  `rupa go build` dan `rupa go dev`.
+
 - **SSR + hydrate WASM** — integrasi target WASM dengan sistem yang sudah
   ada. Template `.rpx` dirender server lewat `rupa.view` + engine
   `bade/src/rpx.c` (`renderDocument`/`renderAll`); WASM hanya hydrate DOM
@@ -273,6 +338,43 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   dan codegen C.
 
 ### Fixed
+
+- **Validasi anotasi parameter function + daftar type lengkap** — nama
+  tipe parameter yang tidak dikenal (mis. `any`) kini ditolak dengan
+  `TypeError` di interpreter dan IR; pseudo-type `Event`/`Input`/`promise`
+  tetap longgar. Parameter bersifat opsional: argumen yang tidak diberikan
+  diikat ke `null`, jadi `f(x: string); f()` sah (`x = null`), sementara
+  argumen yang diberikan tetap divalidasi termasuk `null` eksplisit
+  (`f(a: number, b: number)` dipanggil `f(1)` -> `b = null`; memanggil
+  `f(1, null)` tetap `TypeError: expected 'number', got 'null'`). Jalur
+  interpreter juga menyamakan validasi
+  anotasi dengan IR: nama tipe tak dikenal ditolak dan struct divalidasi
+  layout-nya. `rupadocs/res/syntax/annotation.md` memuat tabel lengkap
+  type yang didukung (termasuk `unknown`, `FILE`, `ptr`, `function`,
+  `null`, array, struct/class, `void`/`promise`, `Event`/`Input`).
+
+- **Write-back mutasi array dari dalam function** — `push`/`pop` pada
+  array milik scope induk kini menulis balik ke binding yang benar-benar
+  dibaca, bukan membuat shadow lokal di frame function. Ekspresi
+  `cond ? x.push(1) : y.push(2)` di dalam function mengubah array
+  pemiliknya (mis. `experiment/tern_in_func.rp` menghasilkan `x: 1, y: 0`),
+  termasuk lewat `if`, ternary, `pop`, dan field object bersarang; mutasi
+  variabel lokal tetap lokal. Regresi di `tests/execution/array_methods.rp`.
+
+- **Short-circuit `&&`/`||` di IR** — operand kanan sebelumnya ikut
+  dibangun di blok yang sama sebelum branch, sehingga efek samping
+  (`cond && arr.push(x)`) dan indeks (`inBoard(...) && board[...]`) tetap
+  dievaluasi walau sisi kiri sudah menentukan hasil. Sekarang operand
+  kanan dibangun di blok `log.rhs`, jadi short-circuit berlaku di
+  interpreter IR dan backend WASM. Ini memperbaiki langkah pion ilegal di
+  `examples/chess`: pion tidak lagi melompat ke kotak terisi untuk
+  menangkap bidak/ratu, dan pengecekan serangan tidak membaca kotak di
+  luar papan.
+
+- **Material tidak cukup di `examples/chess`** — `case kind` memakai pola
+  alternatif `|` yang di Rupa dibaca sebagai operator pipe, sehingga pion
+  dan ratu tidak dikenali dan posisi K+P atau K+Q dianggap seri. Diganti
+  dengan `if` eksplisit untuk P/R/Q dan N/B.
 
 - **`rupa go dev` tanpa `serve.rp` pada entry app-style** — eksekusi
   prototipe `main.rp` di awal mode dev sebelumnya menghentikan proses bila
@@ -1232,6 +1334,12 @@ got 'number'` (sebelumnya hanya `void` yang di-enforce). Validasi
 
 ### Fixed
 
+- **Blok akhir fungsi kosong tidak diberi `return`** — `buildFunctionDecl`
+  sekarang menambah `return null` juga saat blok terakhir kosong (mis.
+  `for 64 { ... }` di akhir fungsi). Sebelumnya backend WASM mengalirkan
+  blok kosong ke blok berikutnya dalam daftar (`loop.step`), sehingga
+  tombol "Putar" di `examples/chess` (`applyOrder`) macet karena loop tak
+  berujung.
 - **Bare `return` di akhir blok** gagal lex (`LexerError: incomplete or
 invalid input`) — bug pre-existing sejak sebelum perubahan ini:
   - Lexer (`construct.c`): newline saat `expectValue` setelah `return`

@@ -1,0 +1,11 @@
+// Builtin ctrl() di backend wasm (kode kontrol ASCII; null untuk input tidak valid).
+println(ctrl('C'))
+println(ctrl('c'))
+println(ctrl('@'))
+println(ctrl('['))
+println(ctrl('_'))
+println(ctrl('1'))
+println(ctrl("ab"))
+println(ctrl(""))
+println(ctrl(5))
+println(isNull(ctrl("1")))

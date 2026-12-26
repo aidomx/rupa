@@ -1,0 +1,42 @@
+import chess from ./engine
+
+g = chess.newGame()
+all = []
+i = 0
+while i < 64 {
+  piece = g.board[i]
+  if piece != "" && chess.pieceColor(piece) == "w" {
+    moves = chess.generateLegalMoves(g, i)
+    for m in moves { all.push(m) }
+  }
+  i += 1
+}
+println("initial legal=%d", len(all))
+chess.selectSquare(g, 12) // e2
+println("e2 legal=%d", len(g.legal))
+chess.selectSquare(g, 28) // e4
+println("turn=%s ep=%d moves=%d notation=%s status=%s", g.turn, g.ep, len(g.moves), g.moves[0], g.status)
+// black e7-e5: e7=52 e5=36
+chess.selectSquare(g, 52)
+chess.selectSquare(g, 36)
+println("turn=%s ep=%d epSquare=%s moves=%d", g.turn, g.ep, chess.squareName(g.ep), len(g.moves))
+// knight g1-f3: g1=6 f3=21
+chess.selectSquare(g, 6)
+println("g1 legal=%d", len(g.legal))
+chess.selectSquare(g, 21)
+println("turn=%s last=%s-%s", g.turn, chess.squareName(g.lastFrom), chess.squareName(g.lastTo))
+// undo
+chess.undoMove(g)
+println("after undo turn=%s moves=%d lastTo=%s", g.turn, len(g.moves), chess.squareName(g.lastTo))
+
+// Test checkmate: Fool's mate 1.f3 e5 2.g4 Qh4#
+m = chess.newGame()
+// f2-f3: f2=13 f3=21
+chess.selectSquare(m, 13); chess.selectSquare(m, 21)
+// e7-e5: e7=52 e5=36
+chess.selectSquare(m, 52); chess.selectSquare(m, 36)
+// g2-g4: g2=14 g4=30
+chess.selectSquare(m, 14); chess.selectSquare(m, 30)
+// Qd8-h4: d8=59 h4=31
+chess.selectSquare(m, 59); chess.selectSquare(m, 31)
+println("fools status=%s text=%s moves=%s", m.status, m.statusText, m.moves)

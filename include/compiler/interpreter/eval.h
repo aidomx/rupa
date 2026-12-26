@@ -31,6 +31,24 @@ InterpreterResult interpretObject(Node *node, AstNode *ast, RuntimeEnv *env,
                                   Error *error);
 InterpreterResult interpretMember(Node *node, AstNode *ast, RuntimeEnv *env,
                                   Error *error);
+InterpreterResult interpretMemberEx(Node *node, AstNode *ast, RuntimeEnv *env,
+                                    Error *error, RuntimeValue *baseOut,
+                                    const char **keyOut);
+InterpreterResult interpretSubscriptEx(Node *node, AstNode *ast, RuntimeEnv *env,
+                                       Error *error, RuntimeValue *targetOut,
+                                       RuntimeValue *indexOut);
+/* Kontaks penulisan balik untuk lvalue: identifier, member, atau subscript.
+ * Array disalin by value (items+length inline), jadi mutasi yang
+ * mengalokasi ulang buffer/panjang harus disimpan kembali ke pemilik. */
+typedef struct InterpreterWriteBack {
+  RuntimeValue parent;
+  RuntimeValue index;
+  const char *key;
+} InterpreterWriteBack;
+InterpreterResult interpretLValue(Node *node, int id, RuntimeEnv *env, Error *error,
+                                  InterpreterWriteBack *wb);
+void interpretLValueStore(Node *node, int id, RuntimeValue value,
+                          const InterpreterWriteBack *wb, RuntimeEnv *env, Error *error);
 InterpreterResult interpretAsync(Node *node, int id, AstNode *ast, RuntimeEnv *env,
                                   Error *error);
 InterpreterResult interpretAwait(Node *node, AstNode *ast, RuntimeEnv *env,

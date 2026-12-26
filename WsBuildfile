@@ -116,6 +116,3 @@ release.optimize = true
 release.format = deb
 release.checksum = sha256
 release.deb.install_prefix = /usr/local
-
-# logging
-log = true

@@ -156,11 +156,33 @@ extern uint32_t gWasmImportMap[IMP_COUNT];
 #define H_TONUM (gWasmImportBase + 65)
 #define H_TOSTR (gWasmImportBase + 66)
 #define H_DOM_VALUE (gWasmImportBase + 67)
-#define HELPER_COUNT 68
+/* Metode string/array di luar subset method interpreter. Diturunkan IR
+ * menjadi panggilan builtin ini (lihat rewrite_expr.c). */
+#define H_STR_SLICE (gWasmImportBase + 68)
+#define H_STR_LOWER (gWasmImportBase + 69)
+#define H_STR_UPPER (gWasmImportBase + 70)
+#define H_STR_TRIM (gWasmImportBase + 71)
+#define H_STR_CONTAINS (gWasmImportBase + 72)
+#define H_STR_STARTS (gWasmImportBase + 73)
+#define H_STR_ENDS (gWasmImportBase + 74)
+#define H_ARR_PUSH (gWasmImportBase + 75)
+#define H_ARR_POP (gWasmImportBase + 76)
+/* Error-state (maps/wasm-runtime-abi.md): global g_err = 0 (tidak ada error)
+ * atau pointer ke sel pesan yang disalin ke cell persisten. */
+#define G_ERR 6
+/* G_TRY (indeks 7): indeks blok catch + 1 saat region try aktif, 0 bila tidak. */
+#define G_TRY 7
+#define H_ERR_SET (gWasmImportBase + 77)
+#define H_ERR_TAKE (gWasmImportBase + 78)
+/* Async/await: H_AWAIT (dst, val)->() membuka handle status/data/error;
+ * H_PROMISE (dst, ok, dataPtr, errPtr)->() membangun handle promise. */
+#define H_AWAIT (gWasmImportBase + 79)
+#define H_PROMISE (gWasmImportBase + 80)
+#define HELPER_COUNT 81
 #define USER_BASE (gWasmImportBase + HELPER_COUNT)
 
 /* Tabel handler event di heap: dialokasikan saat domOn pertama. */
-#define HANDLER_POOL_BYTES 16384
+#define HANDLER_POOL_BYTES 262144
 
 #define TY_FD_WRITE 0
 #define TY_PROC_EXIT 1
@@ -199,7 +221,15 @@ typedef struct RtLayout {
   uint32_t addrErrNumber, lenErrNumber;
   uint32_t addrErrBoolean, lenErrBoolean;
   uint32_t addrErrString, lenErrString;
+  uint32_t addrErrNull, lenErrNull;
+  uint32_t addrErrArray, lenErrArray;
   uint32_t addrConstErr, lenConstErr;
+  uint32_t addrKeyStatus, lenKeyStatus;
+  uint32_t addrKeyData, lenKeyData;
+  uint32_t addrKeyError, lenKeyError;
+  uint32_t addrStatusSuccess, lenStatusSuccess;
+  uint32_t addrStatusError, lenStatusError;
+  uint32_t addrStatusAwait, lenStatusAwait;
   WBuf buffer; /* data mulai RUNTIME_BASE */
 } RtLayout;
 
@@ -399,12 +429,23 @@ void buildIndexGet(WBuf *b);
 void buildIndexSet(WBuf *b);
 void buildMemberGet(WBuf *b, RtLayout *rt);
 void buildMemberSet(WBuf *b);
+/* Metode string/array (helper murni, tanpa import host baru). */
+void buildStrSlice(WBuf *b);
+void buildStrCase(WBuf *b, bool lower);
+void buildStrTrim(WBuf *b);
+void buildStrMatch(WBuf *b, int mode);
+void buildArrPush(WBuf *b);
+void buildArrPop(WBuf *b);
 void buildRender(WBuf *b, RtLayout *rt);
 void buildTruthy(WBuf *b);
 void buildEq(WBuf *b);
 void emitCellToF64(WBuf *b, uint32_t ptrLocal);
 void buildCmp(WBuf *b);
 void buildAlloc(WBuf *b);
+void buildErrSet(WBuf *b);
+void buildErrTake(WBuf *b);
+void buildAwait(WBuf *b, RtLayout *rt);
+void buildPromise(WBuf *b, RtLayout *rt);
 void buildText(WBuf *b, RtLayout *rt);
 void emitIsNumericLocal(WBuf *b, uint32_t local);
 void buildAdd(WBuf *b);

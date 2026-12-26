@@ -1,0 +1,19 @@
+// async/await: fungsi `: promise` / `async` membungkus return jadi handle
+// {status, data, error}; await membuka field data/error handle.
+async getData() {
+  return {x: 0, y: 1}
+}
+
+h = getData()
+println(h.status)
+println(h.data.x, " ", h.data.y)
+println(await getData())
+
+answer(): promise {
+  return 42
+}
+a = answer()
+println(a.status)
+println(a.data)
+println(await answer())
+println(await 7)

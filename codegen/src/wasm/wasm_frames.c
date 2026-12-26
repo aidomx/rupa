@@ -148,7 +148,7 @@ void collectFrameFunc(FrameMap *m, IRFunction *fn, bool *ok) {
     for (IRInstruction *i = b->first; i; i = i->next) {
       collectFrameValue(m, i->result, ok);
       switch (i->op) {
-      case IR_CONST: case IR_LOAD: case IR_NEG: case IR_NOT:
+      case IR_CONST: case IR_LOAD: case IR_NEG: case IR_NOT: case IR_AWAIT:
         collectFrameValue(m, i->data.unary.value, ok);
         break;
       case IR_ADD: case IR_SUB: case IR_MUL: case IR_DIV: case IR_MOD:
@@ -229,7 +229,7 @@ void collectConstsFunc(ConstList *cl, IRFunction *fn) {
     for (IRInstruction *i = b->first; i; i = i->next) {
       collectConstsValue(cl, i->result);
       switch (i->op) {
-      case IR_CONST: case IR_LOAD: case IR_NEG: case IR_NOT:
+      case IR_CONST: case IR_LOAD: case IR_NEG: case IR_NOT: case IR_AWAIT:
         collectConstsValue(cl, i->data.unary.value);
         break;
       case IR_ADD: case IR_SUB: case IR_MUL: case IR_DIV: case IR_MOD:
@@ -343,7 +343,7 @@ void scanInstructionNames(IRInstruction *i, NameList *names,
   if (!i) return;
   addNamedValue(names, i->result);
   switch (i->op) {
-  case IR_CONST: case IR_LOAD: case IR_NEG: case IR_NOT:
+  case IR_CONST: case IR_LOAD: case IR_NEG: case IR_NOT: case IR_AWAIT:
     addNamedValue(names, i->data.unary.value);
     break;
   case IR_ADD: case IR_SUB: case IR_MUL: case IR_DIV: case IR_MOD:

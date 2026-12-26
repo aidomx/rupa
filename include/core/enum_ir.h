@@ -69,7 +69,16 @@ enum IROpcode {
    * module = binding pub saja bila file punya `pub`. */
   IR_MARK_PUB,
   /* Conversion */
-  IR_CAST
+  IR_CAST,
+  /* Try/catch. TRY_START = awal body (payload blok catch tujuan error),
+   * TRY_END = akhir body, TRY_CATCH = awal handler + bind pesan error
+   * ke variabel catch (payload nama, NULL = catch tanpa parameter). */
+  IR_TRY_START,
+  IR_TRY_END,
+  IR_TRY_CATCH,
+  /* Await handle async/promise: nilai = field data/error handle bila objek
+   * ber-field status SUCCESS/AWAIT/ERROR, selain itu nilai asli. */
+  IR_AWAIT
 };
 
 enum IRValueKind {

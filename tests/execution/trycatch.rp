@@ -9,7 +9,7 @@ try {
   msg = err
 }
 assertEq(reached, 0)
-assertEq(msg, "foo is not defined")
+assertEq(msg, "'foo' is not a function and cannot be called")
 
 // Program lanjut normal setelah catch.
 after = 0

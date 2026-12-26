@@ -21,6 +21,10 @@ Config {
 }
 
 // Struct with annotation
+Data {
+    id: number
+    value: string
+}
 data: Data = {
     id: 1,
     value: "test"

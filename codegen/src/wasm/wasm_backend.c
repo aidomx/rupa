@@ -615,6 +615,59 @@ static bool emitWholeModule(Cg *cg, CgErr *err, const char *sourcePath) {
     if (WASM_HOST_USED(IMP_DOM_GET_VALUE)) buildDomValue(&b); else opUnreachable(&b);
     addCodeBody(&code, &b, 2, 0); wbFree(&b);
   }
+  /* Metode string/array (urutan sama dengan macro H_*). */
+  {
+    WBuf b; wbInit(&b); buildStrSlice(&b);
+    addCodeBody(&code, &b, 7, 0); wbFree(&b);
+  }
+  {
+    WBuf b; wbInit(&b); buildStrCase(&b, true);
+    addCodeBody(&code, &b, 5, 0); wbFree(&b);
+  }
+  {
+    WBuf b; wbInit(&b); buildStrCase(&b, false);
+    addCodeBody(&code, &b, 5, 0); wbFree(&b);
+  }
+  {
+    WBuf b; wbInit(&b); buildStrTrim(&b);
+    addCodeBody(&code, &b, 7, 0); wbFree(&b);
+  }
+  {
+    WBuf b; wbInit(&b); buildStrMatch(&b, 0);
+    addCodeBody(&code, &b, 8, 0); wbFree(&b);
+  }
+  {
+    WBuf b; wbInit(&b); buildStrMatch(&b, 1);
+    addCodeBody(&code, &b, 8, 0); wbFree(&b);
+  }
+  {
+    WBuf b; wbInit(&b); buildStrMatch(&b, 2);
+    addCodeBody(&code, &b, 8, 0); wbFree(&b);
+  }
+  {
+    WBuf b; wbInit(&b); buildArrPush(&b);
+    addCodeBody(&code, &b, 7, 0); wbFree(&b);
+  }
+  {
+    WBuf b; wbInit(&b); buildArrPop(&b);
+    addCodeBody(&code, &b, 2, 0); wbFree(&b);
+  }
+  {
+    WBuf b; wbInit(&b); buildErrSet(&b);
+    addCodeBody(&code, &b, 1, 0); wbFree(&b);
+  }
+  {
+    WBuf b; wbInit(&b); buildErrTake(&b);
+    addCodeBody(&code, &b, 0, 0); wbFree(&b);
+  }
+  {
+    WBuf b; wbInit(&b); buildAwait(&b, &cg->rt);
+    addCodeBody(&code, &b, 3, 0); wbFree(&b);
+  }
+  {
+    WBuf b; wbInit(&b); buildPromise(&b, &cg->rt);
+    addCodeBody(&code, &b, 4, 0); wbFree(&b);
+  }
 
   /* Tabel tipe user dihitung di sini (sebelum code) agar call_indirect closure
    * bisa memakai indeks tipe yang sama dengan section type. */
@@ -933,6 +986,19 @@ static bool emitWholeModule(Cg *cg, CgErr *err, const char *sourcePath) {
     wbU32(&s, TY_TWO_I32_VOID);  /* tonum: (v, dst) */
     wbU32(&s, TY_TWO_I32_VOID);  /* tostr: (v, dst) */
     wbU32(&s, TY_TWO_I32_VOID);  /* dom_value: (dst, node) */
+    wbU32(&s, TY_FOUR_I32_VOID); /* str_slice: (dst, s, from, to) */
+    wbU32(&s, TY_TWO_I32_VOID);  /* str_lower: (dst, s) */
+    wbU32(&s, TY_TWO_I32_VOID);  /* str_upper: (dst, s) */
+    wbU32(&s, TY_TWO_I32_VOID);  /* str_trim: (dst, s) */
+    wbU32(&s, TY_THREE_I32_VOID);/* str_contains: (dst, s, sub) */
+    wbU32(&s, TY_THREE_I32_VOID);/* str_starts: (dst, s, sub) */
+    wbU32(&s, TY_THREE_I32_VOID);/* str_ends: (dst, s, sub) */
+    wbU32(&s, TY_THREE_I32_VOID);/* arr_push: (dst, arr, val) */
+    wbU32(&s, TY_TWO_I32_VOID);  /* arr_pop: (dst, arr) */
+    wbU32(&s, TY_ONE_I32_VOID);  /* err_set: (msg) */
+    wbU32(&s, TY_ONE_I32_VOID);  /* err_take: (dst) */
+    wbU32(&s, TY_TWO_I32_VOID);  /* await: (dst, val) */
+    wbU32(&s, TY_FOUR_I32_VOID); /* promise: (dst, ok, data, err) */
     fidx = 0;
     for (IRFunction *f = ir->first_function; f; f = f->next, fidx++)
       wbU32(&s, userTypes[(uint32_t)f->param_count]);
@@ -969,7 +1035,7 @@ static bool emitWholeModule(Cg *cg, CgErr *err, const char *sourcePath) {
   /* global section: g_sp, g_heap, g_env (environment closure aktif) */
   {
     WBuf s; wbInit(&s);
-    wbU32(&s, 6);
+    wbU32(&s, 8);
     wbByte(&s, 0x7f); wbByte(&s, 0x01);
     opI32Const(&s, STACK_BASE); opEnd(&s);
     wbByte(&s, 0x7f); wbByte(&s, 0x01);
@@ -984,6 +1050,12 @@ static bool emitWholeModule(Cg *cg, CgErr *err, const char *sourcePath) {
     /* 5: fd tujuan print (1=stdout, 2=stderr) — di-set sebelum H_PRINT */
     wbByte(&s, 0x7f); wbByte(&s, 0x01);
     opI32Const(&s, 1); opEnd(&s);
+    /* 6: g_err — error-state (0 = tidak ada), lihat maps/wasm-runtime-abi.md */
+    wbByte(&s, 0x7f); wbByte(&s, 0x01);
+    opI32Const(&s, 0); opEnd(&s);
+    /* 7: g_try — indeks blok catch + 1 (0 = tidak dalam try) */
+    wbByte(&s, 0x7f); wbByte(&s, 0x01);
+    opI32Const(&s, 0); opEnd(&s);
     wbSection(out, 6, &s);
   }
 

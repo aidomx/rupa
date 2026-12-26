@@ -1,0 +1,35 @@
+root: .
+name: your app name
+author: -
+version: "1.0"
+
+target: web
+wasm: false
+arch: unknown
+debug: true
+release: false
+domain: example.com
+settings: {
+  host: "127.0.0.1",
+  port: 8000,
+  protocol: "http",
+  dbhost: "127.0.0.1",
+  dbport: 5432,
+  dbname: "app",
+  dbuser: "-",
+  dbpass: "-",
+  secretKey: "-"
+}
+
+view.engine: rpx
+build: "{root}/dist"
+
+hot.reload: true
+hot.list: [
+  "app",
+  "serve.rp"
+]
+
+alias_paths: {
+  "@app": "{root}/app"
+}

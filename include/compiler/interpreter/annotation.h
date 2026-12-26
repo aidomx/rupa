@@ -1,6 +1,14 @@
 #pragma once
 #if defined(RUPA_PACKAGE_H)
 
+const char *annotationParamName(Node *node, int paramId);
+const char *paramTypeName(Node *node, int paramId);
+bool validateParamType(Node *node, int paramId, RuntimeValue value, Error *error);
+bool bindTypedParam(RuntimeEnv *env, Node *node, int paramId, RuntimeValue value,
+                    bool isConst, Error *error);
+bool bindMissingParams(RuntimeEnv *env, Node *node, const int *params, int paramLength,
+                       int provided, const bool *paramConst, Error *error);
+
 bool validateAnnotation(Node *node, int typeId, RuntimeValue value,
                         Error *error);
 bool validateTypeName(const char *type, RuntimeValue value, Error *error);

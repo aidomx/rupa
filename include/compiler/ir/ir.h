@@ -122,6 +122,12 @@ struct IRInstruction {
       IRValue *target; /* named value yang di-mark pub */
     } mark_pub;
     struct {
+      IRBlock *target; /* blok catch tujuan bila body try error */
+    } try_start;
+    struct {
+      char *name; /* variabel catch (NULL = catch tanpa parameter) */
+    } try_catch;
+    struct {
       IRValue *value;
       char *type;
       int nodeId; /* AST id assignment/annotation — view check pin family */
@@ -230,6 +236,10 @@ IRInstruction *irUnbind(IRValue *target, IRValue *condition);
 IRInstruction *irProbeAbsent(IRValue *result, IRValue *target);
 IRInstruction *irMarkPub(IRValue *target);
 IRInstruction *irCast(IRValue *result, IRValue *value, IRType *type);
+IRInstruction *irTryStart(IRBlock *catch_block);
+IRInstruction *irTryEnd(void);
+IRInstruction *irTryCatch(const char *name);
+IRInstruction *irAwait(IRValue *result, IRValue *value);
 IRInstruction *irCheck(IRValue *value, const char *type);
 IRInstruction *irCheckAt(IRValue *value, const char *type, int nodeId);
 

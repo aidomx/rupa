@@ -958,3 +958,30 @@ void buildToNum(WBuf *b) {
   opEnd(b);
   opEnd(b);
 }
+
+/* H_ERR_SET: (msg)->() — salin sel pesan ke cell persisten (H_ALLOC) lalu
+ * simpan pointer-nya di g_err. Sel asal boleh hilang setelah pemanggilan. */
+void buildErrSet(WBuf *b) {
+  const uint32_t cell = 1;
+  opI32Const(b, 16); opCall(b, H_ALLOC); opLocalSet(b, cell);
+  opLocalGet(b, cell); opLocalGet(b, 0); opLoadI32(b, 0); opStoreI32(b, 0);
+  opLocalGet(b, cell); opLocalGet(b, 0); opLoadI32(b, 4); opStoreI32(b, 4);
+  opLocalGet(b, cell); opLocalGet(b, 0); opLoadI64(b, 8); opStoreI64(b, 8);
+  opLocalGet(b, cell); opGlobalSet(b, G_ERR);
+}
+
+/* H_ERR_TAKE: (dst)->() — bila g_err ada: salin pesannya ke dst lalu kosongkan
+ * g_err; bila tidak: dst = null. */
+void buildErrTake(WBuf *b) {
+  opGlobalGet(b, G_ERR);
+  opIf(b, 0x40);
+  opLocalGet(b, 0); opGlobalGet(b, G_ERR); opLoadI32(b, 0); opStoreI32(b, 0);
+  opLocalGet(b, 0); opGlobalGet(b, G_ERR); opLoadI32(b, 4); opStoreI32(b, 4);
+  opLocalGet(b, 0); opGlobalGet(b, G_ERR); opLoadI64(b, 8); opStoreI64(b, 8);
+  opI32Const(b, 0); opGlobalSet(b, G_ERR);
+  opElse(b);
+  opLocalGet(b, 0); opI32Const(b, TAG_NULL); opStoreI32(b, 0);
+  opLocalGet(b, 0); opI32Const(b, 0); opStoreI32(b, 4);
+  opLocalGet(b, 0); opI64Const(b, 0); opStoreI64(b, 8);
+  opEnd(b);
+}

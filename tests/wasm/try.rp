@@ -1,0 +1,6 @@
+try {
+  test()
+  print(true)
+} catch(e) {
+  print(e)
+}

@@ -103,4 +103,40 @@ addOne(x) { return x + 1 }
 holder = { map: addOne, v: 1 }
 assertEq(holder.map(2), 3)
 
+// Mutasi array di dalam function menulis balik ke binding pemiliknya
+// (termasuk melalui ternary/if), bukan membuat shadow lokal.
+outer = []
+pick(cond) {
+  cond ? outer.push(1) : outer.push(2)
+}
+pick(true)
+assertEq(outer, [1])
+
+other = []
+pair(cond) {
+  cond ? outer.push(3) : other.push(9)
+}
+pair(false)
+assertEq(outer, [1])
+assertEq(other, [9])
+
+popped = [1, 2]
+take(cond) {
+  cond ? popped.pop() : popped.pop()
+}
+assertEq(take(true), 2)
+assertEq(popped, [1])
+
+// Mutasi lokal tetap lokal; nested object field ikut terlihat.
+pushLocal() {
+  inner = []
+  inner.push(7)
+  assertEq(inner, [7])
+}
+pushLocal()
+nested = { items: [] }
+addNested() { nested.items.push("a") }
+addNested()
+assertEq(nested.items, ["a"])
+
 print("array_methods: all assertions passed")

@@ -1,10 +1,9 @@
 // wasm: expect-fail
 // Fitur di luar subset backend WASM harus gagal dengan error jelas.
-// sizeof (layout memori struct) belum didukung di kedua backend WASM.
+// Alokasi ptr `new T(n)` (layout memori) belum didukung di kedua backend WASM.
 Point {
   x: number
   y: number
 }
 
-p = new Point()
-println(sizeof(Point))
+p = new Point(2)

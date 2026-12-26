@@ -1,0 +1,9 @@
+// Regresi: `if cond: return` (return telanjang di body colon-if) diikuti baris kosong
+// dulu membuat lexer menunggu input (LexerError). Harus berjalan: cetak 2 lalu 3.
+pub f(g) {
+  if g: return
+
+  println(2)
+  return 3
+}
+println(f(0))

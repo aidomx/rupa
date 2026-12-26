@@ -1,0 +1,22 @@
+// sizeof(Type) scalar/struct/array — di-lower menjadi konstanta angka.
+Point {
+  x: number
+  y: number
+}
+
+Mixed {
+  tag: boolean
+  score: number
+}
+
+Inner { x: number }
+Outer {
+  inner: Inner
+  y: number
+}
+
+println(sizeof(number), " ", sizeof(boolean), " ", sizeof(decimal), " ", sizeof(string), " ", sizeof(ptr))
+println(sizeof(Point), " ", sizeof(Mixed))
+println(sizeof(Inner), " ", sizeof(Outer))
+println(sizeof(number[]), " ", sizeof(Point[]))
+println(sizeof(Point) * 2 + 1)

@@ -1,0 +1,952 @@
+/*
+ * chess.rp — aturan catur murni Rupa (tanpa DOM/server).
+ *
+ * State adalah object biasa:
+ *   board[0..63]  index 0 = a1, 7 = h1, 56 = a8, 63 = h8
+ *   bidak         "wK"/"wQ"/... dan "bK"/"bQ"/...
+ *   turn          "w" | "b"
+ *
+ * Semua fungsi menerima object game dan mengubah field-nya di tempat,
+ * sehingga app/main.rp cukup memanggilnya lalu merender ulang papan.
+ */
+
+import getCountdown from rupa.moment
+
+const files = "abcdefgh"
+
+knightDf = [1, 2, 2, 1, -1, -2, -2, -1]
+knightDr = [2, 1, -1, -2, -2, -1, 1, 2]
+
+bishopDirs = [[1, 1], [1, -1], [-1, -1], [-1, 1]]
+rookDirs = [[1, 0], [-1, 0], [0, 1], [0, -1]]
+queenDirs = [[1, 1], [1, -1], [-1, -1], [-1, 1], [1, 0], [-1, 0], [0, 1], [0, -1]]
+
+/* ==================== Bidak & koordinat ==================== */
+
+pub startBoard() {
+  return [
+    "wR", "wN", "wB", "wQ", "wK", "wB", "wN", "wR",
+    "wP", "wP", "wP", "wP", "wP", "wP", "wP", "wP",
+    "", "", "", "", "", "", "", "",
+    "", "", "", "", "", "", "", "",
+    "", "", "", "", "", "", "", "",
+    "", "", "", "", "", "", "", "",
+    "bP", "bP", "bP", "bP", "bP", "bP", "bP", "bP",
+    "bR", "bN", "bB", "bQ", "bK", "bB", "bN", "bR"
+  ]
+}
+
+pub newGame() {
+  return {
+    board: startBoard(),
+    turn: "w",
+    selected: -1,
+    legal: [],
+    lastFrom: -1,
+    lastTo: -1,
+    castling: { wk: true, wq: true, bk: true, bq: true },
+    ep: -1,
+    halfmove: 0,
+    fullmove: 1,
+    capturedByWhite: [],
+    capturedByBlack: [],
+    moves: [],
+    undo: [],
+    flipped: false,
+    promotion: null,
+    checkSquare: -1,
+    status: "playing",
+    statusTitle: "Giliran Putih",
+    statusText: "Pilih bidak putih untuk memulai.",
+    notice: ""
+  }
+}
+
+pub pieceColor(piece) {
+  if piece == null || piece == "": return ""
+  return piece.slice(0, 1)
+}
+
+pieceKind(piece) {
+  if piece == null || piece == "": return ""
+  return piece.slice(1, 2)
+}
+
+colorName(color) { 
+  return color == "w" ? "Putih" : color == "b" ? "Hitam" : ""
+}
+
+opposite(color) {
+  return color == "w" ? "b" : "w"
+}
+
+pub squareFile(idx) {
+  return idx % 8
+}
+
+pub squareRank(idx) {
+  return (idx - (idx % 8)) / 8
+}
+
+pub squareName(idx) {
+  if idx < 0 || idx >= 64: return ""
+  f = squareFile(idx)
+  r = squareRank(idx)
+  return files.slice(f, f + 1) + toString(r + 1)
+}
+
+inBoard(file, rank) {
+  return file >= 0 && file < 8 && rank >= 0 && rank < 8
+}
+
+sqIndex(file, rank) {
+  return rank * 8 + file
+}
+
+cloneList(list) {
+  out = []
+  for item in list: out.push(item)
+  return out
+}
+
+listHas(list, value) {
+  for item in list {
+    if item == value: return true
+  }
+  return false
+}
+
+/* ==================== Serangan & status raja ==================== */
+
+/* Apakah kotak target diserang bidak warna byColor pada board? */
+isSquareAttacked(board, target, byColor) {
+  tf = squareFile(target)
+  tr = squareRank(target)
+
+  /* Pion: pion putih menyerang ke atas, jadi penyerang berada satu rank
+   * di bawah target; pion hitam sebaliknya. */
+  pr = tr - 1
+  if byColor == "b": pr = tr + 1
+  if inBoard(tf - 1, pr) && board[sqIndex(tf - 1, pr)] == byColor + "P" {
+    return true
+  }
+  if inBoard(tf + 1, pr) && board[sqIndex(tf + 1, pr)] == byColor + "P" {
+    return true
+  }
+
+  /* Kuda */
+  for 8 {
+    nf = tf + knightDf[i]
+    nr = tr + knightDr[i]
+    if inBoard(nf, nr) && board[sqIndex(nf, nr)] == byColor + "N" {
+      return true
+    }
+  }
+
+  /* Raja */
+  for df = -1;  df <= 1 {
+    for dr = -1; dr <= 1 {
+      if df != 0 || dr != 0 {
+        nf = tf + df
+        nr = tr + dr
+        if inBoard(nf, nr) && board[sqIndex(nf, nr)] == byColor + "K" {
+          return true
+        }
+      }
+    }
+  }
+
+  /* Benteng & ratu (garis lurus) */
+  for 4 {
+    cf = tf + rookDirs[i][0]
+    cr = tr + rookDirs[i][1]
+    while inBoard(cf, cr) {
+      piece = board[sqIndex(cf, cr)]
+      if piece != "" {
+        if pieceColor(piece) == byColor {
+          kind = pieceKind(piece)
+          return kind == "R" || kind == "Q"
+        }
+        break
+      }
+      cf += rookDirs[i][0]
+      cr += rookDirs[i][1]
+    }
+  }
+
+  /* Uskup & ratu (diagonal) */
+  for 4 {
+    cf = tf + bishopDirs[i][0]
+    cr = tr + bishopDirs[i][1]
+    while inBoard(cf, cr) {
+      piece = board[sqIndex(cf, cr)]
+      if piece != "" {
+        if pieceColor(piece) == byColor {
+          kind = pieceKind(piece)
+          return kind == "B" || kind == "Q"
+        }
+        break
+      }
+      cf += bishopDirs[i][0]
+      cr += bishopDirs[i][1]
+    }
+  }
+
+  return false
+}
+
+findKing(board, color) {
+  target = color + "K"
+  for 64 {
+    if board[i] == target: return i
+  }
+  return -1
+}
+
+boardInCheck(board, color) {
+  king = findKing(board, color)
+  return king < 0 ? false : isSquareAttacked(board, king, opposite(color))
+}
+
+pub inCheck(g, color) {
+  return boardInCheck(g.board, color)
+}
+
+/* ==================== Generator langkah ==================== */
+
+slideMoves(board, file, rank, color, dirs, out) {
+  for d in dirs {
+    cf = file + d[0]
+    cr = rank + d[1]
+    while inBoard(cf, cr) {
+      t = sqIndex(cf, cr)
+      target = board[t]
+      if target == "" {
+        out.push(t)
+      } else {
+        if pieceColor(target) != color {
+          out.push(t)
+        }
+        break
+      }
+      cf += d[0]
+      cr += d[1]
+    }
+  }
+  return out
+}
+
+pseudoMoves(g, from) {
+  board = g.board
+  piece = board[from]
+  out = []
+  if piece == "": return out
+  color = pieceColor(piece)
+  kind = pieceKind(piece)
+  file = squareFile(from)
+  rank = squareRank(from)
+  enemy = opposite(color)
+
+  if kind == "P" {
+    dir = 1
+    startRank = 1
+    if color == "b" {
+      dir = -1
+      startRank = 6
+    }
+    nextRank = rank + dir
+    if inBoard(file, nextRank) {
+      one = sqIndex(file, nextRank)
+      if board[one] == "" {
+        out.push(one)
+        if rank == startRank {
+          two = sqIndex(file, rank + dir * 2)
+          board[two] == "" && out.push(two)
+        }
+      }
+      cf = file - 1
+      if inBoard(cf, nextRank) {
+        t = sqIndex(cf, nextRank)
+        if board[t] != "" && pieceColor(board[t]) == enemy {
+          out.push(t)
+        } else if board[t] == "" && t == g.ep {
+          out.push(t)
+        }
+      }
+      cf = file + 1
+      if inBoard(cf, nextRank) {
+        t = sqIndex(cf, nextRank)
+        if board[t] != "" && pieceColor(board[t]) == enemy {
+          out.push(t)
+        } else if board[t] == "" && t == g.ep {
+          out.push(t)
+        }
+      }
+    }
+    return out
+  }
+
+  if kind == "N" {
+    for i = 0; i < 8 {
+      nf = file + knightDf[i]
+      nr = rank + knightDr[i]
+      if inBoard(nf, nr) {
+        t = sqIndex(nf, nr)
+        if board[t] == "" || pieceColor(board[t]) == enemy {
+          out.push(t)
+        }
+      }
+    }
+    return out
+  }
+
+
+  case kind {
+    "B": return slideMoves(board, file, rank, color, bishopDirs, out)
+    "R": return slideMoves(board, file, rank, color, rookDirs, out)
+    "Q": return slideMoves(board, file, rank, color, queenDirs, out)
+    "K": {
+      for df = -1; df <= 1 {
+        for dr = -1; dr <= 1 {
+          if df != 0 || dr != 0 {
+            nf = file + df
+            nr = rank + dr
+            if inBoard(nf, nr) {
+              t = sqIndex(nf, nr)
+              if board[t] == "" || pieceColor(board[t]) == enemy {
+                out.push(t)
+              }
+            }
+          }
+        }
+      }
+
+      /* Rokade: hak masih ada, jalur kosong, raja & kotak lintas tidak
+       * diserang. Kotak tujuan tetap disaring oleh isLegalMove(). */
+      if color == "w" && from == 4 {
+        if g.castling.wk && board[5] == "" && board[6] == "" && board[7] == "wR" {
+          if !isSquareAttacked(board, 4, "b") &&
+             !isSquareAttacked(board, 5, "b") &&
+             !isSquareAttacked(board, 6, "b") {
+            out.push(6)
+          }
+        }
+        if g.castling.wq && board[1] == "" && board[2] == "" && board[3] == "" && board[0] == "wR" {
+          if !isSquareAttacked(board, 4, "b") &&
+             !isSquareAttacked(board, 3, "b") &&
+             !isSquareAttacked(board, 2, "b") {
+            out.push(2)
+          }
+        }
+      }
+      if color == "b" && from == 60 {
+        if g.castling.bk && board[61] == "" && board[62] == "" && board[63] == "bR" {
+          if !isSquareAttacked(board, 60, "w") &&
+             !isSquareAttacked(board, 61, "w") &&
+             !isSquareAttacked(board, 62, "w") {
+            out.push(62)
+          }
+        }
+        if g.castling.bq && board[57] == "" && board[58] == "" && board[59] == "" && board[56] == "bR" {
+          if !isSquareAttacked(board, 60, "w") &&
+             !isSquareAttacked(board, 59, "w") &&
+             !isSquareAttacked(board, 58, "w") {
+            out.push(58)
+          }
+        }
+      }
+      return out
+    }
+  }
+  return out
+}
+
+/* Terapkan langkah ke salinan papan untuk menguji apakah raja sendiri
+ * tertinggal dalam serangan (termasuk rokade & en passant). */
+simulateBoard(g, from, to) {
+  board = cloneList(g.board)
+  piece = board[from]
+  color = pieceColor(piece)
+  kind = pieceKind(piece)
+  target = board[to]
+  board[from] = ""
+  board[to] = piece
+
+  if kind == "P" && target == "" && to == g.ep {
+    cap = to - 8
+    if color == "b": cap = to + 8
+    if cap >= 0 && cap < 64 {
+      if pieceColor(board[cap]) == opposite(color) && pieceKind(board[cap]) == "P" {
+        board[cap] = ""
+      }
+    }
+  }
+
+  if kind == "K" {
+    fFrom = squareFile(from)
+    fTo = squareFile(to)
+    rFrom = squareRank(from)
+    if fTo - fFrom == 2 {
+      board[sqIndex(7, rFrom)] = ""
+      board[sqIndex(5, rFrom)] = color + "R"
+    } else if fFrom - fTo == 2 {
+      board[sqIndex(0, rFrom)] = ""
+      board[sqIndex(3, rFrom)] = color + "R"
+    }
+  }
+
+  return board
+}
+
+isLegalMove(g, from, to) {
+  piece = g.board[from]
+  if piece == "": return false
+  color = pieceColor(piece)
+  testBoard = simulateBoard(g, from, to)
+  return !boardInCheck(testBoard, color)
+}
+
+pub generateLegalMoves(g, from) {
+  out = []
+  if from < 0 || from >= 64: return out
+  candidates = pseudoMoves(g, from)
+  for to in candidates {
+    if isLegalMove(g, from, to) {
+      out.push(to)
+    }
+  }
+  return out
+}
+
+hasAnyLegalMove(g, color) {
+  board = g.board
+  for 64 {
+    piece = board[i]
+    if piece != "" && pieceColor(piece) == color {
+      moves = generateLegalMoves(g, i)
+      if len(moves) > 0: return true
+    }
+  }
+  return false
+}
+
+insufficientMaterial(g) {
+  board = g.board
+  minor = 0
+  for 64 {
+    piece = board[i]
+    if piece != "" {
+      kind = pieceKind(piece)
+      /* `case` di Rupa tidak punya pola alternatif `|` (itu operator
+       * pipe). Pakai if agar P/R/Q dan N/B dikenali benar. */
+      if kind == "P" || kind == "R" || kind == "Q" { return false }
+      if kind == "N" || kind == "B" { minor += 1 }
+    }
+  }
+
+  return minor <= 1 ? true : false 
+}
+
+/* ==================== Status permainan ==================== */
+
+pub isGameOver(g) {
+  return g.status == "checkmate" || g.status == "stalemate" ||
+    g.status == "draw" || g.status == "timeout"
+}
+
+/* Akhiri permainan karena sisi loser kehabisan waktu. */
+pub flagTimeout(g, loser) {
+  g.status = "timeout"
+  g.statusTitle = "Waktu habis"
+  g.statusText = colorName(opposite(loser)) + " menang — " +
+    colorName(loser) + " kehabisan waktu."
+  g.checkSquare = -1
+  g.selected = -1
+  g.legal = []
+  g.promotion = null
+}
+
+pub refreshStatus(g) {
+  turn = g.turn
+  check = inCheck(g, turn)
+  checkSq = check ? findKing(g.board, turn) : -1
+  g.checkSquare = checkSq
+
+  hasMoves = hasAnyLegalMove(g, turn)
+  if !hasMoves {
+    if check {
+      winner = opposite(turn)
+      g.status = "checkmate"
+      g.statusTitle = "Skakmat"
+      g.statusText = "Skakmat — " + colorName(winner) + " menang."
+    } else {
+      g.status = "stalemate"
+      g.statusTitle = "Seri"
+      g.statusText = "Pat (stalemate) — tidak ada langkah sah."
+      g.checkSquare = -1
+    }
+    return
+  }
+
+  if g.halfmove >= 100 {
+    g.status = "draw"
+    g.statusTitle = "Seri"
+    g.statusText = "Aturan 50 langkah — permainan berakhir seri."
+    g.checkSquare = -1
+    return
+  }
+
+  if insufficientMaterial(g) {
+    g.status = "draw"
+    g.statusTitle = "Seri"
+    g.statusText = "Material tidak cukup untuk skakmat — seri."
+    g.checkSquare = -1
+    return
+  }
+
+  if check {
+    g.status = "check"
+    g.statusTitle = "Giliran " + colorName(turn)
+    g.statusText = "Skak! Selamatkan raja " + colorName(turn).lower() + "."
+  } else {
+    g.status = "playing"
+    g.statusTitle = "Giliran " + colorName(turn)
+    g.statusText = "Pilih bidak lalu kotak tujuan."
+  }
+}
+
+/* ==================== Snapshot & langkah ==================== */
+
+makeSnapshot(g) {
+  cas = g.castling
+  return {
+    board: cloneList(g.board),
+    turn: g.turn,
+    castling: { wk: cas.wk, wq: cas.wq, bk: cas.bk, bq: cas.bq },
+    ep: g.ep,
+    halfmove: g.halfmove,
+    fullmove: g.fullmove,
+    lastFrom: g.lastFrom,
+    lastTo: g.lastTo,
+    capturedByWhite: cloneList(g.capturedByWhite),
+    capturedByBlack: cloneList(g.capturedByBlack),
+    moves: cloneList(g.moves)
+  }
+}
+
+restoreSnapshot(g, snap) {
+  cas = snap.castling
+  g.board = cloneList(snap.board)
+  g.turn = snap.turn
+  g.castling = { wk: cas.wk, wq: cas.wq, bk: cas.bk, bq: cas.bq }
+  g.ep = snap.ep
+  g.halfmove = snap.halfmove
+  g.fullmove = snap.fullmove
+  g.lastFrom = snap.lastFrom
+  g.lastTo = snap.lastTo
+  g.capturedByWhite = cloneList(snap.capturedByWhite)
+  g.capturedByBlack = cloneList(snap.capturedByBlack)
+  g.moves = cloneList(snap.moves)
+}
+
+pub applyMove(g, from, to, promotion) {
+  board = cloneList(g.board)
+  piece = board[from]
+  if piece == "": return
+  color = pieceColor(piece)
+  kind = pieceKind(piece)
+  enemy = opposite(color)
+  target = board[to]
+  fFrom = squareFile(from)
+  rFrom = squareRank(from)
+  fTo = squareFile(to)
+  rTo = squareRank(to)
+
+  undos = g.undo
+  undos.push(makeSnapshot(g))
+  g.undo = undos
+
+  g.selected = -1
+  g.legal = []
+  g.promotion = null
+  g.notice = ""
+
+  isEp = false
+  if kind == "P" && target == "" && to == g.ep {
+    if fTo != fFrom {
+      isEp = true
+    }
+  }
+  isCastle = kind == "K" && (fTo - fFrom == 2 || fFrom - fTo == 2)
+  captureFlag = target != "" || isEp
+
+  capturedW = g.capturedByWhite
+  capturedB = g.capturedByBlack
+
+  /* Hak rokade hilang saat raja/rook bergerak atau rook sudut tertangkap. */
+  cas = {
+    wk: g.castling.wk,
+    wq: g.castling.wq,
+    bk: g.castling.bk,
+    bq: g.castling.bq
+  }
+
+  case piece {
+    "wK": {
+      cas.wk = false
+      cas.wq = false
+    }
+    "bK": {
+      cas.bk = false
+      cas.bq = false
+    }
+  }
+
+  /* Rook sudut bergerak atau tertangkap → hak rokade sisi itu hilang. */
+  if from == 0 || to == 0 { cas.wq = false }
+  if from == 7 || to == 7 { cas.wk = false }
+  if from == 56 || to == 56 { cas.bq = false }
+  if from == 63 || to == 63 { cas.bk = false }
+
+  board[from] = ""
+  if target != "" {
+    pieceColor(target) == "b" ? capturedW.push(pieceKind(target)) : capturedB.push(pieceKind(target))
+  }
+  if isEp {
+    cap = to - 8
+    if color == "b": cap = to + 8
+    board[cap] = ""
+    color == "w" ? capturedW.push("P") : capturedB.push("P")
+  }
+
+  isPromotion = false
+  if kind == "P" {
+    isPromotion = color == "w" && rTo == 7 ? true : color == "b" && rTo == 0 ? true : isPromotion 
+  }
+
+  placed = piece
+  promoChosen = ""
+  if isPromotion {
+    promoChosen = promotion
+    if promoChosen == null || promoChosen == "": promoChosen = "Q"
+    placed = color + promoChosen
+  }
+  board[to] = placed
+
+  if isCastle {
+    rankBase = rFrom * 8
+    if fTo == 6 {
+      board[rankBase + 7] = ""
+      board[rankBase + 5] = color + "R"
+    } else {
+      board[rankBase + 0] = ""
+      board[rankBase + 3] = color + "R"
+    }
+  }
+
+  g.board = board
+  g.castling = cas
+  g.capturedByWhite = capturedW
+  g.capturedByBlack = capturedB
+
+  /* En passant target untuk langkah pion dua kotak berikutnya. */
+  g.ep = -1
+  if kind == "P" {
+    diff = rTo - rFrom
+    if diff == 2 || diff == -2 {
+      g.ep = (from + to) / 2
+    }
+  }
+
+  g.halfmove = kind == "P" || captureFlag ? 0 : g.halfmove + 1
+  if color == "b" { g.fullmove = g.fullmove + 1 }
+  g.lastFrom = from
+  g.lastTo = to
+  g.turn = enemy
+
+  notation = ""
+  if isCastle {
+    notation = fTo == 6 ? "O-O" : "O-O-O"
+  } else {
+    sep = captureFlag ? "x": "-"
+    notation = squareName(from) + sep + squareName(to)
+    if isPromotion { notation = notation + "=" + promoChosen }
+  }
+
+  refreshStatus(g)
+
+  suffix = ""
+  case g.status {
+    "checkmate": suffix = "#"
+    "check": suffix = "+"
+  }
+
+  if suffix != "" { notation = notation + suffix }
+
+  moveList = g.moves
+  moveList.push(notation)
+  g.moves = moveList
+}
+
+/* ==================== Aksi pemain ==================== */
+
+pub selectSquare(g, idx) {
+  if idx < 0 || idx >= 64: return
+  if isGameOver(g): return
+  if g.promotion != null: return
+
+  if g.selected == idx {
+    g.selected = -1
+    g.legal = []
+    return
+  }
+
+  board = g.board
+  if g.selected >= 0 && listHas(g.legal, idx) {
+    from = g.selected
+    piece = board[from]
+    kind = pieceKind(piece)
+    color = pieceColor(piece)
+    rankTo = squareRank(idx)
+    promo = false
+    if kind == "P" {
+      if color == "w" && rankTo == 7 { promo = true }
+      if color == "b" && rankTo == 0 { promo = true }
+    }
+    if promo {
+      g.promotion = { from: from, to: idx }
+      g.selected = -1
+      g.legal = []
+      g.notice = ""
+      return
+    }
+    applyMove(g, from, idx, "")
+    return
+  }
+
+  piece = board[idx]
+  if piece != "" && pieceColor(piece) == g.turn {
+    g.selected = idx
+    g.legal = generateLegalMoves(g, idx)
+    g.notice = ""
+    return
+  }
+
+  g.selected = -1
+  g.legal = []
+}
+
+pub finishPromotion(g, piece) {
+  if g.promotion == null: return
+  p = g.promotion
+  if piece != "Q" && piece != "R" && piece != "B" && piece != "N" {
+    piece = "Q"
+  }
+  g.promotion = null
+  applyMove(g, p.from, p.to, piece)
+}
+
+pub cancelPromotion(g) {
+  if g.promotion == null: return
+  g.promotion = null
+  g.selected = -1
+  g.legal = []
+  g.notice = "Promosi dibatalkan."
+}
+
+pub undoMove(g) {
+  if len(g.undo) == 0: return
+  undos = g.undo
+  snap = undos.pop()
+  g.undo = undos
+  restoreSnapshot(g, snap)
+  g.selected = -1
+  g.legal = []
+  g.promotion = null
+  g.notice = ""
+  refreshStatus(g)
+}
+
+pub flipBoard(g) {
+  g.flipped = !g.flipped
+}
+
+/* Nilai bidak untuk heuristik sederhana komputer. */
+pieceValue(piece) {
+  if piece == "": return 0
+  case pieceKind(piece) {
+    "P": return 1
+    "N": return 3
+    "B": return 3
+    "R": return 5
+    "Q": return 9
+    "K": return 100
+  }
+  return 0
+}
+
+/* Langkah komputer: pilih langkah sah dengan tangkapan bernilai tertinggi
+ * (promosi dihitung bonus). Promosi selalu menjadi ratu. */
+pub computerMove(g) {
+  if isGameOver(g): return false
+  if g.promotion != null: return false
+  color = g.turn
+  bestFrom = -1
+  bestTo = -1
+  bestScore = -1
+  for 64 {
+    piece = g.board[i]
+    if piece != "" && pieceColor(piece) == color {
+      moves = generateLegalMoves(g, i)
+      for j < len(moves) {
+        to = moves[j]
+        score = pieceValue(g.board[to])
+        if pieceKind(piece) == "P" {
+          rankTo = squareRank(to)
+          if color == "w" && rankTo == 7 { score += 5 }
+          if color == "b" && rankTo == 0 { score += 5 }
+        }
+        if score > bestScore {
+          bestScore = score
+          bestFrom = i
+          bestTo = to
+        }
+      }
+    }
+  }
+  if bestFrom < 0: return false
+  applyMove(g, bestFrom, bestTo, "Q")
+  return true
+}
+
+/* ==================== Data tampilan (UI) ==================== */
+
+/* Glyph Unicode catur untuk bidak, mis. "wN" → "♘". */
+pub pieceGlyph(piece) {
+  if piece == null || piece == "": return ""
+  color = pieceColor(piece)
+  kind = pieceKind(piece)
+  if color == "w" {
+    case kind {
+      "K": return "♔"
+      "Q": return "♕"
+      "R": return "♖"
+      "B": return "♗"
+      "N": return "♘"
+      "P": return "♙"
+    }
+    return ""
+  }
+  case kind {
+    "K": return "♚"
+    "Q": return "♛"
+    "R": return "♜"
+    "B": return "♝"
+    "N": return "♞"
+    "P": return "♟"
+  }
+  return ""
+}
+
+/* Kelas CSS kotak: warna papan + sorotan pilihan/langkah/cek. */
+pub cellClass(g, idx) {
+  cls = "Sq"
+  if idx < 0 || idx >= 64: return cls
+  if squareFile(idx) % 2 == squareRank(idx) % 2 {
+    cls = cls + " Dark"
+  } else {
+    cls = cls + " Light"
+  }
+  if idx == g.lastFrom || idx == g.lastTo { cls = cls + " Last" }
+  if listHas(g.legal, idx) {
+    if g.board[idx] == "" {
+      cls = cls + " Hint"
+    } else {
+      cls = cls + " Capture"
+    }
+  }
+  if idx == g.checkSquare { cls = cls + " Check" }
+  if idx == g.selected { cls = cls + " Sel" }
+  return cls
+}
+
+/* Teks hitung mundur "MM:SS" sampai deadline (epoch milidetik), memakai
+ * rupa.moment.getCountdown. Nilai <= 0 menjadi "00:00". */
+pub clockText(deadline) {
+  /* +999 ms: sisa 4:59.999 tetap tampil 05:00 (pembulatan ke atas). */
+  cd = getCountdown({ datetime: deadline + 999, language: "id-ID" })
+  if isNull(cd): return "00:00"
+  if cd.distance <= 0: return "00:00"
+  totalMin = cd.minute + cd.hour * 60 + cd.day * 1440
+  sec = cd.second
+  if sec < 0 { sec = 0 }
+  secText = toString(sec)
+  if sec < 10 { secText = "0" + secText }
+  minText = toString(totalMin)
+  if totalMin < 10 { minText = "0" + minText }
+  return minText + ":" + secText
+}
+
+/* 64 kotak untuk dirender. Urutan tampilan: putih di bawah kecuali flipped. */
+pub boardCells(g, flipped) {
+  out = []
+  for p = 0; p < 64 {
+    idx = 63 - p
+    if flipped { idx = p }
+    out[len(out)] = {
+      n: idx,
+      glyph: pieceGlyph(g.board[idx]),
+      cls: cellClass(g, idx)
+    }
+  }
+  return out
+}
+
+/* Gabungkan glyph bidak yang tertangkap (list berisi jenis, mis. "P"). */
+pub capturedText(kinds, color) {
+  out = ""
+  for i < len(kinds) {
+    out = out + pieceGlyph(color + kinds[i])
+  }
+  return out
+}
+
+/* Daftar notasi langkah berpasangan: "1. e2-e4", lalu balasan hitam. */
+pub moveLines(g) {
+  out = []
+  moves = g.moves
+  for i < len(moves) {
+    line = moves[i]
+    if i % 2 == 0 {
+      num = (i - (i % 2)) / 2 + 1
+      line = toString(num) + ". " + line
+    }
+    out[len(out)] = line
+  }
+  return out
+}
+
+/* Mulai ulang permainan di objek yang sama (client memakai satu objek game). */
+pub reset(g) {
+  fresh = newGame()
+  g.board = fresh.board
+  g.turn = fresh.turn
+  g.selected = fresh.selected
+  g.legal = fresh.legal
+  g.lastFrom = fresh.lastFrom
+  g.lastTo = fresh.lastTo
+  g.castling = fresh.castling
+  g.ep = fresh.ep
+  g.halfmove = fresh.halfmove
+  g.fullmove = fresh.fullmove
+  g.capturedByWhite = fresh.capturedByWhite
+  g.capturedByBlack = fresh.capturedByBlack
+  g.moves = fresh.moves
+  g.undo = fresh.undo
+  g.promotion = fresh.promotion
+  g.checkSquare = fresh.checkSquare
+  g.status = fresh.status
+  g.statusTitle = fresh.statusTitle
+  g.statusText = fresh.statusText
+  g.notice = fresh.notice
+}

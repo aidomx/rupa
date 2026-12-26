@@ -1,0 +1,72 @@
+<!-- Halaman SSR catur. Dirender server lewat rupa.view (renderDocument).
+     Marker id="@nama" dipakai client WASM untuk hydrate DOM yang sudah ada.
+     Kotak papan memakai id "@sq<index>" agar bisa dicari client. -->
+<html id="@page" lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <title>Catur Rupa</title>
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+<main class="App">
+  <header class="Header">
+    <h1>Catur Rupa</h1>
+    <p class="Muted">SSR + hydrate WASM — aturan catur di Rupa</p>
+  </header>
+
+  <section class="Layout">
+    <div class="BoardWrap">
+      <div id="@board" class="Board">
+        <div id="@sq{{n}}" class="Sq {{cls}}" data-sq="{{n}}" repeat="squares">{{glyph}}</div>
+      </div>
+      <div class="Controls">
+        <button id="@new" type="button">Baru</button>
+        <button id="@undo" type="button">Undo</button>
+        <button id="@flip" type="button">Putar</button>
+        <button id="@auto" type="button">{{autoLabel}}</button>
+      </div>
+    </div>
+
+    <aside class="Side">
+      <div class="Clocks">
+        <div id="@clockWBox" class="Clock Active">
+          <span class="ClockLabel">Putih</span>
+          <span id="@clockW" class="ClockTime">{{clockW}}</span>
+        </div>
+        <div id="@clockBBox" class="Clock">
+          <span class="ClockLabel">Hitam</span>
+          <span id="@clockB" class="ClockTime">{{clockB}}</span>
+        </div>
+      </div>
+
+      <h2 id="@statusTitle" class="StatusTitle">{{statusTitle}}</h2>
+      <p id="@statusText" class="StatusText">{{statusText}}</p>
+
+      <div class="Captured">
+        <p><span class="Label">Putih ambil</span> <span id="@capW" class="Taken">{{capW}}</span></p>
+        <p><span class="Label">Hitam ambil</span> <span id="@capB" class="Taken">{{capB}}</span></p>
+      </div>
+
+      <div id="@promo" class="Promo" hidden>
+        <p>Promosi pion:</p>
+        <div class="PromoRow">
+          <button id="@promoQ" type="button">♕ Ratu</button>
+          <button id="@promoR" type="button">♖ Benteng</button>
+          <button id="@promoB" type="button">♗ Uskup</button>
+          <button id="@promoN" type="button">♘ Kuda</button>
+          <button id="@promoCancel" class="Ghost" type="button">Batal</button>
+        </div>
+      </div>
+
+      <h3 class="MovesTitle">Langkah</h3>
+      <ol id="@moves" class="Moves">
+        <li id="@moveRow" repeat="moves">{{item}}</li>
+      </ol>
+    </aside>
+  </section>
+</main>
+<script type="module" src="/__rupa/rupa-host.js"></script>
+</body>
+</html>

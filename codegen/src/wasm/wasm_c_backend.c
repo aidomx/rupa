@@ -137,10 +137,21 @@ static const char *kRuntimePrelude =
 "    return v_num((long long)d);\n"
 "  return v_dec(d);\n"
 "}\n"
+"static int rt_error = 0;\n"
+"static char rt_error_code[64];\n"
+"static char rt_error_message[512];\n"
 "static void rt_fail(const char *code, const char *msg) {\n"
-"  fprintf(stderr, \"%s: %s\\n\", code, msg);\n"
-"  exit(1);\n"
+"  if (rt_error) return;\n"
+"  rt_error = 1;\n"
+"  snprintf(rt_error_code, sizeof(rt_error_code), \"%s\", code ? code : \"Error\");\n"
+"  snprintf(rt_error_message, sizeof(rt_error_message), \"%s\", msg ? msg : \"Error\");\n"
 "}\n"
+"static void rt_fail_not_callable(const char *name) {\n"
+"  char msg[512];\n"
+"  snprintf(msg, sizeof(msg), \"'%s' is not a function and cannot be called\", name ? name : \"?\");\n"
+"  rt_fail(\"TypeError\", msg);\n"
+"}\n"
+"static void rt_error_clear(void) { rt_error = 0; rt_error_code[0] = 0; rt_error_message[0] = 0; }\n"
 "static Val *rt_env_alloc(int n) {\n"
 "  Val *env = (Val *)calloc((size_t)(n > 0 ? n : 1), sizeof(Val));\n"
 "  if (!env) rt_fail(\"MemoryError\", \"out of memory\");\n"
@@ -303,10 +314,14 @@ static const char *kRuntimePrelude =
 "  default: return x >= y;\n"
 "  }\n"
 "}\n"
-"static Val rt_check(Val v, int tag, const char *name) {\n"
+"static const char *rt_type_name(Val v) {\n"
+"  switch (v.tag) { case T_NUM: return \"number\"; case T_DEC: return \"decimal\"; case T_BOOL: return \"boolean\"; case T_STR: return \"string\"; case T_NULL: return \"null\"; case T_ARR: return \"array\"; case T_OBJ: return \"object\"; default: return \"unknown\"; }\n"
+"}\n"
+"static Val rt_check(Val v, int tag, const char *name, const char *funcName) {\n"
 "  if (v.tag != tag && !(tag == T_NUM && v.tag == T_DEC)) {\n"
-"    char msg[128];\n"
-"    snprintf(msg, sizeof(msg), \"expected type '%s'\", name);\n"
+"    char msg[256];\n"
+"    if (funcName && funcName[0]) snprintf(msg, sizeof(msg), \"function '%s' declared to return '%s' but got '%s'\", funcName, name, rt_type_name(v));\n"
+"    else snprintf(msg, sizeof(msg), \"expected type '%s'\", name);\n"
 "    rt_fail(\"TypeError\", msg);\n"
 "  }\n"
 "  return v;\n"
@@ -447,6 +462,24 @@ static const char *kRuntimePrelude =
 "  o->tail = e;\n"
 "  return base;\n"
 "}\n"
+"static Val rt_promise_obj(const char *status, Val data, Val err) {\n"
+"  Val o = rt_object_new();\n"
+"  o = rt_member_set(o, \"status\", v_str(status));\n"
+"  o = rt_member_set(o, \"data\", data);\n"
+"  o = rt_member_set(o, \"error\", err);\n"
+"  return o;\n"
+"}\n"
+"static Val rt_await(Val v) {\n"
+"  if (v.tag == T_OBJ) {\n"
+"    Val st = rt_member_get(v, \"status\");\n"
+"    if (st.tag == T_STR && st.str) {\n"
+"      if (!strcmp(st.str, \"ERROR\")) return rt_member_get(v, \"error\");\n"
+"      if (!strcmp(st.str, \"SUCCESS\") || !strcmp(st.str, \"AWAIT\"))\n"
+"        return rt_member_get(v, \"data\");\n"
+"    }\n"
+"  }\n"
+"  return v;\n"
+"}\n"
 "static Val rt_index_get(Val base, Val idx) {\n"
 "  if (base.tag == T_ARR && idx.tag == T_NUM) {\n"
 "    Arr *a = (Arr *)base.ptr;\n"
@@ -488,6 +521,14 @@ static const char *kRuntimePrelude =
 "    return v_num(n);\n"
 "  }\n"
 "  return v_null();\n"
+"}\n"
+"static Val rt_ctrl(Val v) {\n"
+"  if (v.tag != T_STR || !v.str || v.str[0] == 0 || v.str[1] != 0) return v_null();\n"
+"  unsigned char c = (unsigned char)v.str[0];\n"
+"  int letter = (c >= 65 && c <= 90) || (c >= 97 && c <= 122);\n"
+"  int symbol = c == 64 || (c >= 91 && c <= 95);\n"
+"  if (!letter && !symbol) return v_null();\n"
+"  return v_num(c & 31);\n"
 "}\n"
 "static Val rt_isnull(Val v) { return v_bool(v.tag == T_NULL); }\n"
 "static Val rt_tonumber(Val v) {\n"
@@ -682,6 +723,7 @@ static int globalNameIndex(const GlobalNames *gl, const char *name) {
 
 typedef struct Var {
   IRValue *v;
+  const char *sourceName;
   char name[32];
   bool isParam;
   bool isGlobal;
@@ -756,12 +798,33 @@ static const char *fmName(FuncMap *m, IRValue *v, bool isParam) {
   }
   Var *slot = &m->vars[m->count];
   slot->v = v;
+  slot->sourceName = v ? v->data.name : NULL;
   slot->isParam = isParam;
   slot->isGlobal = false;
   slot->fallbackGlobal = false;
   slot->globalIdx = -1;
   slot->envIdx = -1;
   slot->envOwn = false;
+  snprintf(slot->name, sizeof(slot->name), "v%zu", m->count);
+  m->count++;
+  return slot->name;
+}
+
+static const char *fmNameBySource(FuncMap *m, const char *sourceName) {
+  if (!m || !sourceName) return NULL;
+  for (size_t i = 0; i < m->count; i++)
+    if (m->vars[i].sourceName && !strcmp(m->vars[i].sourceName, sourceName))
+      return m->vars[i].name;
+  if (m->count == m->cap) {
+    size_t next = m->cap ? m->cap * 2 : 16;
+    Var *grown = realloc(m->vars, next * sizeof(*grown));
+    if (!grown) return NULL;
+    m->vars = grown; m->cap = next;
+  }
+  Var *slot = &m->vars[m->count];
+  memset(slot, 0, sizeof(*slot));
+  slot->sourceName = sourceName;
+  slot->globalIdx = -1; slot->envIdx = -1;
   snprintf(slot->name, sizeof(slot->name), "v%zu", m->count);
   m->count++;
   return slot->name;
@@ -983,9 +1046,8 @@ static void collectFunctionValues(FuncMap *m, IRFunction *fn, CErr *err) {
         collectOperand(m, i->data.store.value, err);
         break;
       case IR_CALL:
-        if (i->data.call.callee && i->data.call.callee->kind != IR_VALUE_FUNCTION &&
-            i->data.call.callee->kind != IR_VALUE_GLOBAL &&
-            i->data.call.callee->kind != IR_VALUE_LOCAL)
+        if (i->data.call.callee &&
+            i->data.call.callee->kind != IR_VALUE_FUNCTION)
           collectOperand(m, i->data.call.callee, err);
         for (size_t k = 0; k < i->data.call.count; k++)
           collectOperand(m, i->data.call.args[k], err);
@@ -1037,6 +1099,9 @@ static void collectFunctionValues(FuncMap *m, IRFunction *fn, CErr *err) {
       case IR_CAST:
         collectOperand(m, i->data.cast.value, err);
         break;
+      case IR_AWAIT:
+        collectOperand(m, i->data.unary.value, err);
+        break;
       default:
         break;
       }
@@ -1086,6 +1151,7 @@ static const char *opName(IROpcode op) {
   case IR_UNBIND: return "unbind";
   case IR_MARK_PUB: return "mark_pub";
   case IR_CAST: return "cast";
+  case IR_AWAIT: return "await";
   default: return "unknown";
   }
 }
@@ -1255,11 +1321,18 @@ static void emitAssign(CBuf *out, FuncMap *m, IRValue *target, IRValue *value,
 }
 
 static bool typeCheckTag(const char *typeName, int *tagOut) {
+  if (!strcmp(typeName, "null")) { *tagOut = 0; return true; }
   if (!strcmp(typeName, "number")) { *tagOut = 1; return true; }
   if (!strcmp(typeName, "boolean")) { *tagOut = 2; return true; }
   if (!strcmp(typeName, "string")) { *tagOut = 3; return true; }
-  if (!strcmp(typeName, "decimal")) { *tagOut = 6; return true; }
+  if (!strcmp(typeName, "array")) { *tagOut = 4; return true; }
   if (!strcmp(typeName, "object")) { *tagOut = 5; return true; }
+  if (!strcmp(typeName, "decimal")) { *tagOut = 6; return true; }
+  size_t len = strlen(typeName);
+  if (len >= 2 && typeName[len - 2] == '[' && typeName[len - 1] == ']') {
+    *tagOut = 4;
+    return true;
+  }
   return false;
 }
 
@@ -1301,6 +1374,21 @@ static bool fnAssignsNameC(IRFunction *fn, const char *name) {
   return false;
 }
 
+static bool fnHasNameC(IRFunction *fn, const GlobalNames *globals,
+                      const char *name) {
+  if (!fn || !name) return false;
+  if (fnAssignsNameC(fn, name) || globalNameIndex(globals, name) >= 0)
+    return true;
+  for (size_t i = 0; i < fn->param_count; i++)
+    if (fn->params[i] && fn->params[i]->data.name &&
+        !strcmp(fn->params[i]->data.name, name))
+      return true;
+  for (size_t i = 0; i < fn->capture_count; i++)
+    if (fn->captures[i] && !strcmp(fn->captures[i], name))
+      return true;
+  return false;
+}
+
 static void emitFunction(CBuf *out, IRModule *ir, IRFunction *fn, int fnIdx,
                          bool isEntry, const GlobalNames *globals,
                          CErr *err) {
@@ -1309,6 +1397,11 @@ static void emitFunction(CBuf *out, IRModule *ir, IRFunction *fn, int fnIdx,
   collectFunctionValues(&map, fn, err);
   markFunctionGlobals(&map, isEntry, globals);
   markFunctionCaptures(&map, fn, globals, ir);
+  for (IRBlock *tb = fn->first_block; tb; tb = tb->next)
+    for (IRInstruction *ti = tb->first; ti; ti = ti->next)
+      if (ti->op == IR_TRY_CATCH && ti->data.try_catch.name)
+        if (!fmNameBySource(&map, ti->data.try_catch.name))
+          cErrSet(err, "wasm-c backend: kehabisan memori saat memetakan catch variable");
   size_t envCount = fnCaptureEnvCount(fn, globals);
   CapSet ownCaps = functionCaptureEnvNames(ir, fn, globals);
   if (err->msg && err->msg[0]) {
@@ -1328,6 +1421,8 @@ static void emitFunction(CBuf *out, IRModule *ir, IRFunction *fn, int fnIdx,
   }
 
   const char *fname = fn->name ? fn->name : "anonymous";
+  bool isPromise = !isEntry && fn->return_type && fn->return_type->name &&
+                   !strcmp(fn->return_type->name, "promise");
   if (isEntry) {
     cbAppend(out, "int main(void) {\n");
   } else {
@@ -1374,6 +1469,7 @@ static void emitFunction(CBuf *out, IRModule *ir, IRFunction *fn, int fnIdx,
     cbAppendf(out, "  int pres_%zu = %d;\n", i,
               map.pres[i].isParam ? 1 : 0);
   }
+  cbAppend(out, "  int __try_target[16]; int __try_depth = 0;\n");
 
   for (size_t bi = 0; bi < blocks.count; bi++) {
     IRBlock *b = blocks.items[bi];
@@ -1556,7 +1652,9 @@ static void emitFunction(CBuf *out, IRModule *ir, IRFunction *fn, int fnIdx,
         if (!findFunctionIndex(ir, cname, &cidx)) {
           cErrSet(err,
                   "wasm-c backend: opcode 'interp' di fungsi '%s' belum didukung "
-                  "(di luar subset IR murni: sizeof/try/async/destructure/stdlib)",
+                  "(di luar subset IR murni: await beropsi loader/timeout, "
+                  "legacy async expr, new T(n), stdlib non-host, "
+                  "destructure dengan rest/const/pub)",
                   fname);
           break;
         }
@@ -1652,6 +1750,16 @@ static void emitFunction(CBuf *out, IRModule *ir, IRFunction *fn, int fnIdx,
         cbFree(&val);
         break;
       }
+      case IR_AWAIT: {
+        CBuf val, expr;
+        cbInit(&val); cbInit(&expr);
+        emitValueExpr(&val, &map, i->data.unary.value, err, fname);
+        cbAppendf(&expr, "rt_await(%s)", val.data ? val.data : "v_null()");
+        emitAssign(out, &map, i->result, NULL, false,
+                   expr.data ? expr.data : "v_null()", err, fname);
+        cbFree(&val); cbFree(&expr);
+        break;
+      }
       case IR_MARK_PUB:
         /* Metadata export surface; standalone WASM tidak mengekspor
          * binding per nama. */
@@ -1682,6 +1790,7 @@ static void emitFunction(CBuf *out, IRModule *ir, IRFunction *fn, int fnIdx,
       }
       case IR_CHECK: {
         const char *tn = i->data.check.type ? i->data.check.type : "";
+        if (!strcmp(tn, "unknown")) break; /* permissive: tanpa cek */
         int tag = 0;
         if (!typeCheckTag(tn, &tag)) {
           cErrSet(err,
@@ -1698,6 +1807,11 @@ static void emitFunction(CBuf *out, IRModule *ir, IRFunction *fn, int fnIdx,
         cbInit(&expr);
         cbAppendf(&expr, "rt_check(%s, %d, ", ve, tag);
         emitCString(&expr, tn);
+        cbAppend(&expr, ", ");
+        if (i->data.check.funcName)
+          emitCString(&expr, i->data.check.funcName);
+        else
+          cbAppend(&expr, "NULL");
         cbAppend(&expr, ")");
         cbAppendf(out, "  (void)%s;\n",
                   expr.data ? expr.data : "v_null()");
@@ -1775,7 +1889,7 @@ static void emitFunction(CBuf *out, IRModule *ir, IRFunction *fn, int fnIdx,
             cbAppendf(out, "  %s;\n", call.data ? call.data : "v_null()");
           }
           cbFree(&call);
-        } else if ((!strcmp(cname, "len") || !strcmp(cname, "isNull") ||
+        } else if ((!strcmp(cname, "len") || !strcmp(cname, "isNull") || !strcmp(cname, "ctrl") ||
                     !strcmp(cname, "toNumber") || !strcmp(cname, "toString")) &&
                    argc >= 1) {
           CBuf call;
@@ -1783,6 +1897,7 @@ static void emitFunction(CBuf *out, IRModule *ir, IRFunction *fn, int fnIdx,
           if (!strcmp(cname, "len")) cbAppend(&call, "rt_len(");
           else if (!strcmp(cname, "isNull")) cbAppend(&call, "rt_isnull(");
           else if (!strcmp(cname, "toNumber")) cbAppend(&call, "rt_tonumber(");
+          else if (!strcmp(cname, "ctrl")) cbAppend(&call, "rt_ctrl(");
           else cbAppend(&call, "rt_tostring(");
           cbAppendf(&call, "%s)",
                     argExprs[0].data ? argExprs[0].data : "v_null()");
@@ -1796,10 +1911,20 @@ static void emitFunction(CBuf *out, IRModule *ir, IRFunction *fn, int fnIdx,
         } else {
           int idx = -1;
           if (!findFunctionIndex(ir, cname, &idx)) {
-            if (callee->kind == IR_VALUE_FUNCTION) {
-              cErrSet(err,
-                      "wasm-c backend: call '%s' di fungsi '%s' belum didukung",
-                      cname, fname);
+            bool missingName = callee->kind == IR_VALUE_FUNCTION ||
+                               ((callee->kind == IR_VALUE_GLOBAL ||
+                                 callee->kind == IR_VALUE_LOCAL) &&
+                                !fnHasNameC(fn, globals, cname));
+            if (missingName) {
+              /* Nama callee yang tidak bisa dipanggil adalah error runtime,
+               * bukan kegagalan lowering. Biarkan handler try/catch aktif
+               * menangkapnya seperti pada interpreter. */
+              cbAppend(out, "  rt_fail_not_callable(");
+              emitCString(out, cname);
+              cbAppend(out, ");\n");
+              if (i->result)
+                emitAssign(out, &map, i->result, NULL, false,
+                           "v_null()", err, fname);
             } else {
               /* Closure lewat variabel/nilai: dispatch dinamis T_FN. */
               CBuf cexpr, call;
@@ -1817,6 +1942,8 @@ static void emitFunction(CBuf *out, IRModule *ir, IRFunction *fn, int fnIdx,
                 }
                 cbAppend(&call, "}");
               }
+              cbAppend(&call, ", ");
+              emitCString(&call, cname);
               cbAppend(&call, ")");
               if (i->result) {
                 emitAssign(out, &map, i->result, NULL, false,
@@ -1901,10 +2028,38 @@ static void emitFunction(CBuf *out, IRModule *ir, IRFunction *fn, int fnIdx,
           CBuf val;
           cbInit(&val);
           emitValueExpr(&val, &map, i->data.return_value.value, err, fname);
-          cbAppendf(out, "  return %s;\n",
-                    val.data ? val.data : "v_null()");
+          if (isPromise)
+            cbAppendf(out, "  return rt_promise_obj(\"SUCCESS\", %s, v_null());\n",
+                      val.data ? val.data : "v_null()");
+          else
+            cbAppendf(out, "  return %s;\n",
+                      val.data ? val.data : "v_null()");
           cbFree(&val);
         }
+        break;
+      }
+      case IR_TRY_START: {
+        int target = blockIndex(&blocks, i->data.try_start.target);
+        if (target < 0) {
+          cErrSet(err, "wasm-c backend: catch target tidak dikenal di fungsi '%s'", fname);
+          break;
+        }
+        cbAppendf(out, "  if (__try_depth < 16) __try_target[__try_depth++] = %d; else rt_fail(\"RangeError\", \"try nesting limit exceeded\");\n", target);
+        break;
+      }
+      case IR_TRY_END:
+        cbAppend(out, "  if (__try_depth > 0) __try_depth--;\n");
+        break;
+      case IR_TRY_CATCH: {
+        const char *catchName = i->data.try_catch.name
+                                    ? fmNameBySource(&map, i->data.try_catch.name)
+                                    : NULL;
+        if (catchName) {
+          int pidx = fmPresIdx(&map, i->data.try_catch.name);
+          if (pidx >= 0) cbAppendf(out, "  pres_%d = 1;\n", pidx);
+          cbAppendf(out, "  %s = v_str(rt_dup(rt_error_message[0] ? rt_error_message : rt_error_code[0] ? rt_error_code : \"Error\"));\n", catchName);
+        }
+        cbAppend(out, "  rt_error_clear();\n");
         break;
       }
       default:
@@ -1913,6 +2068,27 @@ static void emitFunction(CBuf *out, IRModule *ir, IRFunction *fn, int fnIdx,
                 opName(i->op), fname);
         break;
       }
+      if (!(err->msg && err->msg[0])) {
+        cbAppend(out, "  if (rt_error) {\n");
+        cbAppend(out, "    if (__try_depth > 0) {\n");
+        cbAppend(out, "      switch (__try_target[--__try_depth]) {\n");
+        for (size_t ci = 0; ci < blocks.count; ci++) {
+          bool isCatch = false;
+          for (IRInstruction *ciIn = blocks.items[ci]->first; ciIn; ciIn = ciIn->next)
+            if (ciIn->op == IR_TRY_CATCH) { isCatch = true; break; }
+          if (isCatch)
+            cbAppendf(out, "      case %zu: goto L_%d_%zu;\n", ci, fnIdx, ci);
+        }
+        cbAppend(out, "      default: break;\n      }\n    }\n");
+        if (isEntry) {
+          cbAppend(out, "    fprintf(stderr, \"%s: %s\\n\", rt_error_code, rt_error_message); return 1;\n");
+        } else if (isPromise) {
+          cbAppend(out, "    Val __err = v_str(rt_dup(rt_error_message[0] ? rt_error_message : rt_error_code[0] ? rt_error_code : \"Request failed\")); rt_error_clear(); return rt_promise_obj(\"ERROR\", v_null(), __err);\n");
+        } else {
+          cbAppend(out, "    return v_null();\n");
+        }
+        cbAppend(out, "  }\n");
+      }
     }
     if (err->msg && err->msg[0]) break;
   }
@@ -1920,6 +2096,8 @@ static void emitFunction(CBuf *out, IRModule *ir, IRFunction *fn, int fnIdx,
   (void)blockAt;
   if (isEntry)
     cbAppend(out, "  return 0;\n}\n\n");
+  else if (isPromise)
+    cbAppend(out, "  return rt_promise_obj(\"SUCCESS\", v_null(), v_null());\n}\n\n");
   else
     cbAppend(out, "  return v_null();\n}\n\n");
 
@@ -2027,7 +2205,7 @@ int compileIRWasmC(IRModule *ir, Node *ast, const char *sourcePath,
       if (idx == entryIdx) continue;
       cbAppendf(&out, "static Val cl_%d(int argc, Val *argv, void *env) {\n", idx);
       cbAppendf(&out,
-                "  if (argc != %zu) rt_fail(\"TypeError\", \"closure arity mismatch\");\n",
+                "  if (argc != %zu) { rt_fail(\"TypeError\", \"Error\"); return v_null(); }\n",
                 f->param_count);
       cbAppendf(&out, "  return fn_%d(", idx);
       size_t cargs = 0;
@@ -2041,16 +2219,16 @@ int compileIRWasmC(IRModule *ir, Node *ast, const char *sourcePath,
       }
       cbAppend(&out, ");\n}\n");
     }
-    cbAppend(&out, "static Val rt_call_fn(Val f, int argc, Val *argv) {\n");
+    cbAppend(&out, "static Val rt_call_fn(Val f, int argc, Val *argv, const char *name) {\n");
     cbAppend(&out,
-              "  if (f.tag != T_FN) rt_fail(\"TypeError\", \"value is not callable\");\n");
+              "  if (f.tag != T_FN) { char msg[512]; snprintf(msg, sizeof(msg), \"'%s' is not a function and cannot be called\", name ? name : \"?\"); rt_fail(\"TypeError\", msg); return v_null(); }\n");
     cbAppend(&out, "  switch ((int)f.num) {\n");
     idx = 0;
     for (IRFunction *f = ir->first_function; f; f = f->next, idx++) {
       if (idx == entryIdx) continue;
       cbAppendf(&out, "  case %d: return cl_%d(argc, argv, f.ptr);\n", idx, idx);
     }
-    cbAppend(&out, "  default: rt_fail(\"TypeError\", \"unknown closure\");\n");
+    cbAppend(&out, "  default: rt_fail(\"TypeError\", \"Error\"); return v_null();\n");
     cbAppend(&out, "  }\n  return v_null();\n}\n\n");
   }
 

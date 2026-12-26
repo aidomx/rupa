@@ -1,0 +1,13 @@
+// Destructuring tanpa rest/const/pub di backend wasm (di-lower ke IR murni).
+[a, b] = [1, 2]
+println(a + b)
+{name, age} = {name: "Budi", age: 17}
+println(name + " " + age)
+{x: p, y: q} = {x: 10, y: 20}
+println(p + q)
+[m, n, o] = [7, 8]
+println(m)
+println(n)
+println(o)
+{nope} = {x: 1}
+println(nope)

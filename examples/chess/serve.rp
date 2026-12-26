@@ -1,0 +1,25 @@
+// ============================================
+// Catur — SSR + hydrate WASM
+// ============================================
+//
+//   ../../bin/rupa go dev       (dari folder ini)
+//   buka http://127.0.0.1:8082
+//
+// GET / merender halaman lewat rupa.view (res/page.rpx). Aset WASM
+// (app.wasm, rupa-host.js, manifest.json) disajikan di /__rupa dari dist/.
+import http, spec from rupa
+import * as app from ./app/main
+
+server = http.createServer()
+
+root = spec.root
+if root == null { root = "." }
+server.static("/assets", root + "/assets")
+server.static("/__rupa", root + "/dist")
+
+server.get("/", (req, res) => {
+  res.setHeader("Content-Type", "text/html; charset=utf-8")
+  res.body = app.page()
+})
+
+server.listen(spec.settings.port, "Catur SSR + hydrate siap di http://127.0.0.1:" + toString(spec.settings.port))

@@ -51,6 +51,7 @@ const char *irOpName2(IROpcode op) {
   case IR_UNBIND: return "unbind";
   case IR_MARK_PUB: return "mark_pub";
   case IR_CAST: return "cast";
+  case IR_AWAIT: return "await";
   default: return "unknown";
   }
 }
@@ -511,9 +512,127 @@ static void emitBuiltinIsNull(Cg *cg, WBuf *b, FrameMap *fm, uint32_t baseLocal,
 /* Nama builtin fungsi dari bade/src/builtins.c. Panggilan ke nama ini bukan
  * pemanggilan closure: backend wasm belum mendukungnya dan harus menolak
  * dengan pesan yang menyebut nama builtin itu. */
+/* ctrl(ch) (Track B): string 1 byte yang huruf A-Z/a-z atau simbol @ [ \\ ] ^ _
+ * -> angka c & 0x1f; selain itu null. Sama dengan builtinCtrl di interpreter. */
+static void emitBuiltinCtrl(Cg *cg, WBuf *b, FrameMap *fm, uint32_t baseLocal,
+                            IRInstruction *i, CgErr *err, const char *fnName) {
+  IRValue *arg = i->data.call.args[0];
+  /* tag == STR && len == 1 */
+  emitValPtr(cg, b, fm, baseLocal, arg, err, fnName);
+  opLoadI32(b, 0);
+  opI32Const(b, TAG_STR);
+  opI32Eq(b);
+  emitValPtr(cg, b, fm, baseLocal, arg, err, fnName);
+  opLoadI32(b, 4);
+  opI32Const(b, 1);
+  opI32Eq(b);
+  opI32And(b);
+  opIf(b, 0x40);
+  /* ok = (c in 'A'..'Z') | ('a'..'z') | '@' | ('['..'_'); c dimuat ulang tiap pakai */
+  #define CTRL_LOAD_C() do { emitValPtr(cg, b, fm, baseLocal, arg, err, fnName); \
+    opLoadI64(b, 8); opI32WrapI64(b); opLoad8U(b, 0); } while (0)
+  CTRL_LOAD_C(); opI32Const(b, 65); opI32GeU(b); CTRL_LOAD_C(); opI32Const(b, 90); opI32LeU(b); opI32And(b);
+  CTRL_LOAD_C(); opI32Const(b, 97); opI32GeU(b); CTRL_LOAD_C(); opI32Const(b, 122); opI32LeU(b); opI32And(b);
+  opI32Or(b);
+  CTRL_LOAD_C(); opI32Const(b, 64); opI32Eq(b); opI32Or(b);
+  CTRL_LOAD_C(); opI32Const(b, 91); opI32GeU(b); CTRL_LOAD_C(); opI32Const(b, 95); opI32LeU(b); opI32And(b);
+  opI32Or(b);
+  opIf(b, 0x40);
+  emitDstPtr(cg, b, fm, baseLocal, i->result, err, fnName);
+  opI32Const(b, TAG_NUM);
+  opStoreI32(b, 0);
+  emitDstPtr(cg, b, fm, baseLocal, i->result, err, fnName);
+  opI32Const(b, 0);
+  opStoreI32(b, 4);
+  emitDstPtr(cg, b, fm, baseLocal, i->result, err, fnName);
+  CTRL_LOAD_C();
+  opI32Const(b, 31);
+  opI32And(b);
+  opI64ExtendI32U(b);
+  opStoreI64(b, 8);
+  opElse(b);
+  emitSetNullAt(b, cg, fm, baseLocal, i->result, err, fnName);
+  opEnd(b);
+  opElse(b);
+  emitSetNullAt(b, cg, fm, baseLocal, i->result, err, fnName);
+  opEnd(b);
+  #undef CTRL_LOAD_C
+}
+
+/* ---- try (Track B): error-state runtime + pengecekan setelah pemanggilan ---- */
+/* Hitung try aktif saat emisi (instruksi diemit berurutan per blok). */
+static int gTryDepthC = 0;
+
+/* Tulis pesan error ke sel result (STR persisten via H_ALLOC), panggil
+ * H_ERR_SET, lalu result = null. Tanpa data segment: byte disimpan per byte. */
+static void emitErrorSetToResult(WBuf *b, Cg *cg, FrameMap *fm, uint32_t baseLocal,
+                                 IRValue *result, const char *msg, CgErr *err,
+                                 const char *fnName) {
+  uint32_t n = (uint32_t)strlen(msg);
+  emitDstPtr(cg, b, fm, baseLocal, result, err, fnName);
+  opI32Const(b, TAG_STR);
+  opStoreI32(b, 0);
+  emitDstPtr(cg, b, fm, baseLocal, result, err, fnName);
+  opI32Const(b, (int32_t)n);
+  opStoreI32(b, 4);
+  emitDstPtr(cg, b, fm, baseLocal, result, err, fnName);
+  opI32Const(b, (int32_t)n);
+  opCall(b, H_ALLOC);
+  opI64ExtendI32U(b);
+  opStoreI64(b, 8);
+  for (uint32_t k = 0; k < n; k++) {
+    emitDstPtr(cg, b, fm, baseLocal, result, err, fnName);
+    opLoadI64(b, 8);
+    opI32WrapI64(b);
+    opI32Const(b, (int32_t)k);
+    opI32Add(b);
+    opI32Const(b, (int32_t)(unsigned char)msg[k]);
+    opStore8(b, 0);
+  }
+  emitDstPtr(cg, b, fm, baseLocal, result, err, fnName);
+  opCall(b, H_ERR_SET);
+  emitSetNullAt(b, cg, fm, baseLocal, result, err, fnName);
+}
+
+/* Setelah error: bila try aktif, lompat ke blok catch (pc = G_TRY - 1) dan
+ * keluar dari blok instruksi (br 3: dua if di atas blok instruksi + loop).
+ * Tanpa try: trap. */
+static void emitTryCheck(WBuf *b, uint32_t pcLocal) {
+  opGlobalGet(b, G_ERR);
+  opIf(b, 0x40);
+  opGlobalGet(b, G_TRY);
+  opIf(b, 0x40);
+  opGlobalGet(b, G_TRY);
+  opI32Const(b, 1);
+  opI32Sub(b);
+  opLocalSet(b, pcLocal);
+  opI32Const(b, 0);
+  opGlobalSet(b, G_TRY);
+  opBr(b, 3);
+  opElse(b);
+  opUnreachable(b);
+  opEnd(b);
+  opEnd(b);
+}
+
+/* Blok catch: ambil pesan error ke variabel catch (bila ada slot-nya) lalu
+ * kosongkan g_err. */
+static void emitTryCatchBind(WBuf *b, Cg *cg, FrameMap *fm, uint32_t baseLocal,
+                             const char *name, CgErr *err, const char *fnName) {
+  IRValue *slot = name ? fmValueByName(fm, name) : NULL;
+  if (slot) {
+    emitDstPtr(cg, b, fm, baseLocal, slot, err, fnName);
+    opCall(b, H_ERR_TAKE);
+    emitPresenceMark(b, fm, baseLocal, slot);
+  } else {
+    opI32Const(b, 0);
+    opGlobalSet(b, G_ERR);
+  }
+}
+
 static bool isRupaBuiltinName(const char *n) {
   static const char *const names[] = {
-    "_events", "_runtimeScript", "ctrl", "input", "isNull", "len", "modhelp",
+    "_events", "_runtimeScript", "input", "isNull", "len", "modhelp",
     "random", "type"};
   for (size_t k = 0; k < sizeof(names) / sizeof(names[0]); k++)
     if (strcmp(n, names[k]) == 0) return true;
@@ -605,6 +724,16 @@ static const HostBuiltin hostBuiltins[] = {
     {"navReplace", 47, 1, false},
     {"navCurrent", 48, 0, true},
     {"domValue", 67, 1, true},
+    /* Metode string/array (lihat rewrite_expr.c, helper di wasm_runtime_data.c). */
+    {"strSlice", 68, 3, true},
+    {"strLower", 69, 1, true},
+    {"strUpper", 70, 1, true},
+    {"strTrim", 71, 1, true},
+    {"strContains", 72, 2, true},
+    {"strStartsWith", 73, 2, true},
+    {"strEndsWith", 74, 2, true},
+    {"arrPush", 75, 2, true},
+    {"arrPop", 76, 1, true},
 };
 
 static bool isHostBuiltin(const char *name, size_t argc, uint32_t *helperOut,
@@ -638,6 +767,9 @@ void emitFunction(Cg *cg, IRFunction *fn, uint32_t fnIdx, bool isEntry,
                          CgErr *err) {
   (void)fnIdx;
   const char *fnName = fn->name ? fn->name : "?";
+  gTryDepthC = 0;
+  bool isPromise = !isEntry && fn->return_type && fn->return_type->name &&
+                   !strcmp(fn->return_type->name, "promise");
   FrameMap fm;
   fmInit(&fm);
   bool ok = true;
@@ -919,6 +1051,17 @@ void emitFunction(Cg *cg, IRFunction *fn, uint32_t fnIdx, bool isEntry,
         } else if (!strcmp(tn, "object")) {
           expected = TAG_OBJ; msgAddr = cg->rt.addrErrString;
           msgLen = cg->rt.lenErrString;
+        } else if (!strcmp(tn, "null")) {
+          expected = TAG_NULL; msgAddr = cg->rt.addrErrNull;
+          msgLen = cg->rt.lenErrNull;
+        } else if (!strcmp(tn, "array") ||
+                   (strlen(tn) >= 2 && tn[strlen(tn) - 2] == '[' &&
+                    tn[strlen(tn) - 1] == ']')) {
+          expected = TAG_ARR; msgAddr = cg->rt.addrErrArray;
+          msgLen = cg->rt.lenErrArray;
+        } else if (!strcmp(tn, "unknown")) {
+          /* Tipe unknown permissive: tanpa cek runtime. */
+          break;
         } else {
           cgErrSet(err,
                    "wasm backend: check tipe '%s' di fungsi '%s' belum "
@@ -1035,19 +1178,28 @@ void emitFunction(Cg *cg, IRFunction *fn, uint32_t fnIdx, bool isEntry,
         } else {
           uint32_t userIdx = 0;
           if (!findFn(cg, cname, &userIdx)) {
-            if (callee->kind != IR_VALUE_FUNCTION && i->data.call.count == 1 && i->result &&
+            /* Builtin dikenali dari nama (bukan dari kind callee): di
+             * modul lokal yang di-inline, rewrite bisa membawa callee
+             * bertipe fungsi dengan nama mentah "len"/"isNull"/dst. */
+            if (i->data.call.count == 1 && i->result &&
                 strcmp(cname, "len") == 0) {
               emitBuiltinLen(cg, &b, &fm, baseLocal, i, err, fnName);
               emitPresenceMark(&b, &fm, baseLocal, i->result);
               break;
             }
-            if (callee->kind != IR_VALUE_FUNCTION && i->data.call.count == 1 && i->result &&
+            if (i->data.call.count == 1 && i->result &&
+                strcmp(cname, "ctrl") == 0) {
+              emitBuiltinCtrl(cg, &b, &fm, baseLocal, i, err, fnName);
+              emitPresenceMark(&b, &fm, baseLocal, i->result);
+              break;
+            }
+            if (i->data.call.count == 1 && i->result &&
                 strcmp(cname, "isNull") == 0) {
               emitBuiltinIsNull(cg, &b, &fm, baseLocal, i, err, fnName);
               emitPresenceMark(&b, &fm, baseLocal, i->result);
               break;
             }
-            if (callee->kind != IR_VALUE_FUNCTION && i->data.call.count == 1 &&
+            if (i->data.call.count == 1 &&
                 (strcmp(cname, "toNumber") == 0 || strcmp(cname, "toString") == 0)) {
               uint32_t hid = strcmp(cname, "toNumber") == 0 ? H_TONUM : H_TOSTR;
               emitValPtr(cg, &b, &fm, baseLocal, i->data.call.args[0], err, fnName);
@@ -1055,6 +1207,18 @@ void emitFunction(Cg *cg, IRFunction *fn, uint32_t fnIdx, bool isEntry,
               else opI32Const(&b, SCRATCH_DISCARD);
               opCall(&b, hid);
               if (i->result) emitPresenceMark(&b, &fm, baseLocal, i->result);
+              break;
+            }
+            /* Nama tak terikat di dalam try: error runtime (ditangkap catch). */
+            if (gTryDepthC > 0 && i->result && callee->kind != IR_VALUE_FUNCTION &&
+                !fmValueByName(&fm, cname) && !isRupaBuiltinName(cname)) {
+              char msg[512];
+              snprintf(msg, sizeof(msg),
+                       "'%s' is not a function and cannot be called", cname);
+              emitErrorSetToResult(&b, cg, &fm, baseLocal, i->result, msg, err,
+                                   fnName);
+              emitPresenceMark(&b, &fm, baseLocal, i->result);
+              emitTryCheck(&b, pcLocal);
               break;
             }
             if (callee->kind == IR_VALUE_FUNCTION || isRupaBuiltinName(cname)) {
@@ -1124,7 +1288,17 @@ void emitFunction(Cg *cg, IRFunction *fn, uint32_t fnIdx, bool isEntry,
         break;
       }
       case IR_RETURN: {
-        if (i->data.return_value.value) {
+        if (isPromise) {
+          opLocalGet(&b, retLocal);
+          opI32Const(&b, 1);
+          if (i->data.return_value.value)
+            emitValPtr(cg, &b, &fm, baseLocal,
+                       i->data.return_value.value, err, fnName);
+          else
+            opI32Const(&b, 0);
+          opI32Const(&b, 0);
+          opCall(&b, H_PROMISE);
+        } else if (i->data.return_value.value) {
           /* copy ke retptr (local 0) */
           for (int word = 0; word < 2; word++) {
             uint32_t wo = (uint32_t)(word * 8);
@@ -1320,6 +1494,16 @@ void emitFunction(Cg *cg, IRFunction *fn, uint32_t fnIdx, bool isEntry,
                      err, fnName);
         emitPresenceMark(&b, &fm, baseLocal, i->result);
         break;
+      case IR_AWAIT: {
+        if (i->result)
+          emitDstPtr(cg, &b, &fm, baseLocal, i->result, err, fnName);
+        else
+          opI32Const(&b, SCRATCH_DISCARD);
+        emitValPtr(cg, &b, &fm, baseLocal, i->data.unary.value, err, fnName);
+        opCall(&b, H_AWAIT);
+        emitPresenceMark(&b, &fm, baseLocal, i->result);
+        break;
+      }
       case IR_MARK_PUB:
         /* Metadata export surface; standalone WASM tidak mengekspor
          * binding per nama. */
@@ -1335,7 +1519,9 @@ void emitFunction(Cg *cg, IRFunction *fn, uint32_t fnIdx, bool isEntry,
         if (tix < 0) {
           cgErrSet(err,
                    "wasm backend: opcode 'interp' di fungsi '%s' belum didukung "
-                   "(di luar subset IR murni: sizeof/try/async/destructure/stdlib)",
+                   "(di luar subset IR murni: await beropsi loader/timeout, "
+                   "legacy async expr, new T(n), stdlib non-host, "
+                   "destructure dengan rest/const/pub)",
                    fnName);
           break;
         }
@@ -1360,6 +1546,29 @@ void emitFunction(Cg *cg, IRFunction *fn, uint32_t fnIdx, bool isEntry,
                      i->data.strslot_set.value, err, fnName);
         emitPresenceMark(&b, &fm, baseLocal,
                          i->data.strslot_set.pointer);
+        break;
+      case IR_TRY_START: {
+        int ti = blockIdxOf(blocks, nb, i->data.try_start.target);
+        if (ti < 0) {
+          cgErrSet(err, "wasm backend: catch target tidak dikenal di fungsi '%s'", fnName);
+          break;
+        }
+        if (gTryDepthC > 0) {
+          cgErrSet(err, "wasm backend: try bersarang belum didukung (fungsi '%s')", fnName);
+          break;
+        }
+        opI32Const(&b, ti + 1);
+        opGlobalSet(&b, G_TRY);
+        gTryDepthC++;
+        break;
+      }
+      case IR_TRY_END:
+        opI32Const(&b, 0);
+        opGlobalSet(&b, G_TRY);
+        if (gTryDepthC > 0) gTryDepthC--;
+        break;
+      case IR_TRY_CATCH:
+        emitTryCatchBind(&b, cg, &fm, baseLocal, i->data.try_catch.name, err, fnName);
         break;
       case IR_REALLOC: case IR_FREE:
         cgErrSet(err,
@@ -1390,10 +1599,18 @@ void emitFunction(Cg *cg, IRFunction *fn, uint32_t fnIdx, bool isEntry,
     return;
   }
   opEnd(&b); /* loop */
-  /* setelah loop (tak tercapai normal): return null */
-  opLocalGet(&b, retLocal);
-  opI32Const(&b, TAG_NULL);
-  opStoreI32(&b, 0);
+  /* setelah loop (tak tercapai normal): return null / handle SUCCESS */
+  if (isPromise) {
+    opLocalGet(&b, retLocal);
+    opI32Const(&b, 1);
+    opI32Const(&b, 0);
+    opI32Const(&b, 0);
+    opCall(&b, H_PROMISE);
+  } else {
+    opLocalGet(&b, retLocal);
+    opI32Const(&b, TAG_NULL);
+    opStoreI32(&b, 0);
+  }
   opLocalGet(&b, baseLocal);
   opGlobalSet(&b, 0);
   opReturn(&b);
