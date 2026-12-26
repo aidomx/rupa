@@ -1,0 +1,151 @@
+---help
+Rupa language v1.0
+
+> usage: rupa <command> [options]
+
+rupa <file.rp>         Run a Rupa script
+rupa <file.rp> -o <bin> [-O0|-O1|-O2|-O3|-Os|-Og|-g]
+                       Compile to native binary via C (default -O2)
+rupa <file.rp> --target wasm32 -o <out.wasm> [--no-cc]
+                       Compile to WebAssembly via WASM backend (Track B)
+rupa <file.rp> --backend=wasm -o <out.wasm>
+                       Same as --target wasm32
+rupa <file.rp> --target wasm32-c -o <out.wasm>
+                       Compile via C + clang wasm32-wasi (Track A)
+rupa -e <code>         Execute code
+rupa -                 Execute code from stdin (heredoc/pipe)
+rupa -e --             Alias of `rupa -` (stdin)
+rupa go [target]       Run class project (.spec)
+rupa go dev|build      Run in dev or build mode
+rupa spec <target>     Generate .spec.example
+rupa spec -e [algo]    Encrypt .spec.example -> .spec
+rupa spec -d           Decrypt .spec -> .spec.example
+
+rupa fmt <file.rp>     Format Rupa source
+rupa ast <file.rp>     Show AST
+rupa ir <file.rp>      Show IR
+rupa irexec <file.rp>  Execute IR
+rupa profile <file.rp> Profile runtime stages
+rupa profile --optimizer [root] Detect duplicate work + patch hints
+rupa profile --cache   List in-process caches
+rupa profile --clean   Reset in-process caches
+rupa exec <file.rp>    Run test file (assert* standard)
+rupa semantic <file.rp> Run semantic check on file
+rupa repl              Start REPL
+
+rupa test [category]   Run tests (default: syntax)
+rupa list [category]   List test files (tests/**/*.rp)
+
+rupa help              Show this help
+rupa help <topic>      Show topic: compiler, formatter, test,
+                       project, module, repl
+rupa --version         Show version
+
+Shortcuts:
+
+rupa -t [category]     Same as rupa test
+rupa -l                Same as rupa list
+---endhelp
+
+---compiler
+Compiler commands
+
+rupa <file.rp> -o <bin> [-O0|-O1|-O2|-O3|-Os|-Og|-g]
+                       Compile to native binary via C (default -O2)
+rupa <file.rp> --target wasm32 -o <out.wasm> [--no-cc]
+                       Compile to WebAssembly via WASM backend (Track B)
+rupa <file.rp> --backend=wasm -o <out.wasm>
+                       Same as --target wasm32
+rupa <file.rp> --target wasm32-c -o <out.wasm>
+                       Compile via C + clang wasm32-wasi (Track A)
+rupa ast <file.rp>     Show AST
+rupa ir <file.rp>      Show IR
+rupa irexec <file.rp>  Execute IR
+rupa profile <file.rp> Profile runtime stages
+rupa profile --optimizer [root] Detect duplicate work + patch hints
+rupa profile --cache   List in-process caches
+rupa profile --clean   Reset in-process caches
+---endcompiler
+
+---formatter
+Formatter commands
+
+rupa fmt <file.rp>                  Format one file
+rupa fmt -                          Format source from stdin
+rupa fmt --list "syntax"            List tests/syntax files
+rupa fmt --list                     List all tests/*.rp files
+rupa fmt --select "1,2,3" [path]    Format selected test files
+rupa fmt --path "syntax"            Format files with status + source
+rupa fmt --path syntax --select 41  Combine flags in any order
+rupa fmt help                       Show this help
+
+Options:
+  --exclude <path>     Exclude a path; may be repeated
+  --exclude=<path>     Same as above
+
+Selection indexes follow the sorted order shown by --list.
+An optional path (e.g. "syntax") scopes --list, --select and --path.
+---endformatter
+
+---test
+Test commands
+
+rupa test [category]       Run category tests
+rupa test <category> <n,n> Run selected files by listed number
+rupa -lt [category]       List test files (per category, or one category)
+
+Categories: syntax, ast, ir, irexec, exec, repl, semantic, stress, fmt, codegen
+
+Examples:
+  rupa test                    Run tests/syntax/*.rp
+  rupa test ast                Run tests/ast/*.rp
+  rupa test exec               Run tests/execution/*.rp
+  rupa test repl               Run tests/repl/*.rp
+  rupa test stress             Run tests/stress/*.rp
+  rupa test wasm               Run differential WASM tests (wasmtime)
+  rupa test syntax 1,2         Run selected files by listed number
+  rupa -lt                     List each category with its own numbering
+  rupa -lt ast                 List tests/ast/*.rp
+
+Shortcuts:
+  rupa -t [category]           Same as rupa test
+  rupa -t syntax 1,2           Same as rupa test syntax 1,2
+  
+Single file (free form, not bound to tests/):
+  rupa ast|ir|irexec <file.rp>
+  rupa exec|semantic|stress <file.rp>
+  rupa repl <file.rp>
+---endtest
+
+---project
+Project commands
+
+rupa go [target]       Run class project (.spec)
+rupa go dev            Dev mode (debug): serve.rp runner / dev server
+rupa go build          Build mode (release)
+rupa go -d             Show detail report
+
+rupa spec <target>     Generate .spec.example (web, android, software, ios)
+rupa spec -e [algo]    Encrypt .spec.example -> .spec (default sha512)
+rupa spec -d           Decrypt .spec -> .spec.example
+
+.spec.example is plaintext and safe to keep in the project; encrypt
+(.spec) before uploading real credentials.
+---endproject
+
+---module
+Modules
+
+Import one:      import math from rupa
+Import several:  import os, math from rupa
+Inspect exports: modhelp("math")
+
+Available modules:
+---endmodule
+
+---repl
+.clear   Clear screen
+.editor  Open editor mode (not ready)
+.exit    For exit the repl
+.help    Show more information
+---endrepl
