@@ -1,0 +1,4 @@
+import selected, * from ../modules/wildcard_mixed
+
+assertEq(selected, "selected")
+assertEq(expanded, "expanded")

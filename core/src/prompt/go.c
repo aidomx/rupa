@@ -1180,6 +1180,32 @@ static int goCompileWasmEntry(const char *path, const char *output) {
     fprintf(stderr, "rupa go: cannot read file %s\n", path);
     return 1;
   }
+  char *rpxError = NULL;
+  char *rpxSource = wasmRpxExpandSource(goProjectRoot(), &rpxError);
+  if (!rpxSource) {
+    fprintf(stderr, "rupa go: template WASM gagal: %s\n",
+            rpxError ? rpxError : "unknown error");
+    free(rpxError);
+    return 1;
+  }
+  size_t rpxLen = strlen(rpxSource);
+  if (rpxLen) {
+    size_t oldLen = (size_t)buffer->length;
+    if (oldLen > (size_t)INT_MAX - 2 ||
+        rpxLen > (size_t)INT_MAX - oldLen - 2 ||
+        !bufferReserve(buffer, oldLen + rpxLen + 2)) {
+      fprintf(stderr, "rupa go: source template WASM terlalu besar\n");
+      free(rpxSource);
+      free(rpxError);
+      return 1;
+    }
+    buffer->value[oldLen++] = '\n';
+    memcpy(buffer->value + oldLen, rpxSource, rpxLen);
+    buffer->length = (int)(oldLen + rpxLen);
+    buffer->value[buffer->length] = '\0';
+  }
+  free(rpxSource);
+  free(rpxError);
   setSourceFilePath(path);
   resetUnsafeHtmlMode();
 

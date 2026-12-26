@@ -1,0 +1,2 @@
+assertEq(builtinhelp(NO_PRETTY), null)
+assertEq(builtinhelp(), null)

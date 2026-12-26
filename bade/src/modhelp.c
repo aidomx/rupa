@@ -255,6 +255,53 @@ static void writeModuleList(HelpBuf *b, bool pretty) {
   free(names);
 }
 
+typedef struct {
+  const char *name;
+  int params;
+} BuiltinFunctionInfo;
+
+static const BuiltinFunctionInfo builtinFunctions[] = {
+    {"ccpy", 3},       {"cmove", 3},       {"cset", 3},
+    {"compare", 2},    {"ctrl", 1},        {"dupl", 1},
+    {"fetch", 2},      {"input", 0},       {"isNull", 1},
+    {"len", 1},        {"mc", 1},          {"mcc", 2},
+    {"modhelp", 1},    {"random", 0},      {"range", 2},
+    {"remc", 2},       {"builtinhelp", 1}, {"mktemp", 1},
+    {"printlog", 0},
+    {"println", 0},    {"snprint", 3},     {"sort", 2},
+    {"toNumber", 1},   {"toString", 1},    {"type", 1},
+};
+
+static int cmpBuiltinFunction(const void *a, const void *b) {
+  const BuiltinFunctionInfo *const *fa = a;
+  const BuiltinFunctionInfo *const *fb = b;
+  return strcmp((*fa)->name, (*fb)->name);
+}
+
+static void writeBuiltinFunctionList(HelpBuf *b, bool pretty) {
+  const size_t count = sizeof(builtinFunctions) / sizeof(builtinFunctions[0]);
+  const BuiltinFunctionInfo *items[count];
+  for (size_t i = 0; i < count; i++) items[i] = &builtinFunctions[i];
+  qsort(items, count, sizeof(*items), cmpBuiltinFunction);
+
+  hbPut(b, "{");
+  if (pretty) hbPut(b, "\n  ");
+  hbPut(b, "\"functions\": [");
+  for (size_t i = 0; i < count; i++) {
+    if (i) hbPut(b, ",");
+    if (pretty) hbPut(b, "\n    ");
+    hbPut(b, "{\"name\": ");
+    hbJsonString(b, items[i]->name);
+    hbPut(b, ", \"params\": ");
+    hbNumber(b, items[i]->params);
+    hbPut(b, "}");
+  }
+  if (pretty) hbPut(b, "\n  ");
+  hbPut(b, "]");
+  if (pretty) hbPut(b, "\n");
+  hbPut(b, "}");
+}
+
 /* ==================== builtin ==================== */
 
 InterpreterResult builtinModhelp(int argc, RuntimeValue *argv, RuntimeEnv *env, Error *error) {
@@ -308,6 +355,27 @@ InterpreterResult builtinModhelp(int argc, RuntimeValue *argv, RuntimeEnv *env, 
   if (!out.ok) {
     free(out.data);
     return resultFlow(FLOW_ERROR, valueString("modhelp: out of memory"));
+  }
+
+  printf("%s\n", out.data);
+  fflush(stdout);
+  free(out.data);
+  return resultNormal(valueNull());
+}
+
+InterpreterResult builtinBuiltinhelp(int argc, RuntimeValue *argv,
+                                     RuntimeEnv *env, Error *error) {
+  (void)env;
+  (void)error;
+
+  bool pretty = !(argc >= 1 && valueTruthy(argv[0]));
+  HelpBuf out = {0};
+  out.ok = true;
+  writeBuiltinFunctionList(&out, pretty);
+
+  if (!out.ok) {
+    free(out.data);
+    return resultFlow(FLOW_ERROR, valueString("builtinhelp: out of memory"));
   }
 
   printf("%s\n", out.data);

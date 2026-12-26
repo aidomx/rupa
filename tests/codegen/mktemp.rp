@@ -1,0 +1,5 @@
+import fs from rupa
+
+path = mktemp()
+println(fs.exists(path))
+fs.remove(path)

@@ -28,7 +28,12 @@ state = {
   alertText: "",
   propName: "",
   propValue: null,
-  hydrated: 0
+  hydrated: 0,
+  removeCount: 0,
+  insertCount: 0,
+  moveCount: 0,
+  appendCount: 0,
+  lastBefore: ""
 }
 
 node = { id: "node" }
@@ -53,6 +58,20 @@ adapter = {
   off: (target, event, handler) => {
     state.offEvent = event
     state.offCount = state.offCount + 1
+  },
+  remove: (target) => {
+    state.removeCount = state.removeCount + 1
+  },
+  insertBefore: (parent, child, before) => {
+    state.insertCount = state.insertCount + 1
+    state.lastBefore = before.id
+  },
+  move: (parent, child, before) => {
+    state.moveCount = state.moveCount + 1
+    state.lastBefore = before.id
+  },
+  append: (parent, child) => {
+    state.appendCount = state.appendCount + 1
   },
   addClass: (target, name) => {
     state.classOn = true
@@ -242,6 +261,8 @@ assert(client.contains("RupaDOM"))
 assert(client.contains("query"))
 assert(client.contains("addEventListener"))
 assert(client.contains("prop: function"))
+assert(client.contains("insertBefore: function"))
+assert(client.contains("move: function"))
 
 // Form binding: bindValue dua arah (prop value + input -> signal).
 name = signal("awal")
@@ -300,6 +321,39 @@ assertEq(diff2.inserts[0].before, "c")
 assertEq(diff2.inserts[1].key, "d")
 assertEq(diff2.inserts[1].before, null)
 assertEq(len(diff2.moves), 0)
+
+// keyedApply: hapus, sisip, append memakai versi node yang bertahan.
+prevKeys = ["a", "b", "c"]
+prevNodes = [{ id: "a" }, { id: "b" }, { id: "c" }]
+nextKeys = ["a", "x", "c", "d"]
+nextNodes = dom.keyedApply("@list", prevKeys, nextKeys, prevNodes, (key) => {
+  return { id: key, created: true }
+})
+assertEq(len(nextNodes), 4)
+assertEq(nextNodes[0].id, "a")
+assertEq(nextNodes[0].created, null)
+assertEq(nextNodes[1].id, "x")
+assertEq(nextNodes[1].created, true)
+assertEq(nextNodes[2].id, "c")
+assertEq(nextNodes[3].id, "d")
+assertEq(state.removeCount, 1)
+assertEq(state.insertCount, 1)
+assertEq(state.appendCount, 1)
+assertEq(state.lastBefore, "c")
+
+// Rotasi cukup satu move; node yang bertahan dipakai ulang.
+state.moveCount = 0
+state.insertCount = 0
+state.removeCount = 0
+rotated = dom.keyedApply("@list", ["a", "b", "c", "d"], ["d", "a", "b", "c"],
+  [{ id: "a" }, { id: "b" }, { id: "c" }, { id: "d" }],
+  (key) => { return { id: key } })
+assertEq(rotated[0].id, "d")
+assertEq(rotated[3].id, "c")
+assertEq(state.moveCount, 1)
+assertEq(state.insertCount, 0)
+assertEq(state.removeCount, 0)
+assertEq(state.lastBefore, "a")
 
 // Tanpa host, operasi mengembalikan null dan tidak error.
 dom.install(null)

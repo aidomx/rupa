@@ -248,6 +248,10 @@ extern void memoryInit(RuntimeEnv *env);
 /* modhelp.c — introspeksi modul stdlib (JSON pretty/compact) */
 extern InterpreterResult builtinModhelp(int argc, RuntimeValue *argv, RuntimeEnv *env,
                                         Error *error);
+extern InterpreterResult builtinBuiltinhelp(int argc, RuntimeValue *argv,
+                                            RuntimeEnv *env, Error *error);
+extern InterpreterResult builtinMktemp(int argc, RuntimeValue *argv,
+                                       RuntimeEnv *env, Error *error);
 
 /* ctrl(ch): kode kontrol ASCII untuk satu karakter, contoh ctrl('C') = 3.
  * Berlaku untuk huruf A-Z/a-z dan simbol @ [ \\ ] ^ _ (rentang 0x40-0x5F).
@@ -337,6 +341,11 @@ void builtinsInit(RuntimeEnv *env) {
   semSet(env, "random", valueNativeFunction("random", builtinRandom, 0));
   /* modhelp(module?, NO_PRETTY?) — info ekspor modul stdlib sebagai JSON. */
   semSet(env, "modhelp", valueNativeFunction("modhelp", builtinModhelp, 1));
+  /* builtinhelp(NO_PRETTY?) — daftar fungsi builtin global sebagai JSON. */
+  semSet(env, "builtinhelp",
+         valueNativeFunction("builtinhelp", builtinBuiltinhelp, 1));
+  /* mktemp(options?) — file/direktori privat dengan nama unik. */
+  semSet(env, "mktemp", valueNativeFunction("mktemp", builtinMktemp, 1));
   /* Internal: handler marker @event:target untuk rupa.dom. */
   semSet(env, "_events", valueNativeFunction("_events", builtinEvents, 0));
   semSet(env, "_runtimeScript", valueNativeFunction("_runtimeScript", builtinRuntimeScript, 1));

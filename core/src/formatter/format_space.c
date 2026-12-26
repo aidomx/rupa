@@ -285,17 +285,26 @@ static int fmtTokenize(const char *src, int start, int end, FmtTok *toks, int ma
 /* ==================== Klasifikasi operator ==================== */
 
 static void fmtClassifyOps(const char *src, FmtTok *toks, int n) {
+  bool inImportExport = false;
   for (int i = 0; i < n; i++) {
     FmtTok *t = &toks[i];
+
+    if (t->kind == FMT_TOK_WORD) {
+      if (fmtTokIs(src, t, "import") || fmtTokIs(src, t, "export"))
+        inImportExport = true;
+      else if (fmtTokIs(src, t, "from"))
+        inImportExport = false;
+    } else if (t->kind == FMT_TOK_PUNCT && fmtTokIs(src, t, ";")) {
+      inImportExport = false;
+    }
 
     if (t->kind != FMT_TOK_OP) continue;
 
     /* Wildcard import/export: `import * as x from ./X`,
      * `import * from ./X`, `export * from ./X`. `*` di sini adalah
      * pemisah deklarasi, bukan operator unary, jadi butuh spasi di kedua
-     * sisi (`*as`/`*from` adalah hasil salah klasifikasi). */
-    if (fmtTokIs(src, t, "*") && i > 0 &&
-        (fmtTokIs(src, &toks[i - 1], "import") || fmtTokIs(src, &toks[i - 1], "export"))) {
+     * sisi. Dapat muncul setelah item lain, mis. `import a, * from ./X`. */
+    if (fmtTokIs(src, t, "*") && inImportExport) {
       t->op = FMT_OP_BINARY;
       continue;
     }

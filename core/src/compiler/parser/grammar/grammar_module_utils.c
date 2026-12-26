@@ -138,22 +138,26 @@ int grammarModuleDetectFlatImport(Token *t, int a, int b, int *fromPos) {
     bool as_alias = (n1 == KEYWORD || n1 == IDENTIFIER || n1 == LITERAL_ID) &&
                     !strcmp(t->data[a + 1].value, "as");
     if (n1 == COMMA) {
-      /* `import a, b as c from X` — alias di tengah daftar. Parser
-       * old-style berhenti di `as` (tidak mendukung alias per-entry),
-       * jadi bentuk ini hanya bisa ditangani flat parser. Tanpa alias
-       * tetap jalur lama supaya `import a, b from X` tidak berubah. */
-      bool has_alias = false;
+      /* Alias per-entry dan wildcard setelah item pertama memerlukan flat
+       * parser. Tanpa keduanya, tetap gunakan jalur lama untuk
+       * `import a, b from X`. */
+      bool needsFlatParser = false;
       for (int i = a; i < b; i++) {
         TokenType q = t->data[i].type;
-        if (q != KEYWORD && q != IDENTIFIER && q != LITERAL_ID) continue;
-        if (!t->data[i].value) continue;
-        if (!strcmp(t->data[i].value, "from")) break;
-        if (!strcmp(t->data[i].value, "as")) {
-          has_alias = true;
+        if (q == STAR) {
+          needsFlatParser = true;
+          break;
+        }
+        if ((q == KEYWORD || q == IDENTIFIER || q == LITERAL_ID) &&
+            t->data[i].value && !strcmp(t->data[i].value, "from"))
+          break;
+        if ((q == KEYWORD || q == IDENTIFIER || q == LITERAL_ID) &&
+            t->data[i].value && !strcmp(t->data[i].value, "as")) {
+          needsFlatParser = true;
           break;
         }
       }
-      if (!has_alias) return -1;
+      if (!needsFlatParser) return -1;
     } else if (n1 != DOT && !as_alias) {
       return -1;
     }
@@ -168,13 +172,12 @@ int grammarModuleDetectFlatImport(Token *t, int a, int b, int *fromPos) {
       return a;
     }
     /* Skip over any token that could appear in the entry list.
-     * We check type FIRST to avoid strcmp on tokens that may not
-     * have a valid string (e.g. DOT, STAR, COMMA).
-     * DOT/STAR di region entry = bentuk warisan (x.y, x.*) — tolak
-     * agar tidak ter-parsing diam-diam sebagai nama polos. */
+     * DOT di region entry = member chain warisan (x.y) dan harus ditolak;
+     * STAR berdiri sendiri adalah wildcard import (a, *). */
     TokenType q = t->data[cur].type;
-    if (q == DOT || q == STAR) return -1;
-    if (q == COMMA || q == IDENTIFIER || q == LITERAL_ID || q == SLASH) {
+    if (q == DOT) return -1;
+    if (q == COMMA || q == STAR || q == IDENTIFIER || q == LITERAL_ID ||
+        q == SLASH) {
       cur++;
       continue;
     }

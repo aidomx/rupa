@@ -1,0 +1,21 @@
+import fs from rupa
+
+file = mktemp()
+assertEq(fs.exists(file), true)
+assertEq(fs.isDir(file), false)
+assertEq(fs.remove(file), true)
+
+directory = mktemp({dir: true})
+assertEq(fs.exists(directory), true)
+assertEq(fs.isDir(directory), true)
+assertEq(fs.remove(directory), true)
+
+files = mktemp({repeat: 3})
+assertEq(files.length, 3)
+assertEq(files[0] != files[1], true)
+assertEq(files[1] != files[2], true)
+for path in files: assertEq(fs.remove(path), true)
+
+prefixed = mktemp({base: "/tmp/rupa-mktemp-test"})
+assertEq(fs.exists(prefixed), true)
+assertEq(fs.remove(prefixed), true)

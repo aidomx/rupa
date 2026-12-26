@@ -14,6 +14,14 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   lolos (codegen 22/22, wasm 22/22).
 
 ### Added
+- **`mktemp(options?)`** — membuat file sementara privat (default) atau
+  direktori (`dir: true`) secara atomik. Mendukung `base` sebagai prefix path
+  dan `repeat` (1–1000; nilai lebih dari satu menghasilkan array path).
+
+- **`builtinhelp(NO_PRETTY?)`** — mencetak daftar fungsi builtin global
+  dalam JSON berurutan alfabetis, dengan nama dan arity metadata; argumen
+  truthy memilih output satu baris. Fungsi mengembalikan `null`.
+
 - **Global `fetch(url, config?)`** — builtin global tanpa import bergaya
   `fetch` JS untuk klien HTTP: `await fetch(...)` menghasilkan objek
   Response (`status`, `statusText`, `ok`, `url`, `redirected`, `headers`,
@@ -38,6 +46,15 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   menghasilkan dua token `DOT` untuk parser. `range(start, end)` menerima
   dua bilangan bulat; `start > end` menghasilkan array kosong, argumen lain
   `TypeError`. Test `tests/execution/range.rp` dan `tests/codegen/range.rp`.
+
+- **`dom.keyedApply` untuk keyed list** — hasil `keyedDiff` (LIS) kini
+  diterapkan ke host lewat `remove`/`insertBefore`/`move`, sehingga node
+  yang bertahan dipakai ulang dan listener tidak hilang. Tersedia di
+  adapter server/JS (`rupamod/dom/dom.rp`, shared `keyed.rp`) dan WASM
+  (`rupamod/dom/wasm.rp`, memakai `domRemove`/`domInsertBefore`/`domMove`).
+  Diuji di `tests/execution/dom.rp`; build `examples/web-reactive/todo`
+  tetap lolos. Adapter WASM memakai salinan kecil keyed karena impor relatif
+  di adapter itu masih fallback `IR_INTERP`.
 
 - **`try`/`catch` di semua backend** — `NODE_TRY` di-lower menjadi
   `IR_TRY_START`/`IR_TRY_END`/`IR_TRY_CATCH`.
