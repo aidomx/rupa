@@ -183,6 +183,7 @@ InterpreterResult interpretMemberEx(Node *node, AstNode *ast, RuntimeEnv *env, E
     NativeFn objFn = objectIsInstance(obj.value) ? objectMemberFn(key) : NULL;
     /* Handle file: f.read / f.read() — method terikat receiver. */
     if (!objFn && fsIsFileHandle(obj.value)) objFn = fsFileMethodFn(key);
+    if (!objFn && fetchIsHandle(obj.value)) objFn = fetchHandleMethodFn(key);
     if (objFn) {
       RuntimeValue method = valueNativeFunction(key, objFn, 1);
       method.as.nativeFunc->hasReceiver = true;

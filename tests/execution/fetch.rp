@@ -1,0 +1,170 @@
+// Global fetch(url, config?) — client HTTP ala fetch JS dengan async handle.
+// Fixture server TCP native di thread yang sama supaya test tidak butuh
+// layanan eksternal.
+import net from rupa
+import thread from rupa
+
+requests = 13
+port = 18941
+serverFd = 0
+bound = false
+while !bound {
+  try {
+    serverFd = net.listen(port, 16)
+    bound = true
+  } catch {
+    port = port + 1
+  }
+}
+
+serve() {
+  i = 0
+  while i < requests {
+    client = net.accept(serverFd)
+    req = net.receive(client.fd, 8192)
+    path = "/"
+    sp = req.indexOf(" ")
+    if sp >= 0 {
+      rest = req.slice(sp + 1)
+      sp2 = rest.indexOf(" ")
+      if sp2 >= 0: path = rest.slice(0, sp2)
+    }
+    status = "200 OK"
+    headers = "Content-Type: text/plain\r\nX-Server: fetch-fixture\r\n"
+    body = "hello"
+    if path == "/json" {
+      headers = "Content-Type: application/json\r\nX-Server: fetch-fixture\r\n"
+      body = "{\"ok\": true, \"n\": 42}"
+    } else if path == "/notjson" {
+      body = "not json"
+    } else if path == "/notfound" {
+      status = "404 Not Found"
+      body = "missing"
+    } else if path == "/redirect" {
+      status = "302 Found"
+      headers = "Location: /json\r\nX-Server: fetch-fixture\r\n"
+      body = ""
+    } else if path == "/headers" {
+      body = "none"
+      if req.contains("X-Custom: abc"): body = "abc"
+    } else if path == "/echo" {
+      body = "bad-echo"
+      if req.startsWith("POST /echo") && req.contains("X-Custom: yes") &&
+         req.contains("Content-Type: application/json") && req.contains("{\"a\":1}") {
+        body = "post-ok"
+      } else if req.startsWith("POST /echo") &&
+                req.contains("Content-Type: text/plain;charset=UTF-8") &&
+                req.contains("plain") {
+        body = "default-post"
+      }
+    } else if path == "/slow" {
+      thread.sleep(300)
+      body = "late"
+    }
+    if req.startsWith("HEAD "): body = ""
+    response = "HTTP/1.1 " + status + "\r\n" + headers +
+               "Content-Length: " + toString(len(body)) +
+               "\r\nConnection: close\r\n\r\n" + body
+    try { net.send(client.fd, response) } catch { }
+    net.close(client.fd)
+    i = i + 1
+  }
+  net.close(serverFd)
+}
+
+serverThread = thread.create(serve)
+base = "http://127.0.0.1:" + toString(port)
+
+/* GET + response object + method text()/json() + headers case-insensitive */
+res = await fetch(base + "/json")
+assertEq(res.status, 200)
+assertEq(res.ok, true)
+assertEq(res.statusText, "OK")
+assertEq(res.headers.get("content-type"), "application/json")
+assertEq(res.headers.get("Content-Type"), "application/json")
+assertEq(res.headers.has("X-Server"), true)
+assertEq(res.headers["x-server"], "fetch-fixture")
+assertEq(res.body, "{\"ok\": true, \"n\": 42}")
+data = res.json()
+assertEq(data.ok, true)
+assertEq(data.n, 42)
+assertEq(res.text(), res.body)
+assertEq(res.url, base + "/json")
+assertEq(res.redirected, false)
+
+/* Handle promise: status/data bisa dibaca tanpa await */
+p = fetch(base + "/json")
+assertEq(p.status, SUCCESS)
+assertEq(p.data.status, 200)
+
+/* Config method/headers/body; method lowercase dinormalisasi */
+post = await fetch(base + "/echo", {
+  method: "post",
+  headers: {"X-Custom": "yes", "Content-Type": "application/json"},
+  body: "{\"a\":1}"
+})
+assertEq(post.ok, true)
+assertEq(post.text(), "post-ok")
+
+/* Body tanpa method = POST; body teks tanpa Content-Type = text/plain */
+defpost = await fetch(base + "/echo", {body: "plain"})
+assertEq(defpost.ok, true)
+assertEq(defpost.text(), "default-post")
+
+/* Redirect follow / manual / error */
+red = await fetch(base + "/redirect")
+assertEq(red.status, 200)
+assertEq(red.redirected, true)
+assertEq(red.url, base + "/json")
+assertEq(red.json().n, 42)
+
+manual = await fetch(base + "/redirect", {redirect: "manual"})
+assertEq(manual.status, 302)
+assertEq(manual.ok, false)
+assertEq(manual.redirected, false)
+
+redirErr = await fetch(base + "/redirect", {redirect: "error"})
+assertEq(redirErr, "Redirect error")
+
+/* Status non-2xx bukan error jaringan */
+nf = await fetch(base + "/notfound")
+assertEq(nf.status, 404)
+assertEq(nf.ok, false)
+assertEq(nf.body, "missing")
+
+/* Custom request header diteruskan */
+hdr = await fetch(base + "/headers", {headers: {"X-Custom": "abc"}})
+assertEq(hdr.body, "abc")
+
+/* HEAD: body kosong, header tetap terbaca */
+head = await fetch(base + "/json", {method: "HEAD"})
+assertEq(head.status, 200)
+assertEq(head.ok, true)
+assertEq(head.body, "")
+assertEq(head.headers.get("content-type"), "application/json")
+
+/* json() pada body non-JSON melempar error yang bisa ditangkap */
+badjson = await fetch(base + "/notjson")
+jsonErr = ""
+try {
+  badjson.json()
+} catch(e) {
+  jsonErr = e
+}
+assert(jsonErr.contains("invalid JSON"))
+
+/* Timeout dan error validasi menjadi pesan string setelah await */
+slow = await fetch(base + "/slow", {timeout: 100})
+assertEq(slow, "Request timed out")
+
+bad = await fetch("ftp://example.com/x")
+assertEq(type(bad), "string")
+assert(bad.startsWith("fetch() URL must start"))
+
+assertEq(await fetch(base + "/json", "x"), "fetch() config must be an object")
+
+unreach = await fetch("http://127.0.0.1:1/")
+assertEq(type(unreach), "string")
+
+thread.join(serverThread)
+print("fetch: all assertions passed")

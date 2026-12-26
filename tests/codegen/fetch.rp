@@ -1,0 +1,76 @@
+// Differential backend C: global fetch + response/headers method binding.
+// Fixture TCP loopback di thread yang sama; output deterministik.
+import net from rupa
+import thread from rupa
+
+requests = 3
+port = 18947
+serverFd = 0
+bound = false
+while !bound {
+  try {
+    serverFd = net.listen(port, 16)
+    bound = true
+  } catch {
+    port = port + 1
+  }
+}
+
+serve() {
+  i = 0
+  while i < requests {
+    client = net.accept(serverFd)
+    req = net.receive(client.fd, 8192)
+    path = "/"
+    sp = req.indexOf(" ")
+    if sp >= 0 {
+      rest = req.slice(sp + 1)
+      sp2 = rest.indexOf(" ")
+      if sp2 >= 0: path = rest.slice(0, sp2)
+    }
+    status = "200 OK"
+    headers = "Content-Type: text/plain\r\nX-Server: fetch-fixture\r\n"
+    body = "hello"
+    if path == "/json" {
+      headers = "Content-Type: application/json\r\nX-Server: fetch-fixture\r\n"
+      body = "{\"ok\": true, \"n\": 42}"
+    } else if path == "/echo" {
+      body = "bad-echo"
+      if req.startsWith("POST /echo") && req.contains("X-Custom: yes") &&
+         req.contains("Content-Type: application/json") && req.contains("{\"a\":1}") {
+        body = "post-ok"
+      } else if req.startsWith("POST /echo") &&
+                req.contains("Content-Type: text/plain;charset=UTF-8") &&
+                req.contains("plain") {
+        body = "default-post"
+      }
+    }
+    response = "HTTP/1.1 " + status + "\r\n" + headers +
+               "Content-Length: " + toString(len(body)) +
+               "\r\nConnection: close\r\n\r\n" + body
+    try { net.send(client.fd, response) } catch { }
+    net.close(client.fd)
+    i = i + 1
+  }
+  net.close(serverFd)
+}
+
+serverThread = thread.create(serve)
+base = "http://127.0.0.1:" + toString(port)
+
+res = await fetch(base + "/json")
+print("status=%d ok=%s text=%s\n", res.status, res.ok, res.statusText)
+print("hdr=%s has=%s\n", res.headers.get("Content-Type"), res.headers.has("X-Server"))
+print("n=%d\n", res.json().n)
+
+post = await fetch(base + "/echo", {
+  method: "post",
+  headers: {"X-Custom": "yes", "Content-Type": "application/json"},
+  body: "{\"a\":1}"
+})
+print("post=%s\n", post.text())
+
+defpost = await fetch(base + "/echo", {body: "plain"})
+print("defpost=%s\n", defpost.text())
+
+thread.join(serverThread)

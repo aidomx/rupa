@@ -431,20 +431,26 @@ InterpreterResult objectMemberCall(Node *node, AstNode *ast, RuntimeEnv *env,
   const char *mname = NULL;
   if (m->type == NODE_IDENTIFIER) mname = m->identifier.name;
   else if (m->type == NODE_LITERAL_ID) mname = m->string.value;
-  NativeFn fn = objectMemberFn(mname);
-  bool fileMethod = false;
-  /* Handle file: f.read()/f.readLine()/f.seek()/f.write()/f.close(). */
-  if (!fn) {
-    fn = fsFileMethodFn(mname);
-    fileMethod = fn != NULL;
-  }
-  if (!fn) return resultNormal(valueNull());
+  NativeFn objectFn = objectMemberFn(mname);
+  NativeFn fileFn = fsFileMethodFn(mname);
+  NativeFn fetchFn = fetchHandleMethodFn(mname);
+  if (!objectFn && !fileFn && !fetchFn) return resultNormal(valueNull());
 
   InterpreterResult base = interpretNode(node, calleeAst->member.object, env, error);
   if (base.flow != FLOW_NORMAL) return base;
-  if (!objectIsInstance(base.value) &&
-      !(fileMethod && fsIsFileHandle(base.value)))
-    return resultNormal(valueNull());
+  NativeFn fn = NULL;
+  bool fileMethod = false;
+  bool fetchMethod = false;
+  if (objectFn && objectIsInstance(base.value))
+    fn = objectFn;
+  else if (fileFn && fsIsFileHandle(base.value)) {
+    fn = fileFn;
+    fileMethod = true;
+  } else if (fetchFn && fetchIsHandle(base.value)) {
+    fn = fetchFn;
+    fetchMethod = true;
+  }
+  if (!fn) return resultNormal(valueNull());
 
   *handled = true;
   int argc = 1 + ast->call.length;
@@ -462,7 +468,7 @@ InterpreterResult objectMemberCall(Node *node, AstNode *ast, RuntimeEnv *env,
     const char *ident = NULL;
     if (argAst->type == NODE_IDENTIFIER) ident = argAst->identifier.name;
     else if (argAst->type == NODE_LITERAL_ID) ident = argAst->string.value;
-    if (!fileMethod && i == 0 && ident && strcmp(ident, "this") != 0) {
+    if (!fileMethod && !fetchMethod && i == 0 && ident && strcmp(ident, "this") != 0) {
       /* field-name sugar HANYA di posisi key (arg pertama): identifier
        * bukan variabel terdefinisi = nama field (design:
        * `people.set(name, "anggi")`). Posisi value dievaluasi normal. */

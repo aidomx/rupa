@@ -282,6 +282,17 @@ RuntimeValue execFunction(IRMachine *m, IRFunction *fn, RuntimeValue *args, int 
                   *out.as.nativeFunc->receiver = obj;
               }
             }
+            /* Handle fetch response/headers: res.text(), headers.get(). */
+            if (fetchIsHandle(obj) && key) {
+              NativeFn mf = fetchHandleMethodFn(key);
+              if (mf) {
+                out = valueNativeFunction(key, mf, 2);
+                out.as.nativeFunc->hasReceiver = true;
+                out.as.nativeFunc->receiver = gcmall(sizeof(RuntimeValue));
+                if (out.as.nativeFunc->receiver)
+                  *out.as.nativeFunc->receiver = obj;
+              }
+            }
             /* Enum object (marker "__enum" = nama enum, dari
              * interpretEnum): member tak dikenal = error eksplisit,
              * bukan null senyap (biasanya typo casing). Object biasa

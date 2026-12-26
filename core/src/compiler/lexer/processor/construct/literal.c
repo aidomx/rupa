@@ -152,7 +152,6 @@ int processNumber(State *state, int start, int end, int *next, bool *waiting) {
   const char *s = state->input->content;
   int p = start;
   bool dot = false;
-  bool digitAfterDot = false;
 
   /* Hex literal 0x... (mis. 0xff, 0xDEADBEEF): digit hex saja —
    * huruf lain setelah 0x tetap ditolak (bukan identifier). */
@@ -177,19 +176,18 @@ int processNumber(State *state, int start, int end, int *next, bool *waiting) {
   while (p < end && isdigit((unsigned char)s[p]))
     p++;
 
+  /* Decimal hanya titik yang langsung diikuti digit; `0..11` (range)
+   * harus menyisakan dua token DOT untuk parser array. Titik di akhir
+   * buffer tetap ditunda supaya input bertahap `1.` + `5` terbaca 1.5. */
   if (p < end && s[p] == '.') {
-    dot = true;
-    p++;
-    while (p < end && isdigit((unsigned char)s[p])) {
-      digitAfterDot = true;
-      p++;
-    }
-    if (!digitAfterDot) {
-      if (p >= end) {
-        *waiting = true;
-        return -1;
-      }
+    if (p + 1 >= end) {
+      *waiting = true;
       return -1;
+    }
+    if (isdigit((unsigned char)s[p + 1])) {
+      dot = true;
+      p++;
+      while (p < end && isdigit((unsigned char)s[p])) p++;
     }
   }
 

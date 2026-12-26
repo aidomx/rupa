@@ -14,6 +14,31 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   lolos (codegen 22/22, wasm 22/22).
 
 ### Added
+- **Global `fetch(url, config?)`** — builtin global tanpa import bergaya
+  `fetch` JS untuk klien HTTP: `await fetch(...)` menghasilkan objek
+  Response (`status`, `statusText`, `ok`, `url`, `redirected`, `headers`,
+  `body`; method `text()`, `json()`, `headers.get()`, `headers.has()`) atau
+  string error. Config mendukung `method`, `headers`, `body`, `redirect`
+  (`follow`/`manual`/`error`), `timeout` (ms, `0` tanpa batas),
+  `maxRedirects`, dan `insecure`; body tanpa `method` default `POST` dan
+  body teks tanpa `Content-Type` memakai `text/plain;charset=UTF-8`.
+  Lookup header tidak peka huruf besar/kecil di interpreter, mesin IR, dan
+  backend C (fallback `valueObjectGet` untuk optimasi `.get("literal")`).
+  Transport POSIX memakai `fork`/`execvp("curl")` tanpa shell dengan
+  validasi URL/method/header dan file sementara `mkstemp`. Target WASM
+  belum mendukung global `fetch` (tetap `netFetch` callback GET). Test
+  `tests/execution/fetch.rp` dan `tests/codegen/fetch.rp`.
+
+- **Range array `[a..b]` + global `range(a, b)`** — endpoint inklusif;
+  `[0..11]` menghasilkan `[0,1,...,11]` dan di-lower di parser array menjadi
+  `NODE_CALL range(0, 11)` sehingga identik dengan `range(0, 11)`, termasuk
+  method array seperti `.sum()` (`[0..11].sum()` dan
+  `range(0, 11).sum()` sama-sama `66`). Lexer kini hanya memperlakukan `.`
+  sebagai desimal bila diikuti digit, sehingga `0..11` tidak gagal dan
+  menghasilkan dua token `DOT` untuk parser. `range(start, end)` menerima
+  dua bilangan bulat; `start > end` menghasilkan array kosong, argumen lain
+  `TypeError`. Test `tests/execution/range.rp` dan `tests/codegen/range.rp`.
+
 - **`try`/`catch` di semua backend** — `NODE_TRY` di-lower menjadi
   `IR_TRY_START`/`IR_TRY_END`/`IR_TRY_CATCH`.
   Mesin IR memakai `tryStack` + `frameTryRecover`; backend C native memakai

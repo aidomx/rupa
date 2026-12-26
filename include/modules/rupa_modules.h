@@ -196,6 +196,13 @@ bool objectMemberWrite(RuntimeValue inst, const char *key, RuntimeValue val,
 bool fsIsFileHandle(RuntimeValue value);
 NativeFn fsFileMethodFn(const char *name);
 
+/* fetch.c — global fetch(url, config?) + handle response/headers:
+ * res.text()/res.json(), res.headers.get(name)/has(name). */
+InterpreterResult builtinFetch(int argc, RuntimeValue *argv, RuntimeEnv *env, Error *error);
+bool fetchIsHandle(RuntimeValue value);
+bool fetchHeadersLookup(RuntimeValue headers, const char *key, RuntimeValue *out);
+NativeFn fetchHandleMethodFn(const char *name);
+
 /* input.c — sistem @input class (design/new_class.txt poin 5):
  * marker @input mengaktifkan main.input: Input; handler @input
  * mendeklarasikan strict field yang boleh diinput via input.get(). */

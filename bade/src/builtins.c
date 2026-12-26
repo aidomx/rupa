@@ -265,6 +265,53 @@ static InterpreterResult builtinCtrl(int argc, RuntimeValue *argv, RuntimeEnv *e
   return resultNormal(valueNumber(c & 0x1f));
 }
 
+/* ==================== range(start, end) ==================== */
+/* Array bilangan bulat inklusif start..end. `[a..b]` di parser lowered
+ * menjadi call `range(a, b)` yang sama persis. Bila start > end hasilnya
+ * array kosong. */
+static InterpreterResult builtinRange(int argc, RuntimeValue *argv, RuntimeEnv *env,
+                                      Error *error) {
+  (void)env;
+  if (argc != 2 || argv[0].type != VALUE_NUMBER || argv[1].type != VALUE_NUMBER) {
+    if (error)
+      addError(error, (ErrorInfo){.code = "TypeError",
+                                  .message = "range() expects two integer arguments",
+                                  .line = 0,
+                                  .row = 0,
+                                  .type = ERR_TYPE_MISMATCH});
+    return resultFlow(FLOW_ERROR, valueNull());
+  }
+
+  long long start = argv[0].as.number;
+  long long end = argv[1].as.number;
+  if (start > end) return resultNormal(valueArray(NULL, 0));
+
+  unsigned long long diff = (unsigned long long)end - (unsigned long long)start;
+  if (diff >= (unsigned long long)INT_MAX) {
+    if (error)
+      addError(error, (ErrorInfo){.code = "RangeError",
+                                  .message = "range() result is too large",
+                                  .line = 0,
+                                  .row = 0,
+                                  .type = ERR_TYPE_MISMATCH});
+    return resultFlow(FLOW_ERROR, valueNull());
+  }
+
+  int length = (int)(diff + 1ULL);
+  RuntimeValue *items = gccalloc((size_t)length, sizeof(RuntimeValue));
+  if (!items) {
+    if (error)
+      addError(error, (ErrorInfo){.code = "InternalError",
+                                  .message = "range() out of memory",
+                                  .line = 0,
+                                  .row = 0,
+                                  .type = ERR_INTERNAL});
+    return resultFlow(FLOW_ERROR, valueNull());
+  }
+  for (int i = 0; i < length; i++) items[i] = valueNumber(start + i);
+  return resultNormal(valueArray(items, length));
+}
+
 void builtinsInit(RuntimeEnv *env) {
   if (!env) return;
 
@@ -273,6 +320,10 @@ void builtinsInit(RuntimeEnv *env) {
   semSet(env, "isNull", valueNativeFunction("isNull", builtinIsNull, 1));
   semSet(env, "toNumber", valueNativeFunction("toNumber", builtinToNumber, 1));
   semSet(env, "sort", valueNativeFunction("sort", collectionsSort, 2));
+  /* range(start, end) — array integer inklusif; `[start..end]` lowered ke sini. */
+  semSet(env, "range", valueNativeFunction("range", builtinRange, 2));
+  /* fetch(url, config?) — HTTP client global ala fetch JS; async handle. */
+  semSet(env, "fetch", valueNativeFunction("fetch", builtinFetch, 2));
   /* io sebagai builtin global: tersedia tanpa import (rupa.io tetap ada untuk kode lama). */
   semSet(env, "input", valueNativeFunction("input", rupaIoInput, 0));
   semSet(env, "ctrl", valueNativeFunction("ctrl", builtinCtrl, 1));

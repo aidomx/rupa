@@ -505,6 +505,10 @@ bool valueObjectGet(RuntimeValue obj, const char *key, RuntimeValue *out) {
       if (out) *out = e->value;
       return true;
     }
+  /* Header fetch disimpan lowercase; lookup nama header tidak peka huruf
+   * besar/kecil, termasuk lewat jalur IR/backend C yang mengoptimalkan
+   * headers.get("Nama") menjadi member_get langsung. */
+  if (fetchHeadersLookup(obj, key, out)) return true;
   return false;
 }
 
