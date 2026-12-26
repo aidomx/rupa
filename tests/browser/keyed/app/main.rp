@@ -1,0 +1,57 @@
+// Uji browser untuk dom.keyedApply (reuse node + pindah/insert/hapus).
+// Dijalankan oleh tests/browser/run_keyed.pl di Firefox headless.
+import dom from rupa.dom
+
+state = { keys: [], nodes: [] }
+
+makeItem(key) {
+  li = dom.create("li")
+  dom.attrNode(li, "data-k", key)
+  dom.textNode(li, key)
+  return li
+}
+
+joinKeys(keys) {
+  out = ""
+  for i = 0; i < keys.length {
+    if i > 0: out = out + ","
+    out = out + keys[i]
+  }
+  return out
+}
+
+apply(next) {
+  state.nodes = dom.keyedApply("#list", state.keys, next, state.nodes, (key) => makeItem(key))
+  state.keys = next
+  dom.text("#order", joinKeys(next))
+  for i = 0; i < state.keys.length {
+    print("h%d=%s ", i, toString(state.nodes[i]))
+  }
+  print("\n")
+}
+
+makeButton(id, label, handler) {
+  b = dom.create("button")
+  dom.attrNode(b, "id", id)
+  dom.textNode(b, label)
+  dom.onNode(b, "click", handler)
+  return b
+}
+
+root = dom.query("#app")
+
+list = dom.create("ul")
+dom.attrNode(list, "id", "list")
+dom.appendNode(root, list)
+
+order = dom.create("pre")
+dom.attrNode(order, "id", "order")
+dom.appendNode(root, order)
+
+dom.appendNode(root, makeButton("rotate", "rotate", () => apply(["b", "c", "a"])))
+dom.appendNode(root, makeButton("remove", "remove", () => apply(["b", "c"])))
+dom.appendNode(root, makeButton("add", "add", () => apply(["b", "d", "c"])))
+dom.appendNode(root, makeButton("reorder", "reorder", () => apply(["c", "b", "d"])))
+
+apply(["a", "b", "c"])
+print("keyed siap\n")

@@ -632,7 +632,8 @@ static void emitTryCatchBind(WBuf *b, Cg *cg, FrameMap *fm, uint32_t baseLocal,
 
 static bool isRupaBuiltinName(const char *n) {
   static const char *const names[] = {
-    "_events", "_runtimeScript", "input", "isNull", "len", "modhelp",
+    "_events", "_runtimeScript", "builtinhelp", "input", "isNull", "len",
+    "mktemp", "modhelp",
     "random", "type"};
   for (size_t k = 0; k < sizeof(names) / sizeof(names[0]); k++)
     if (strcmp(n, names[k]) == 0) return true;
