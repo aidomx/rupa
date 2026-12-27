@@ -1,0 +1,55 @@
+{
+  "name": "rupa-language-support",
+  "displayName": "Rupa Language Support",
+  "description": "Syntax highlighting and language configuration for Rupa.",
+  "version": "0.1.0",
+  "publisher": "aidomx",
+  "license": "Apache-2.0",
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "rupa",
+        "aliases": [
+          "Rupa",
+          "rupa"
+        ],
+        "extensions": [
+          ".rp"
+        ],
+        "configuration": "./language-configuration.json"
+      },
+      {
+        "id": "rupa-template",
+        "aliases": [
+          "Rupa Template",
+          "rupa-template"
+        ],
+        "extensions": [
+          ".rpx"
+        ],
+        "configuration": "./template-language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "rupa",
+        "scopeName": "source.rupa",
+        "path": "./syntaxes/rupa.tmLanguage.json"
+      },
+      {
+        "scopeName": "text.html.rupa",
+        "language": "rupa-template",
+        "path": "./syntaxes/rpx.tmLanguage.json",
+        "embeddedLanguages": {
+          "meta.embedded.expression.rupa": "rupa"
+        }
+      }
+    ]
+  }
+}
