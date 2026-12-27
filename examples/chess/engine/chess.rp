@@ -163,9 +163,11 @@ restoreSnapshot(g, snap) {
 }
 
 pub applyMove(g, from, to, promotion) {
+  if from < 0 || from >= 64 || to < 0 || to >= 64: return
   board = cloneList(g.board)
   piece = board[from]
-  if piece == "": return
+  if piece == "" || pieceColor(piece) != g.turn: return
+  if !listHas(generateLegalMoves(g, from), to): return
   color = pieceColor(piece)
   kind = pieceKind(piece)
   enemy = opposite(color)

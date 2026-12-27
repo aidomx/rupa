@@ -122,6 +122,40 @@ assertEq(g2.turn, "w")
 assertEq(len(g2.moves), 0)
 assertEq(len(g2.undo), 0)
 
+// Pion tidak boleh menangkap bidak di samping secara horizontal, baik lewat
+// daftar langkah maupun pemanggilan applyMove secara langsung.
+b = emptyBoard()
+b[4] = "wK"     // e1
+b[60] = "bK"    // e8
+b[43] = "wP"    // d6
+b[44] = "bP"    // e6
+b[45] = "wP"    // f6
+g = mkGame(b, "b")
+moves = chess.generateLegalMoves(g, 44)
+assertEq(chess.listHas(moves, 43), false)
+assertEq(chess.listHas(moves, 45), false)
+assertEq(chess.listHas(moves, 36), true) // e6-e5
+chess.applyMove(g, 44, 43, "")
+assertEq(g.board[44], "bP")
+assertEq(g.board[43], "wP")
+assertEq(g.turn, "b")
+assertEq(len(g.moves), 0)
+assertEq(len(g.undo), 0)
+
+// En passant tetap sah setelah pion putih maju dua petak:
+// 1. e2-e4 a7-a5 2. a2-a3 a5-a4 3. b2-b4 a4xb3.
+g = chess.newGame()
+chess.selectSquare(g, 12); chess.selectSquare(g, 28) // e2-e4
+chess.selectSquare(g, 48); chess.selectSquare(g, 32) // a7-a5
+chess.selectSquare(g, 8); chess.selectSquare(g, 16)  // a2-a3
+chess.selectSquare(g, 32); chess.selectSquare(g, 24) // a5-a4
+chess.selectSquare(g, 9); chess.selectSquare(g, 25)  // b2-b4
+chess.selectSquare(g, 24); chess.selectSquare(g, 17) // a4xb3 en passant
+assertEq(g.board[17], "bP")
+assertEq(g.board[25], "")
+assertEq(g.capturedByBlack, ["P"])
+assertEq(g.moves[len(g.moves) - 1], "a4xb3")
+
 // Penjagaan defensif: papan tanpa raja hitam langsung berakhir, bukan main.
 b = emptyBoard()
 b[0] = "wK"
