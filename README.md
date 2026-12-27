@@ -44,14 +44,13 @@ satria --version
 
 ### Disarankan untuk development
 
-- `ccache` untuk mempercepat build ulang
 - `gdb` untuk debugging
 
 Contoh pada Debian/Ubuntu:
 
 ```bash
 sudo apt update
-sudo apt install build-essential libssl-dev ccache gdb
+sudo apt install build-essential libssl-dev gdb
 ```
 
 ## Library yang digunakan
@@ -155,10 +154,11 @@ z ?= true -> x
 
 ## Menjalankan test
 
-Test dijalankan langsung lewat binary rupa. Kategori test: `syntax` (default), `ast`, `ir`, `irexec`, `exec`, `semantic`, `stress`, `repl`, `fmt`, dan `codegen`.
+Test dijalankan langsung lewat binary rupa. Kategori test: `syntax` (default), `ast`, `ir`, `irexec`, `exec`, `semantic`, `stress`, `repl`, `fmt`, `codegen`, dan `wasm`.
 
 ```bash
 ./bin/rupa test                  # jalankan tests/syntax/*.rp
+./bin/rupa test --all            # jalankan semua kategori test
 ./bin/rupa test ast              # jalankan tests/ast/*.rp
 ./bin/rupa test exec             # jalankan tests/execution/*.rp
 ./bin/rupa test repl             # jalankan tests/repl/*.rp (semantik REPL)

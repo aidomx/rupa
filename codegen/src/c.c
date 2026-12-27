@@ -1305,7 +1305,7 @@ static int runCC(const char *sourceC, const char *output, const char *ccFlags) {
   shellQuote(qOutput, sizeof(qOutput), output);
   int n = snprintf(cmd, sizeof(cmd),
                    "%s -std=gnu11 %s %s %s %s -Wl,--start-group %s %s %s %s -Wl,--end-group "
-                   "-lm -lpthread -lssl -lcrypto -lsqlite3 -lstdc++ -o %s",
+                   "-lm -lpthread -lssl -lcrypto -lsqlite3 -lpq -lmariadb -lstdc++ -o %s",
                    cc, flags, inc, incDot, qSource, qLib, qLibB, qLibM, qLibCG, qOutput);
   /* baris command yang terpotong jadi command salah — gagalkan build */
   if (n < 0 || n >= (int)sizeof(cmd)) return 1;

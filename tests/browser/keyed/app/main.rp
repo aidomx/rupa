@@ -24,10 +24,6 @@ apply(next) {
   state.nodes = dom.keyedApply("#list", state.keys, next, state.nodes, (key) => makeItem(key))
   state.keys = next
   dom.text("#order", joinKeys(next))
-  for i = 0; i < state.keys.length {
-    print("h%d=%s ", i, toString(state.nodes[i]))
-  }
-  print("\n")
 }
 
 makeButton(id, label, handler) {

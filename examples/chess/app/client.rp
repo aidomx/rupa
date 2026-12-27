@@ -4,14 +4,18 @@
 // kotak lewat marker `@sq<index>`, memasang event, dan memperbarui tampilan.
 import dom from rupa.dom
 import chess from ../engine
+import pieceGlyph from ../engine/piece
+import cellClass from ../engine/board
 
 const TURN_MS = 300000  // 5 menit per sisi
 const TICK_MS = 1000
 
 game = chess.newGame()
+load = { value: 0, timer: -1, at: 0, steps: [12, 18, 15, 22, 13, 20] }
 ui = {
   flipped: false,
   auto: true,
+  music: true,
   wLeft: TURN_MS,
   bLeft: TURN_MS,
   active: "w",
@@ -136,7 +140,10 @@ computerTurn() {
   if chess.isGameOver(game): return
   if game.turn != "b": return
   if game.promotion != null: return
+  beforeMoves = len(game.moves)
+  beforeCaptured = capturedCount()
   chess.computerMove(game)
+  afterMove(beforeMoves, beforeCaptured)
   render()
 }
 
@@ -146,6 +153,41 @@ toggleAuto() {
   render()
 }
 
+toggleMusic() {
+  ui.music = !ui.music
+  if ui.music {
+    audioLoop("/assets/sounds/theme.mp3")
+  } else {
+    audioStopLoop()
+  }
+  render()
+}
+
+/* ==================== Suara ==================== */
+
+sound(name) {
+  audioPlay("/assets/sounds/" + name + ".wav")
+}
+
+capturedCount() {
+  return len(game.capturedByWhite) + len(game.capturedByBlack)
+}
+
+/* Efek suara setelah langkah. Argumen = hitungan sebelum aksi. */
+afterMove(beforeMoves, beforeCaptured) {
+  if len(game.moves) <= beforeMoves: return
+  if capturedCount() > beforeCaptured {
+    sound("capture")
+  } else {
+    sound("move")
+  }
+  if chess.isGameOver(game) {
+    sound("game-over")
+  } else if game.status == "check" {
+    sound("check")
+  }
+}
+
 /* ==================== Render ==================== */
 
 render() {
@@ -153,8 +195,8 @@ render() {
   for 64 {
     n = seatAt(i)
     target = "@sq" + toString(n)
-    dom.text(target, chess.pieceGlyph(game.board[n]))
-    dom.attr(target, "class", chess.cellClass(game, n))
+    dom.text(target, pieceGlyph(game.board[n]))
+    dom.attr(target, "class", cellClass(game, n))
   }
   dom.text("@statusTitle", game.statusTitle)
   dom.text("@statusText", game.statusText)
@@ -166,6 +208,9 @@ render() {
   label = "Komputer: Mati"
   if ui.auto { label = "Komputer: Nyala" }
   dom.text("@auto", label)
+  musicLabel = "Musik: Mati"
+  if ui.music { musicLabel = "Musik: Nyala" }
+  dom.text("@music", musicLabel)
   scheduleComputer()
 }
 
@@ -180,12 +225,18 @@ applyOrder() {
 
 select(idx) {
   if ui.auto && game.turn == "b": return
+  beforeMoves = len(game.moves)
+  beforeCaptured = capturedCount()
   chess.selectSquare(game, idx)
+  afterMove(beforeMoves, beforeCaptured)
   render()
 }
 
 promote(kind) {
+  beforeMoves = len(game.moves)
+  beforeCaptured = capturedCount()
   chess.finishPromotion(game, kind)
+  afterMove(beforeMoves, beforeCaptured)
   render()
 }
 
@@ -193,10 +244,12 @@ newMatch() {
   cancelComputer()
   chess.reset(game)
   resetClock()
+  sound("game-start")
   render()
 }
 
 undo() {
+  beforeMoves = len(game.moves)
   wasTimeout = game.status == "timeout"
   cancelComputer()
   commitActive()
@@ -209,6 +262,7 @@ undo() {
     ui.bLeft = TURN_MS
   }
   resumeClock()
+  if len(game.moves) < beforeMoves { sound("move") }
   render()
 }
 
@@ -236,6 +290,7 @@ tick() {
       ui.running = false
       cancelComputer()
       chess.flagTimeout(game, loser)
+      sound("game-over")
       render()
     }
   }
@@ -243,12 +298,55 @@ tick() {
   ui.tickId = timerSet(TICK_MS, tickHandler)
 }
 
+/* ==================== Landing + loading ==================== */
+
+loadNoteFor(value) {
+  if value >= 100: return "Siap dimainkan!"
+  if value >= 80: return "Menyusun bidak..."
+  if value >= 45: return "Memuat mesin catur..."
+  return "Menyiapkan papan..."
+}
+
+loadTick() {
+  load.timer = -1
+  if load.at >= len(load.steps): return
+  next = load.value + load.steps[load.at]
+  load.at = load.at + 1
+  if next > 100 { next = 100 }
+  load.value = next
+  dom.prop("@load", "value", next)
+  dom.text("@loadPct", toString(next) + "%")
+  dom.text("@loadNote", loadNoteFor(next))
+  if next >= 100 {
+    dom.prop("@start", "hidden", false)
+    dom.focus("@start")
+    return
+  }
+  load.timer = timerSet(140, loadHandler)
+}
+
+startGame() {
+  if load.timer >= 0 {
+    timerClear(load.timer)
+    load.timer = -1
+  }
+  dom.prop("@landing", "hidden", true)
+  dom.prop("@app", "hidden", false)
+  sound("game-start")
+  if ui.music { audioLoop("/assets/sounds/theme.mp3") }
+  resetClock()
+  render()
+  ui.tickId = timerSet(TICK_MS, tickHandler)
+}
+
 // DOM hasil SSR sudah ada: hydrate = pasang event + render state awal.
 dom.hydrate()
+dom.on("@start", "click", () => startGame())
 dom.on("@new", "click", () => newMatch())
 dom.on("@undo", "click", () => undo())
 dom.on("@flip", "click", () => flip())
 dom.on("@auto", "click", () => toggleAuto())
+dom.on("@music", "click", () => toggleMusic())
 dom.on("@promoQ", "click", () => promote("Q"))
 dom.on("@promoR", "click", () => promote("R"))
 dom.on("@promoB", "click", () => promote("B"))
@@ -267,8 +365,7 @@ for 64: dom.on("@sq" + toString(i), "click", selectHandler(i))
 /* Closure handler timer dibuat sekali di awal (bukan di dalam tick). */
 tickHandler = () => tick()
 pcHandler = () => computerTurn()
+loadHandler = () => loadTick()
 
-resetClock()
-render()
-ui.tickId = timerSet(TICK_MS, tickHandler)
+load.timer = timerSet(120, loadHandler)
 print("catur hydrate siap\n")

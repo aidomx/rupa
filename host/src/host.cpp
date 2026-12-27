@@ -213,6 +213,8 @@ export async function instantiate(source, options = {}) {
   let nextRequest = 1;
   const timers = new Map();
   const requests = new Map();
+  const sounds = new Map();
+  let bgm = null;
   const reportEvent = (prefix, err) =>
     writeOutput(
       prefix + (err && err.message ? err.message : String(err)) + "\n",
@@ -298,6 +300,21 @@ export async function instantiate(source, options = {}) {
       const el = nodeAt(node);
       if (!el || el.value === undefined || el.value === null) return -1;
       return writeBuf(String(el.value), outPtr, outCap);
+    },
+    dom_get_checked(node) {
+      const el = nodeAt(node);
+      if (!el || el.checked === undefined || el.checked === null) return -1;
+      return el.checked ? 1 : 0;
+    },
+    dom_toggle_class(node, nptr, nlen, on) {
+      const el = nodeAt(node);
+      if (!el || !el.classList) return;
+      const name = str(nptr, nlen);
+      if (!/^[A-Za-z0-9_-]+$/.test(name)) {
+        rejectUnsafe("class", name);
+        return;
+      }
+      run(() => el.classList.toggle(name, !!on));
     },
     dom_append(parent, child) {
       const p = nodeAt(parent);
@@ -513,6 +530,67 @@ export async function instantiate(source, options = {}) {
           // AbortController bisa sudah selesai; abaikan.
         }
       }
+    },
+    // Putar efek suara. `path` disimpan sebagai cache elemen Audio; tiap
+    // panggilan memakai clone supaya suara pendek boleh tumpang tindih.
+    // Autoplay browser hanya mengizinkan ini setelah gestur pengguna.
+    audio_play(ptr, len) {
+      const path = str(ptr, len);
+      if (!path || typeof Audio === "undefined") return;
+      let clip = sounds.get(path);
+      if (!clip) {
+        try {
+          clip = new Audio(path);
+        } catch (_err) {
+          return;
+        }
+        clip.preload = "auto";
+        sounds.set(path, clip);
+      }
+      try {
+        const voice = clip.cloneNode ? clip.cloneNode() : clip;
+        const playing = voice.play();
+        if (playing && playing.catch) playing.catch(() => {});
+      } catch (_err) {
+        // Browser bisa menolak play() tanpa gestur; jangan ganggu game.
+      }
+    },
+    // Musik latar: satu loop aktif. Path baru menghentikan loop lama.
+    audio_loop(ptr, len) {
+      const path = str(ptr, len);
+      if (!path || typeof Audio === "undefined") return;
+      if (bgm) {
+        try {
+          bgm.pause();
+        } catch (_err) {
+          // Abaikan; elemen mungkin sudah dibuang.
+        }
+        bgm = null;
+      }
+      try {
+        bgm = new Audio(path);
+      } catch (_err) {
+        bgm = null;
+        return;
+      }
+      bgm.loop = true;
+      bgm.volume = 0.35;
+      bgm.preload = "auto";
+      try {
+        const playing = bgm.play();
+        if (playing && playing.catch) playing.catch(() => {});
+      } catch (_err) {
+        // Autoplay ditolak sebelum gestur pengguna; biarkan senyap.
+      }
+    },
+    audio_stop_loop() {
+      if (!bgm) return;
+      try {
+        bgm.pause();
+      } catch (_err) {
+        // Abaikan; elemen mungkin sudah dibuang.
+      }
+      bgm = null;
     },
   };
 

@@ -10,8 +10,8 @@ projects = bade, core, rupamod, multimedia, codegen, host
 flags = Wall, Wextra, MMD, MP, O2
 headers.each = I.
 library.default = ssl, crypto
-library.linux = m, pthread, sqlite3, stdc++
-library.macos = m, sqlite3
+library.linux = m, pthread, sqlite3, stdc++, pq, mariadb
+library.macos = m, sqlite3, pq, mariadb
 library.windows = ws2_32
 
 # A. rupamod — proyek kemasan (archive)

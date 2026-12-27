@@ -1565,7 +1565,8 @@ static bool goWasmCapabilityAllowed(const char *module, const char *name) {
       "nav_replace",    "nav_current",      "env_now_ms",
       "env_random",     "timer_set",        "timer_clear",
       "queue_microtask", "net_fetch",       "net_abort",
-      "dom_get_value"};
+      "dom_get_value",  "audio_play",     "audio_loop",
+      "audio_stop_loop", "dom_get_checked", "dom_toggle_class"};
   for (size_t i = 0; i < sizeof(allowed) / sizeof(allowed[0]); i++) {
     if (!strcmp(name, allowed[i])) return true;
   }
@@ -2102,8 +2103,17 @@ static bool goWatchExt(const char *name) {
   if (!strcmp(name, "spec") || !strcmp(name, ".spec")) return true;
   const char *dot = strrchr(name, '.');
   if (!dot) return false;
-  return !strcmp(dot, ".rp") || !strcmp(dot, ".rpx") ||
-         !strcmp(dot, ".spec");
+  if (!strcmp(dot, ".rp") || !strcmp(dot, ".rpx") || !strcmp(dot, ".spec"))
+    return true;
+  /* Aset ikut di-watch: hash manifest dan link CSS harus diperbarui saat
+   * file di assets/ berubah. Daftar mengikuti whitelist pipeline aset. */
+  static const char *assets[] = {
+      ".css",  ".svg",  ".png",  ".jpg", ".jpeg", ".gif", ".webp",
+      ".avif", ".ico",  ".woff", ".woff2", ".ttf", ".otf", ".mp3",
+      ".wav",  ".ogg",  ".mp4",  ".webm"};
+  for (size_t i = 0; i < sizeof(assets) / sizeof(assets[0]); i++)
+    if (!strcmp(dot, assets[i])) return true;
+  return false;
 }
 
 static void goWatchScanDir(const char *dir, int depth, uint64_t *hash,
@@ -2535,7 +2545,7 @@ int goCompile(const char *paths[], int length) {
       if (!ssrHydrate) {
         printf("serve: http://127.0.0.1:%d (web wasm — %s)\n", port, wasmDest);
         if (spec.hot.reload) {
-          printf("watch: aktif — perubahan .rp/.rpx/spec memicu rebuild + "
+          printf("watch: aktif — perubahan .rp/.rpx/spec/aset memicu rebuild + "
                  "reload\n");
           goWasmWatchStart(&spec, wasmEntry, wasmDest);
         }
@@ -2562,7 +2572,7 @@ int goCompile(const char *paths[], int length) {
         hotPaths[i] = hotBuf[i];
       }
       if (spec.hot.reload) {
-        printf("watch: aktif — perubahan .rp/.rpx/spec memicu rebuild + "
+        printf("watch: aktif — perubahan .rp/.rpx/spec/aset memicu rebuild + "
                "reload\n");
         goWasmWatchStart(&spec, wasmEntry, wasmDest);
       }

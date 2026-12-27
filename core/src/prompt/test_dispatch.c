@@ -1,5 +1,10 @@
 #include <rupa.h>
 #include "test_internal.h"
+#include <errno.h>
+#ifndef _WIN32
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 
 /* ================================================================
  * Test dispatcher — satu pintu untuk rupa test [...]
@@ -7,6 +12,7 @@
  * Perilaku:
  *   rupa test --list                → tampilkan tests per kategori
  *   rupa test --list ast            → tampilkan tests/ast
+ *   rupa test --all                 → jalankan semua kategori
  *   rupa test                       → jalankan tests/syntax
  *   rupa test ast                   → jalankan tests/ast
  *   rupa test --path ast            → sama dengan "rupa test ast"
@@ -211,6 +217,7 @@ static int testRunGroup(const char *kind, char **paths, int count) {
  * -p setara posisi, -s setara token numerik — tidak perlu dua-duanya.
  */
 typedef struct {
+  bool wantAll;
   bool wantList;
   const char *selectArg; /* "1,2,3" atau NULL */
   const char *category;  /* kategori (default syntax) */
@@ -233,6 +240,10 @@ static bool testArgsParse(const char *args[], int length, TestArgs *a) {
 
     if (arg[0] == '-') {
       if (strcmp(arg, "-t") == 0) continue; /* penanda mode test */
+      if (strcmp(arg, "--all") == 0) {
+        a->wantAll = true;
+        continue;
+      }
       if (strcmp(arg, "-l") == 0) {
         a->wantList = true;
         continue;
@@ -270,9 +281,76 @@ static bool testArgsParse(const char *args[], int length, TestArgs *a) {
   return true;
 }
 
+static int testRunAll(void) {
+  int result = 0;
+  for (size_t k = 0; k < sizeof(testCategories) / sizeof(testCategories[0]); k++) {
+    const char *category = testCategories[k].name;
+    const char *dir = testCategories[k].dir;
+    const char *kind = testCategories[k].flag;
+    FmtPathList list = {0};
+
+    printf("\n=== test %s ===\n", category);
+    fflush(stdout);
+    if (testCollectPaths(dir, NULL, &list) != 0) {
+      result = 1;
+      continue;
+    }
+    if (list.count == 0) {
+      fprintf(stderr, "test: no .rp files found in tests/%s\n", dir);
+      fmtPathListFree(&list);
+      result = 1;
+      continue;
+    }
+#ifndef _WIN32
+    /* Each group gets a fresh process: the test runners retain global
+     * pipeline/cache state, and their memory use should not accumulate. */
+    pid_t child = fork();
+    if (child < 0) {
+      perror("test: fork");
+      result = 1;
+    } else if (child == 0) {
+      int groupResult = testRunGroup(kind, list.items, list.count);
+      fflush(NULL);
+      _exit(groupResult == 0 ? 0 : 1);
+    } else {
+      int status = 0;
+      pid_t waited;
+      do {
+        waited = waitpid(child, &status, 0);
+      } while (waited < 0 && errno == EINTR);
+      if (waited < 0) {
+        perror("test: waitpid");
+        result = 1;
+      } else if (WIFEXITED(status)) {
+        if (WEXITSTATUS(status) != 0) result = 1;
+      } else {
+        if (WIFSIGNALED(status))
+          fprintf(stderr, "test: category %s terminated by signal %d\n",
+                  category, WTERMSIG(status));
+        result = 1;
+      }
+    }
+#else
+    if (testRunGroup(kind, list.items, list.count) != 0)
+      result = 1;
+#endif
+    fmtPathListFree(&list);
+  }
+  return result;
+}
+
 int testDispatch(const char *args[], int length) {
   TestArgs a;
   if (!testArgsParse(args, length, &a)) return 1;
+
+  if (a.wantAll) {
+    if (a.wantList || a.category || a.selectArg) {
+      fprintf(stderr, "test: --all cannot be combined with a category, --list, or --select\n");
+      testUsage();
+      return 1;
+    }
+    return testRunAll();
+  }
 
   const char *category = a.category;
 

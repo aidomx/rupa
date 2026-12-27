@@ -11,6 +11,7 @@
  *
  * `wasm: expect-fail` wajib gagal compile di kedua track.
  * `wasm: track-a-only` dilewati Track B dan diuji diferensial pada Track A.
+ * `wasm: track-b-only` dilewati Track A (fitur belum ada di backend C).
  * ================================================================ */
 
 static int wasmCaptureTo(const char *cmd, const char *outPath) {
@@ -193,8 +194,9 @@ int testWasm(const char *paths[], int length) {
     unlink(wasmB);
     unlink(outB);
 
-    /* 3. Track A (bila clang tersedia). */
-    if (ok && haveTrackA) {
+    /* 3. Track A (bila clang tersedia dan file tidak ditandai Track B-only). */
+    bool trackBOnly = wasmHasMarker(path, "wasm: track-b-only");
+    if (ok && haveTrackA && !trackBOnly) {
       int statusC = wasmCompile(path, "wasm32-c", wasmC);
       if (statusC != 0 || access(wasmC, F_OK) != 0) {
         printf("FAIL | %s (Track A compile gagal, status=%d)\n", path, statusC);

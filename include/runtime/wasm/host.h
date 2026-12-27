@@ -6,7 +6,7 @@
  * Import `rupa_host` (DOM + platform) hanya ditambahkan bila program
  * memakai salah satu builtin host (domQuery, domOn, storageGet, ...):
  *   - program WASI murni: 2 import (wasi_snapshot_preview1)
- *   - program dengan builtin host: maksimum 33 import (2 WASI + 31 rupa_host)
+ *   - program dengan builtin host: maksimum 36 import (2 WASI + 34 rupa_host)
  * dengan tipe WASM dasar (i32/i64/f64).
  *
  * String adalah UTF-8 di linear memory sebagai (ptr, len); host wajib
@@ -47,6 +47,10 @@
  * dom_get_value(node_id, out_ptr, out_cap) -> i32
  *   baca properti value form; panjang byte ditulis, atau -1 bila node
  *   tidak ada/bukan field ber-value.
+ * dom_get_checked(node_id) -> i32
+ *   status properti checked: 1/0, atau -1 bila node tidak punya checked.
+ * dom_toggle_class(node_id, name_ptr, name_len, on) -> ()
+ *   classList.toggle(nama, !!on); nama non-token ditolak bridge.
  * dom_append(parent_id, child_id) -> ()
  * dom_insert_before(parent_id, child_id, ref_id) -> ()
  * dom_remove(node_id) -> ()
@@ -82,6 +86,14 @@
  *   memanggil rupa_resume(handler_id, status, body_ptr, body_len).
  * net_abort(request_id i32) -> ()
  *   batalkan request net_fetch yang masih berjalan; handler tidak dipanggil.
+ * audio_play(path_ptr, path_len) -> ()
+ *   putar efek suara dari URL/path (mis. "/assets/sounds/move.wav").
+ *   Host boleh meng-cache elemen Audio per path dan mengabaikan kegagalan
+ *   (mis. autoplay ditolak browser sebelum gestur pengguna).
+ * audio_loop(path_ptr, path_len) -> ()
+ *   putar musik latar berulang (loop). Path baru menghentikan loop lama.
+ * audio_stop_loop() -> ()
+ *   hentikan musik latar yang sedang berjalan.
  *
  * Belum diimplementasi (rencana): opsi method/header/body fetch,
  * promise/await di WASM, payload event di handler (delegasi root event

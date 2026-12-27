@@ -10,7 +10,21 @@
   <link rel="stylesheet" href="/assets/style.css">
 </head>
 <body>
-<main class="App">
+<section id="@landing" class="Landing">
+  <div class="LandingCard">
+    <div class="LandingMark" aria-hidden="true">♞</div>
+    <h1 class="LandingTitle">Catur Rupa</h1>
+    <p class="LandingSub">Catur lengkap dengan aturan dan komputer, ditulis 100% di Rupa.</p>
+    <div class="LoadBox">
+      <progress id="@load" class="LoadBar" max="100" value="0"></progress>
+      <span id="@loadPct" class="LoadPct">0%</span>
+    </div>
+    <p id="@loadNote" class="LoadNote">Menyiapkan papan...</p>
+    <button id="@start" class="StartBtn" type="button" hidden>Mulai Bermain</button>
+  </div>
+</section>
+
+<main id="@app" class="App" hidden>
   <header class="Header">
     <h1>Catur Rupa</h1>
     <p class="Muted">SSR + hydrate WASM — aturan catur di Rupa</p>
@@ -26,6 +40,7 @@
         <button id="@undo" type="button">Undo</button>
         <button id="@flip" type="button">Putar</button>
         <button id="@auto" type="button">{{autoLabel}}</button>
+        <button id="@music" type="button">{{musicLabel}}</button>
       </div>
     </div>
 

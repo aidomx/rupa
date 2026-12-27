@@ -1826,13 +1826,9 @@ static void emitFunction(CBuf *out, IRModule *ir, IRFunction *fn, int fnIdx,
                        callee->kind == IR_VALUE_LOCAL ||
                        callee->kind == IR_VALUE_PARAM))
           cname = callee->data.name;
-        if (!cname) {
-          cErrSet(err,
-                  "wasm-c backend: call ke callee non-nama di fungsi '%s' "
-                  "belum didukung",
-                  fname);
-          break;
-        }
+        /* Callee berupa nilai tanpa nama (mis. hasil member-get untuk
+         * `obj.fn()`): lanjut ke dispatch dinamis T_FN di bawah. */
+        if (!cname) cname = "?";
         CBuf argExprs[32];
         size_t argc = i->data.call.count;
         if (argc > 32) {

@@ -1,0 +1,44 @@
+// Differential test: reactive core (rupa.reactive) di interpreter dan WASM.
+// Adapter WASM ada di rupamod/reactive/wasm.rp (namespace import + wrapper).
+//
+// wasm: track-b-only  (Track A belum punya helper metode array seperti
+// `arrPush` yang dipakai implementasi reactive).
+import signal, computed, effect, batch, untrack, scope, onCleanup from rupa.reactive
+
+count = signal(1)
+double = computed(() => count.get() * 2)
+seen = { runs: 0, last: 0 }
+
+stop = effect(() => {
+  seen.runs = seen.runs + 1
+  seen.last = double.get()
+})
+println("initial ", seen.last, " runs ", seen.runs)
+
+count.set(3)
+println("after set ", seen.last, " runs ", seen.runs)
+
+// Batch: dua set hanya flush sekali.
+before = seen.runs
+batch(() => {
+  count.set(10)
+  count.set(20)
+})
+println("after batch last ", seen.last, " delta ", seen.runs - before)
+
+// untrack tidak menambah dependency.
+same = untrack(() => count.get())
+println("untrack ", same)
+
+// stop menghentikan langganan.
+stop()
+count.set(30)
+println("after stop ", seen.last, " runs ", seen.runs)
+
+// Dua signal independen; computed turunan hanya dihitung saat dibaca.
+a = signal(2)
+b = signal(5)
+sum = computed(() => a.get() + b.get())
+println("sum ", sum.get())
+a.set(4)
+println("sum after set ", sum.get())

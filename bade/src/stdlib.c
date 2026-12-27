@@ -27,6 +27,10 @@ extern InterpreterResult stdMarkdownInit(Node *node, int id, RuntimeEnv *env,
                                         Error *error);
 extern InterpreterResult stdSqliteInit(Node *node, int id, RuntimeEnv *env,
                                       Error *error);
+extern InterpreterResult stdPsqlInit(Node *node, int id, RuntimeEnv *env,
+                                    Error *error);
+extern InterpreterResult stdMariadbInit(Node *node, int id, RuntimeEnv *env,
+                                        Error *error);
 extern InterpreterResult stdPaintInit(Node *node, int id, RuntimeEnv *env,
                                      Error *error);
 
@@ -56,6 +60,8 @@ static StdModuleEntry stdlib_modules[] = {{"os", stdOsInit},
                                           {"perf", stdPerfInit},
                                           {"markdown", stdMarkdownInit},
                                           {"sqlite", stdSqliteInit},
+                                          {"psql", stdPsqlInit},
+                                          {"mariadb", stdMariadbInit},
                                           {"paint", stdPaintInit},
                                           {NULL, NULL}};
 

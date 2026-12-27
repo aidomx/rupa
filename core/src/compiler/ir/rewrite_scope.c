@@ -33,7 +33,12 @@ IRValue *scopeFind(IRBuilder *b, const char *name) {
     for (ScopeMap *s = b->outerScopes; s; s = s->next)
       if (s->name && strcmp(s->name, name) == 0) {
         b->closureCaptured = true;
-        closureRecordCapture(b, name);
+        /* Catat nama slot IR sebenarnya (bisa ber-prefix modul) supaya
+         * body closure membuat lokal dengan nama yang sama. */
+        const char *slotName = s->value && s->value->data.name
+                                   ? s->value->data.name
+                                   : name;
+        closureRecordCapture(b, slotName);
         break;
       }
   return NULL;

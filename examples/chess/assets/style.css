@@ -9,6 +9,137 @@
 
 * { box-sizing: border-box; }
 
+[hidden] { display: none !important; }
+
+/* ==================== Landing ==================== */
+
+.Landing {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+  overflow-y: auto;
+  color: #f8fafc;
+  background: radial-gradient(circle at 18% 12%, rgba(56, 189, 248, 0.20), transparent 42%),
+    radial-gradient(circle at 82% 88%, rgba(245, 158, 11, 0.18), transparent 45%),
+    linear-gradient(160deg, #0b1120 0%, #111a2e 55%, #0b1120 100%);
+}
+
+/* Pola papan catur samar di latar. */
+.Landing::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: repeating-conic-gradient(rgba(248, 250, 252, 0.05) 0% 25%, transparent 0% 50%);
+  background-size: 96px 96px;
+  mask-image: radial-gradient(circle at 50% 45%, #000 0%, transparent 78%);
+  -webkit-mask-image: radial-gradient(circle at 50% 45%, #000 0%, transparent 78%);
+  pointer-events: none;
+}
+
+.LandingCard {
+  position: relative;
+  width: min(440px, 100%);
+  padding: 32px 28px 28px;
+  text-align: center;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 18px;
+  background: rgba(15, 23, 42, 0.62);
+  box-shadow: 0 24px 70px rgba(2, 6, 23, 0.65), inset 0 1px 0 rgba(248, 250, 252, 0.08);
+  backdrop-filter: blur(10px);
+}
+
+.LandingMark {
+  font-size: 2.6rem;
+  line-height: 1;
+  color: #fbbf24;
+  text-shadow: 0 6px 24px rgba(251, 191, 36, 0.35);
+}
+
+.LandingTitle {
+  margin: 10px 0 6px;
+  font-size: 1.9rem;
+  letter-spacing: -0.02em;
+  color: #f8fafc;
+}
+
+.LandingSub {
+  margin: 0 0 22px;
+  font-size: 0.92rem;
+  line-height: 1.5;
+  color: #94a3b8;
+}
+
+.LoadBox {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.LoadBar {
+  flex: 1;
+  height: 10px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.22);
+  overflow: hidden;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.LoadBar::-webkit-progress-bar {
+  background: rgba(148, 163, 184, 0.22);
+  border-radius: 999px;
+}
+
+.LoadBar::-webkit-progress-value {
+  border-radius: 999px;
+  background: linear-gradient(90deg, #38bdf8, #fbbf24);
+  transition: width 140ms ease-out;
+}
+
+.LoadBar::-moz-progress-bar {
+  border-radius: 999px;
+  background: linear-gradient(90deg, #38bdf8, #fbbf24);
+}
+
+.LoadPct {
+  min-width: 3.2em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #e2e8f0;
+}
+
+.LoadNote {
+  margin: 0 0 18px;
+  min-height: 1.3em;
+  font-size: 0.82rem;
+  color: #7c8ba3;
+}
+
+.StartBtn {
+  width: 100%;
+  padding: 12px 18px;
+  font-size: 1rem;
+  font-weight: 600;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #fbbf24, #f59e0b);
+  color: #1f2937;
+  box-shadow: 0 10px 26px rgba(245, 158, 11, 0.35);
+}
+
+.StartBtn:hover { background: linear-gradient(180deg, #fcd34d, #fbbf24); }
+
+.StartBtn:focus-visible {
+  outline: 2px solid #f8fafc;
+  outline-offset: 3px;
+}
+
 body {
   margin: 0;
   padding: 24px 16px 40px;

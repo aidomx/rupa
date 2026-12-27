@@ -287,3 +287,39 @@ void buildDomValue(WBuf *b) {
   opStoreI64(b, 8);
   opEnd(b);
 }
+
+/* H_DOM_CHECKED: (dst, vNode)->(); boolean status checkbox/radio.
+ * Host mengembalikan 1/0, atau -1 bila node tidak punya properti checked. */
+void buildDomChecked(WBuf *b) {
+  emitHandle(b, 1);
+  opCall(b, gWasmImportMap[IMP_DOM_GET_CHECKED]);
+  opI32Const(b, 0);
+  opI32GtS(b);
+  opLocalSet(b, 2);
+  opLocalGet(b, 0);
+  opI32Const(b, TAG_BOOL);
+  opStoreI32(b, 0);
+  opLocalGet(b, 0);
+  opI32Const(b, 0);
+  opStoreI32(b, 4);
+  opLocalGet(b, 0);
+  opLocalGet(b, 2);
+  opI64ExtendI32U(b);
+  opStoreI64(b, 8);
+}
+
+/* H_DOM_TOGGLE_CLASS: (dst, vNode, vName, vOn)->();
+ * tambah/lepas satu kelas lewat classList.toggle(name, !!on). */
+void buildDomToggleClass(WBuf *b) {
+  uint32_t pair = 4;
+  emitTextPair(b, 2, pair);
+  emitHandle(b, 1);
+  opLocalGet(b, pair);
+  opLoadI32(b, 0);
+  opLocalGet(b, pair);
+  opLoadI32(b, 4);
+  opLocalGet(b, 3);
+  opCall(b, H_TRUTHY);
+  opCall(b, gWasmImportMap[IMP_DOM_TOGGLE_CLASS]);
+}
+

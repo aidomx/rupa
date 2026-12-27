@@ -66,6 +66,16 @@ c3 = db.open("psql://u:p@h:5433/dbx")
 assertEq(c3.ok, true)
 assertEq(c3.port, 5433)
 
+// db: method driver jaringan terikat tanpa perlu server
+assertEq(type(c2.exec), "native")
+assertEq(type(c2.query), "native")
+assertEq(type(c2.ping), "native")
+assertEq(type(c3.exec), "native")
+assertEq(type(c3.query), "native")
+assertEq(type(c3.ping), "native")
+assertEq(type(db.open("mysql://u:p@h/db").query), "native")
+assertEq(type(db.open("nosql://u:p@h:9200/db").exec), "null")
+
 assertEq(db.open("oracle://x/y").ok, false)
 assertEq(db.open("mariadb://admin@db.local/shop").ok, false)
 

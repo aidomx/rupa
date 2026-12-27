@@ -1,5 +1,5 @@
 /*
- * chess.rp — aturan catur murni Rupa (tanpa DOM/server).
+ * chess.rp — state permainan dan aturan langkah catur.
  *
  * State adalah object biasa:
  *   board[0..63]  index 0 = a1, 7 = h1, 56 = a8, 63 = h8
@@ -8,33 +8,13 @@
  *
  * Semua fungsi menerima object game dan mengubah field-nya di tempat,
  * sehingga app/main.rp cukup memanggilnya lalu merender ulang papan.
+ * Helper bidak ada di piece.rp; koordinat, serangan, dan generator
+ * langkah ada di board.rp.
  */
 
 import getCountdown from rupa.moment
-
-const files = "abcdefgh"
-
-knightDf = [1, 2, 2, 1, -1, -2, -2, -1]
-knightDr = [2, 1, -1, -2, -2, -1, 1, 2]
-
-bishopDirs = [[1, 1], [1, -1], [-1, -1], [-1, 1]]
-rookDirs = [[1, 0], [-1, 0], [0, 1], [0, -1]]
-queenDirs = [[1, 1], [1, -1], [-1, -1], [-1, 1], [1, 0], [-1, 0], [0, 1], [0, -1]]
-
-/* ==================== Bidak & koordinat ==================== */
-
-pub startBoard() {
-  return [
-    "wR", "wN", "wB", "wQ", "wK", "wB", "wN", "wR",
-    "wP", "wP", "wP", "wP", "wP", "wP", "wP", "wP",
-    "", "", "", "", "", "", "", "",
-    "", "", "", "", "", "", "", "",
-    "", "", "", "", "", "", "", "",
-    "", "", "", "", "", "", "", "",
-    "bP", "bP", "bP", "bP", "bP", "bP", "bP", "bP",
-    "bR", "bN", "bB", "bQ", "bK", "bB", "bN", "bR"
-  ]
-}
+import pieceColor, pieceKind, colorName, opposite, pieceGlyph, pieceValue from ./piece
+import startBoard, squareFile, squareRank, squareName, cloneList, listHas, inCheck, findKing, hasAnyLegalMove, insufficientMaterial, generateLegalMoves, cellClass from ./board
 
 pub newGame() {
   return {
@@ -60,391 +40,6 @@ pub newGame() {
     statusText: "Pilih bidak putih untuk memulai.",
     notice: ""
   }
-}
-
-pub pieceColor(piece) {
-  if piece == null || piece == "": return ""
-  return piece.slice(0, 1)
-}
-
-pieceKind(piece) {
-  if piece == null || piece == "": return ""
-  return piece.slice(1, 2)
-}
-
-colorName(color) { 
-  return color == "w" ? "Putih" : color == "b" ? "Hitam" : ""
-}
-
-opposite(color) {
-  return color == "w" ? "b" : "w"
-}
-
-pub squareFile(idx) {
-  return idx % 8
-}
-
-pub squareRank(idx) {
-  return (idx - (idx % 8)) / 8
-}
-
-pub squareName(idx) {
-  if idx < 0 || idx >= 64: return ""
-  f = squareFile(idx)
-  r = squareRank(idx)
-  return files.slice(f, f + 1) + toString(r + 1)
-}
-
-inBoard(file, rank) {
-  return file >= 0 && file < 8 && rank >= 0 && rank < 8
-}
-
-sqIndex(file, rank) {
-  return rank * 8 + file
-}
-
-cloneList(list) {
-  out = []
-  for item in list: out.push(item)
-  return out
-}
-
-listHas(list, value) {
-  for item in list {
-    if item == value: return true
-  }
-  return false
-}
-
-/* ==================== Serangan & status raja ==================== */
-
-/* Apakah kotak target diserang bidak warna byColor pada board? */
-isSquareAttacked(board, target, byColor) {
-  tf = squareFile(target)
-  tr = squareRank(target)
-
-  /* Pion: pion putih menyerang ke atas, jadi penyerang berada satu rank
-   * di bawah target; pion hitam sebaliknya. */
-  pr = tr - 1
-  if byColor == "b": pr = tr + 1
-  if inBoard(tf - 1, pr) && board[sqIndex(tf - 1, pr)] == byColor + "P" {
-    return true
-  }
-  if inBoard(tf + 1, pr) && board[sqIndex(tf + 1, pr)] == byColor + "P" {
-    return true
-  }
-
-  /* Kuda */
-  for 8 {
-    nf = tf + knightDf[i]
-    nr = tr + knightDr[i]
-    if inBoard(nf, nr) && board[sqIndex(nf, nr)] == byColor + "N" {
-      return true
-    }
-  }
-
-  /* Raja */
-  for df = -1;  df <= 1 {
-    for dr = -1; dr <= 1 {
-      if df != 0 || dr != 0 {
-        nf = tf + df
-        nr = tr + dr
-        if inBoard(nf, nr) && board[sqIndex(nf, nr)] == byColor + "K" {
-          return true
-        }
-      }
-    }
-  }
-
-  /* Benteng & ratu (garis lurus) */
-  for 4 {
-    cf = tf + rookDirs[i][0]
-    cr = tr + rookDirs[i][1]
-    while inBoard(cf, cr) {
-      piece = board[sqIndex(cf, cr)]
-      if piece != "" {
-        if pieceColor(piece) == byColor {
-          kind = pieceKind(piece)
-          return kind == "R" || kind == "Q"
-        }
-        break
-      }
-      cf += rookDirs[i][0]
-      cr += rookDirs[i][1]
-    }
-  }
-
-  /* Uskup & ratu (diagonal) */
-  for 4 {
-    cf = tf + bishopDirs[i][0]
-    cr = tr + bishopDirs[i][1]
-    while inBoard(cf, cr) {
-      piece = board[sqIndex(cf, cr)]
-      if piece != "" {
-        if pieceColor(piece) == byColor {
-          kind = pieceKind(piece)
-          return kind == "B" || kind == "Q"
-        }
-        break
-      }
-      cf += bishopDirs[i][0]
-      cr += bishopDirs[i][1]
-    }
-  }
-
-  return false
-}
-
-findKing(board, color) {
-  target = color + "K"
-  for 64 {
-    if board[i] == target: return i
-  }
-  return -1
-}
-
-boardInCheck(board, color) {
-  king = findKing(board, color)
-  return king < 0 ? false : isSquareAttacked(board, king, opposite(color))
-}
-
-pub inCheck(g, color) {
-  return boardInCheck(g.board, color)
-}
-
-/* ==================== Generator langkah ==================== */
-
-slideMoves(board, file, rank, color, dirs, out) {
-  for d in dirs {
-    cf = file + d[0]
-    cr = rank + d[1]
-    while inBoard(cf, cr) {
-      t = sqIndex(cf, cr)
-      target = board[t]
-      if target == "" {
-        out.push(t)
-      } else {
-        if pieceColor(target) != color {
-          out.push(t)
-        }
-        break
-      }
-      cf += d[0]
-      cr += d[1]
-    }
-  }
-  return out
-}
-
-pseudoMoves(g, from) {
-  board = g.board
-  piece = board[from]
-  out = []
-  if piece == "": return out
-  color = pieceColor(piece)
-  kind = pieceKind(piece)
-  file = squareFile(from)
-  rank = squareRank(from)
-  enemy = opposite(color)
-
-  if kind == "P" {
-    dir = 1
-    startRank = 1
-    if color == "b" {
-      dir = -1
-      startRank = 6
-    }
-    nextRank = rank + dir
-    if inBoard(file, nextRank) {
-      one = sqIndex(file, nextRank)
-      if board[one] == "" {
-        out.push(one)
-        if rank == startRank {
-          two = sqIndex(file, rank + dir * 2)
-          board[two] == "" && out.push(two)
-        }
-      }
-      cf = file - 1
-      if inBoard(cf, nextRank) {
-        t = sqIndex(cf, nextRank)
-        if board[t] != "" && pieceColor(board[t]) == enemy {
-          out.push(t)
-        } else if board[t] == "" && t == g.ep {
-          out.push(t)
-        }
-      }
-      cf = file + 1
-      if inBoard(cf, nextRank) {
-        t = sqIndex(cf, nextRank)
-        if board[t] != "" && pieceColor(board[t]) == enemy {
-          out.push(t)
-        } else if board[t] == "" && t == g.ep {
-          out.push(t)
-        }
-      }
-    }
-    return out
-  }
-
-  if kind == "N" {
-    for i = 0; i < 8 {
-      nf = file + knightDf[i]
-      nr = rank + knightDr[i]
-      if inBoard(nf, nr) {
-        t = sqIndex(nf, nr)
-        if board[t] == "" || pieceColor(board[t]) == enemy {
-          out.push(t)
-        }
-      }
-    }
-    return out
-  }
-
-
-  case kind {
-    "B": return slideMoves(board, file, rank, color, bishopDirs, out)
-    "R": return slideMoves(board, file, rank, color, rookDirs, out)
-    "Q": return slideMoves(board, file, rank, color, queenDirs, out)
-    "K": {
-      for df = -1; df <= 1 {
-        for dr = -1; dr <= 1 {
-          if df != 0 || dr != 0 {
-            nf = file + df
-            nr = rank + dr
-            if inBoard(nf, nr) {
-              t = sqIndex(nf, nr)
-              if board[t] == "" || pieceColor(board[t]) == enemy {
-                out.push(t)
-              }
-            }
-          }
-        }
-      }
-
-      /* Rokade: hak masih ada, jalur kosong, raja & kotak lintas tidak
-       * diserang. Kotak tujuan tetap disaring oleh isLegalMove(). */
-      if color == "w" && from == 4 {
-        if g.castling.wk && board[5] == "" && board[6] == "" && board[7] == "wR" {
-          if !isSquareAttacked(board, 4, "b") &&
-             !isSquareAttacked(board, 5, "b") &&
-             !isSquareAttacked(board, 6, "b") {
-            out.push(6)
-          }
-        }
-        if g.castling.wq && board[1] == "" && board[2] == "" && board[3] == "" && board[0] == "wR" {
-          if !isSquareAttacked(board, 4, "b") &&
-             !isSquareAttacked(board, 3, "b") &&
-             !isSquareAttacked(board, 2, "b") {
-            out.push(2)
-          }
-        }
-      }
-      if color == "b" && from == 60 {
-        if g.castling.bk && board[61] == "" && board[62] == "" && board[63] == "bR" {
-          if !isSquareAttacked(board, 60, "w") &&
-             !isSquareAttacked(board, 61, "w") &&
-             !isSquareAttacked(board, 62, "w") {
-            out.push(62)
-          }
-        }
-        if g.castling.bq && board[57] == "" && board[58] == "" && board[59] == "" && board[56] == "bR" {
-          if !isSquareAttacked(board, 60, "w") &&
-             !isSquareAttacked(board, 59, "w") &&
-             !isSquareAttacked(board, 58, "w") {
-            out.push(58)
-          }
-        }
-      }
-      return out
-    }
-  }
-  return out
-}
-
-/* Terapkan langkah ke salinan papan untuk menguji apakah raja sendiri
- * tertinggal dalam serangan (termasuk rokade & en passant). */
-simulateBoard(g, from, to) {
-  board = cloneList(g.board)
-  piece = board[from]
-  color = pieceColor(piece)
-  kind = pieceKind(piece)
-  target = board[to]
-  board[from] = ""
-  board[to] = piece
-
-  if kind == "P" && target == "" && to == g.ep {
-    cap = to - 8
-    if color == "b": cap = to + 8
-    if cap >= 0 && cap < 64 {
-      if pieceColor(board[cap]) == opposite(color) && pieceKind(board[cap]) == "P" {
-        board[cap] = ""
-      }
-    }
-  }
-
-  if kind == "K" {
-    fFrom = squareFile(from)
-    fTo = squareFile(to)
-    rFrom = squareRank(from)
-    if fTo - fFrom == 2 {
-      board[sqIndex(7, rFrom)] = ""
-      board[sqIndex(5, rFrom)] = color + "R"
-    } else if fFrom - fTo == 2 {
-      board[sqIndex(0, rFrom)] = ""
-      board[sqIndex(3, rFrom)] = color + "R"
-    }
-  }
-
-  return board
-}
-
-isLegalMove(g, from, to) {
-  piece = g.board[from]
-  if piece == "": return false
-  color = pieceColor(piece)
-  testBoard = simulateBoard(g, from, to)
-  return !boardInCheck(testBoard, color)
-}
-
-pub generateLegalMoves(g, from) {
-  out = []
-  if from < 0 || from >= 64: return out
-  candidates = pseudoMoves(g, from)
-  for to in candidates {
-    if isLegalMove(g, from, to) {
-      out.push(to)
-    }
-  }
-  return out
-}
-
-hasAnyLegalMove(g, color) {
-  board = g.board
-  for 64 {
-    piece = board[i]
-    if piece != "" && pieceColor(piece) == color {
-      moves = generateLegalMoves(g, i)
-      if len(moves) > 0: return true
-    }
-  }
-  return false
-}
-
-insufficientMaterial(g) {
-  board = g.board
-  minor = 0
-  for 64 {
-    piece = board[i]
-    if piece != "" {
-      kind = pieceKind(piece)
-      /* `case` di Rupa tidak punya pola alternatif `|` (itu operator
-       * pipe). Pakai if agar P/R/Q dan N/B dikenali benar. */
-      if kind == "P" || kind == "R" || kind == "Q" { return false }
-      if kind == "N" || kind == "B" { minor += 1 }
-    }
-  }
-
-  return minor <= 1 ? true : false 
 }
 
 /* ==================== Status permainan ==================== */
@@ -621,7 +216,7 @@ pub applyMove(g, from, to, promotion) {
 
   isPromotion = false
   if kind == "P" {
-    isPromotion = color == "w" && rTo == 7 ? true : color == "b" && rTo == 0 ? true : isPromotion 
+    isPromotion = color == "w" && rTo == 7 ? true : color == "b" && rTo == 0 ? true : isPromotion
   }
 
   placed = piece
@@ -771,20 +366,6 @@ pub flipBoard(g) {
   g.flipped = !g.flipped
 }
 
-/* Nilai bidak untuk heuristik sederhana komputer. */
-pieceValue(piece) {
-  if piece == "": return 0
-  case pieceKind(piece) {
-    "P": return 1
-    "N": return 3
-    "B": return 3
-    "R": return 5
-    "Q": return 9
-    "K": return 100
-  }
-  return 0
-}
-
 /* Langkah komputer: pilih langkah sah dengan tangkapan bernilai tertinggi
  * (promosi dihitung bonus). Promosi selalu menjadi ratu. */
 pub computerMove(g) {
@@ -821,55 +402,6 @@ pub computerMove(g) {
 
 /* ==================== Data tampilan (UI) ==================== */
 
-/* Glyph Unicode catur untuk bidak, mis. "wN" → "♘". */
-pub pieceGlyph(piece) {
-  if piece == null || piece == "": return ""
-  color = pieceColor(piece)
-  kind = pieceKind(piece)
-  if color == "w" {
-    case kind {
-      "K": return "♔"
-      "Q": return "♕"
-      "R": return "♖"
-      "B": return "♗"
-      "N": return "♘"
-      "P": return "♙"
-    }
-    return ""
-  }
-  case kind {
-    "K": return "♚"
-    "Q": return "♛"
-    "R": return "♜"
-    "B": return "♝"
-    "N": return "♞"
-    "P": return "♟"
-  }
-  return ""
-}
-
-/* Kelas CSS kotak: warna papan + sorotan pilihan/langkah/cek. */
-pub cellClass(g, idx) {
-  cls = "Sq"
-  if idx < 0 || idx >= 64: return cls
-  if squareFile(idx) % 2 == squareRank(idx) % 2 {
-    cls = cls + " Dark"
-  } else {
-    cls = cls + " Light"
-  }
-  if idx == g.lastFrom || idx == g.lastTo { cls = cls + " Last" }
-  if listHas(g.legal, idx) {
-    if g.board[idx] == "" {
-      cls = cls + " Hint"
-    } else {
-      cls = cls + " Capture"
-    }
-  }
-  if idx == g.checkSquare { cls = cls + " Check" }
-  if idx == g.selected { cls = cls + " Sel" }
-  return cls
-}
-
 /* Teks hitung mundur "MM:SS" sampai deadline (epoch milidetik), memakai
  * rupa.moment.getCountdown. Nilai <= 0 menjadi "00:00". */
 pub clockText(deadline) {
@@ -885,21 +417,6 @@ pub clockText(deadline) {
   minText = toString(totalMin)
   if totalMin < 10 { minText = "0" + minText }
   return minText + ":" + secText
-}
-
-/* 64 kotak untuk dirender. Urutan tampilan: putih di bawah kecuali flipped. */
-pub boardCells(g, flipped) {
-  out = []
-  for p = 0; p < 64 {
-    idx = 63 - p
-    if flipped { idx = p }
-    out[len(out)] = {
-      n: idx,
-      glyph: pieceGlyph(g.board[idx]),
-      cls: cellClass(g, idx)
-    }
-  }
-  return out
 }
 
 /* Gabungkan glyph bidak yang tertangkap (list berisi jenis, mis. "P"). */
@@ -922,6 +439,21 @@ pub moveLines(g) {
       line = toString(num) + ". " + line
     }
     out[len(out)] = line
+  }
+  return out
+}
+
+/* 64 kotak untuk dirender. Urutan tampilan: putih di bawah kecuali flipped. */
+pub boardCells(g, flipped) {
+  out = []
+  for p = 0; p < 64 {
+    idx = 63 - p
+    if flipped { idx = p }
+    out[len(out)] = {
+      n: idx,
+      glyph: pieceGlyph(g.board[idx]),
+      cls: cellClass(g, idx)
+    }
   }
   return out
 }

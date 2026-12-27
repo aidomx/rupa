@@ -655,15 +655,21 @@ void emitClosureCall(Cg *cg, WBuf *b, FrameMap *fm, uint32_t baseLocal,
   }
   IRValue *callee = i->data.call.callee;
   uint32_t auxLocal = baseLocal + 2;
-  /* Simpan g_env lama, pasang environment closure dari payload (env<<32|idx). */
-  opGlobalGet(b, 2);
-  opLocalSet(b, auxLocal);
+  uint32_t idxLocal = baseLocal + 4;    /* indeks tabel callee */
+  uint32_t calleeEnvLocal = baseLocal + 5; /* environment callee */
+  /* Baca indeks tabel + environment callee LEBIH DULU: callee bisa berada
+   * di environment pemanggil (closure yang di-capture), jadi g_env belum
+   * boleh ditimpa saat membacanya. */
+  emitValPtr(cg, b, fm, baseLocal, callee, err, fnName);
+  opLoadI64(b, 8);
+  opI32WrapI64(b);
+  opLocalSet(b, idxLocal);
   emitValPtr(cg, b, fm, baseLocal, callee, err, fnName);
   opLoadI64(b, 8);
   opI64Const(b, 32);
   opI64ShrU(b);
   opI32WrapI64(b);
-  opGlobalSet(b, 2);
+  opLocalSet(b, calleeEnvLocal);
   emitValPtr(cg, b, fm, baseLocal, callee, err, fnName);
   opLoadI32(b, 0);
   opI32Const(b, TAG_FN);
@@ -671,13 +677,16 @@ void emitClosureCall(Cg *cg, WBuf *b, FrameMap *fm, uint32_t baseLocal,
   opIf(b, 0x40);
   opUnreachable(b);
   opEnd(b);
+  /* Argumen dievaluasi dengan environment pemanggil (g_env lama). */
   if (i->result) emitDstPtr(cg, b, fm, baseLocal, i->result, err, fnName);
   else opI32Const(b, SCRATCH_DISCARD);
   for (size_t a = 0; a < argc; a++)
     emitValPtr(cg, b, fm, baseLocal, i->data.call.args[a], err, fnName);
-  emitValPtr(cg, b, fm, baseLocal, callee, err, fnName);
-  opLoadI64(b, 8);
-  opI32WrapI64(b);
+  opGlobalGet(b, 2);
+  opLocalSet(b, auxLocal);
+  opLocalGet(b, calleeEnvLocal);
+  opGlobalSet(b, 2);
+  opLocalGet(b, idxLocal);
   opCallIndirect(b, typeIdx);
   opLocalGet(b, auxLocal);
   opGlobalSet(b, 2);
@@ -725,6 +734,11 @@ static const HostBuiltin hostBuiltins[] = {
     {"navReplace", 47, 1, false},
     {"navCurrent", 48, 0, true},
     {"domValue", 67, 1, true},
+    {"audioPlay", 81, 1, false},
+    {"audioLoop", 82, 1, false},
+    {"audioStopLoop", 83, 0, false},
+    {"domChecked", 84, 1, true},
+    {"domToggleClass", 85, 3, false},
     /* Metode string/array (lihat rewrite_expr.c, helper di wasm_runtime_data.c). */
     {"strSlice", 68, 3, true},
     {"strLower", 69, 1, true},
@@ -1103,10 +1117,9 @@ void emitFunction(Cg *cg, IRFunction *fn, uint32_t fnIdx, bool isEntry,
                        callee->kind == IR_VALUE_PARAM))
           cname = callee->data.name;
         if (!cname) {
-          cgErrSet(err,
-                   "wasm backend: call ke callee non-nama di fungsi '%s' "
-                   "belum didukung",
-                   fnName);
+          /* Callee berupa nilai (mis. `obj.fn()` setelah member-get):
+           * pakai jalur pemanggilan closure lewat nilai. */
+          emitClosureCall(cg, &b, &fm, baseLocal, i, err, fnName);
           break;
         }
         size_t argc = i->data.call.count;
@@ -1211,8 +1224,16 @@ void emitFunction(Cg *cg, IRFunction *fn, uint32_t fnIdx, bool isEntry,
               break;
             }
             /* Nama tak terikat di dalam try: error runtime (ditangkap catch). */
-            if (gTryDepthC > 0 && i->result && callee->kind != IR_VALUE_FUNCTION &&
-                !fmValueByName(&fm, cname) && !isRupaBuiltinName(cname)) {
+            /* Nama tidak terikat = bukan param, bukan capture, dan tidak
+             * pernah di-store di fungsi ini. */
+            bool capturedCallee = false;
+            for (size_t ck = 0; ck < fn->capture_count; ck++)
+              if (fn->captures[ck] && !strcmp(fn->captures[ck], cname))
+                capturedCallee = true;
+            if (gTryDepthC > 0 && i->result && !capturedCallee &&
+                callee->kind != IR_VALUE_FUNCTION &&
+                callee->kind != IR_VALUE_PARAM && !fnAssignsName(fn, cname) &&
+                !isRupaBuiltinName(cname)) {
               char msg[512];
               snprintf(msg, sizeof(msg),
                        "'%s' is not a function and cannot be called", cname);
@@ -1616,11 +1637,11 @@ void emitFunction(Cg *cg, IRFunction *fn, uint32_t fnIdx, bool isEntry,
   opGlobalSet(&b, 0);
   opReturn(&b);
 
-  /* Encode body: locals 4 i32 (base, pc, aux, env), params sudah ada. */
+  /* Encode body: locals 6 i32 (base, pc, aux, env, idx callee, env callee). */
   WBuf fnBody;
   wbInit(&fnBody);
   wbU32(&fnBody, 1);
-  wbU32(&fnBody, 4);
+  wbU32(&fnBody, 6);
   wbByte(&fnBody, 0x7f);
   wbBytes(&fnBody, b.data, b.len);
   opEnd(&fnBody);

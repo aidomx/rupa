@@ -9,6 +9,11 @@ Sebelum membangun dan menjalankan Rupa, pastikan dependensi berikut sudah terpas
 - **Clangd (>=21)** → language server untuk C/C++
 - **Openssl** → library for stdlib crypto
 - **SQLite 3 (dev)** → backend modul `db.open("sqlite://…")` (`libsqlite3-dev`)
+- **libpq (dev)** → client PostgreSQL untuk `db.open("psql://…")` (`libpq-dev`)
+- **MariaDB Connector/C (dev)** → client MariaDB dan MySQL untuk
+  `db.open("mariadb://…")` dan `db.open("mysql://…")` (`libmariadb-dev`).
+  Jangan pasang `libmysqlclient-dev` atau `default-libmysqlclient-dev`:
+  simbolnya bentrok dengan libmariadb.
 
 ## Opsional
 

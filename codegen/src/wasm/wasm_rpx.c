@@ -602,6 +602,111 @@ static bool rpxEmitIndent(RpxEmit *e, unsigned int depth) {
 static bool rpxEmitHandler(RpxEmit *e, const char *handler, bool in_repeat,
                            char *handler_name, size_t handler_cap);
 
+/* bind:value / bind:checked — set properti awal, lalu tulis balik ke scope
+ * saat event input/change. Target harus property path (`item.text` boleh). */
+static bool rpxEmitBind(RpxEmit *e, const char *var, const char *name,
+                        const char *value, bool in_repeat,
+                        const char *item_name, const char *index_name,
+                        const char *count_name, unsigned int depth) {
+  const char *prop = name + 5;
+  bool checked = !strcmp(prop, "checked");
+  if (strcmp(prop, "value") && !checked) {
+    rpxSetError(e->error, "%s: '%s' must be bind:value or bind:checked",
+                e->path, name);
+    return false;
+  }
+  RpxBuf target = {0};
+  if (!rpxAppendExpr(&target, value, in_repeat, item_name, index_name,
+                     count_name, e->error, e->path))
+    goto fail;
+  if (target.len == 0) goto fail;
+  unsigned int id = e->next_handler++;
+  const char *fn = e->function_name;
+  const char *getter = checked ? "domChecked" : "domValue";
+  const char *event = checked ? "change" : "input";
+  if (!rpxEmitIndent(e, depth) ||
+      !rpxBufPrintf(e->out, "domSetProp(%s, ", var) ||
+      !rpxAppendQuoted(e->out, prop, strlen(prop)) ||
+      !rpxBufPrintf(e->out, ", %s)\n", target.data))
+    goto fail;
+  if (!rpxBufPrintf(e->helpers,
+                    "\n%s_b_%u(scope, item, idx, count, node) {\n"
+                    "  return () => %s_s_%u(scope, item, idx, count, %s(node))\n"
+                    "}\n"
+                    "%s_s_%u(scope, item, idx, count, value) {\n"
+                    "  %s = value\n"
+                    "}\n",
+                    fn, id, fn, id, getter, fn, id, target.data))
+    goto fail;
+  if (!rpxEmitIndent(e, depth) ||
+      !rpxBufPrintf(e->out, "domOn(%s, ", var) ||
+      !rpxAppendQuoted(e->out, event, strlen(event)) ||
+      !rpxBufPrintf(e->out, ", %s_b_%u(scope, %s, %s, %s, %s))\n",
+                    fn, id, in_repeat ? item_name : "null",
+                    in_repeat ? index_name : "0",
+                    in_repeat ? count_name : "0", var)) {
+    goto fail;
+  }
+  free(target.data);
+  return true;
+fail:
+  free(target.data);
+  return false;
+}
+
+/* class:<nama>="cond" — tambah/lepas kelas sesuai truthiness kondisi. */
+static bool rpxEmitClassToggle(RpxEmit *e, const char *var, const char *name,
+                               const char *value, bool in_repeat,
+                               const char *item_name, const char *index_name,
+                               const char *count_name, unsigned int depth) {
+  const char *cls = name + 6;
+  if (!*cls) {
+    rpxSetError(e->error, "%s: class: requires a class name", e->path);
+    return false;
+  }
+  for (const char *p = cls; *p; p++) {
+    if (!((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') ||
+          (*p >= '0' && *p <= '9') || *p == '_' || *p == '-')) {
+      rpxSetError(e->error, "%s: invalid class name in '%s'", e->path, name);
+      return false;
+    }
+  }
+  RpxBuf cond = {0};
+  if (!rpxAppendExpr(&cond, value, in_repeat, item_name, index_name,
+                     count_name, e->error, e->path))
+    goto fail;
+  if (!rpxEmitIndent(e, depth) ||
+      !rpxBufPrintf(e->out, "domToggleClass(%s, ", var) ||
+      !rpxAppendQuoted(e->out, cls, strlen(cls)) ||
+      !rpxBufPrintf(e->out, ", %s)\n", cond.data))
+    goto fail;
+  free(cond.data);
+  return true;
+fail:
+  free(cond.data);
+  return false;
+}
+
+/* key="path" — tandai identitas node dengan atribut data-key. */
+static bool rpxEmitKey(RpxEmit *e, const char *var, const char *value,
+                       bool in_repeat, const char *item_name,
+                       const char *index_name, const char *count_name,
+                       unsigned int depth) {
+  RpxBuf expr = {0};
+  if (!rpxAppendExpr(&expr, value, in_repeat, item_name, index_name,
+                     count_name, e->error, e->path))
+    goto fail;
+  if (!rpxEmitIndent(e, depth) ||
+      !rpxBufPrintf(e->out, "domSetAttr(%s, \"data-key\", toString(%s))\n",
+                    var, expr.data))
+    goto fail;
+  free(expr.data);
+  return true;
+fail:
+  free(expr.data);
+  return false;
+}
+
 static bool rpxEmitNode(RpxEmit *e, const RpxNode *node, const char *parent,
                        bool in_repeat, const char *item_name,
                        const char *index_name, const char *count_name,
@@ -725,11 +830,8 @@ static bool rpxEmitElementBody(RpxEmit *e, const RpxNode *node,
     const char *value = node->attrs[i].value;
     if (!strcmp(name, "repeat") || !strcmp(name, "if")) continue;
     if (!strncmp(name, "bind:", 5) || !strncmp(name, "class:", 6) ||
-        !strcmp(name, "key")) {
-      rpxSetError(e->error, "%s: template attribute '%s' is not supported yet",
-                  e->path, name);
-      return false;
-    }
+        !strcmp(name, "key"))
+      continue;
     if (!strncmp(name, "on:", 3)) {
       if (!name[3]) {
         rpxSetError(e->error, "%s: event attribute requires an event name",
@@ -764,6 +866,31 @@ static bool rpxEmitElementBody(RpxEmit *e, const RpxNode *node,
       return false;
     }
     free(expr.data);
+  }
+
+  for (size_t i = 0; i < node->attr_count; i++) {
+    const char *name = node->attrs[i].name;
+    const char *value = node->attrs[i].value;
+    if (!strncmp(name, "bind:", 5))
+      if (!rpxEmitBind(e, var, name, value, in_repeat, item_name, index_name,
+                       count_name, depth))
+        return false;
+  }
+  for (size_t i = 0; i < node->attr_count; i++) {
+    const char *name = node->attrs[i].name;
+    const char *value = node->attrs[i].value;
+    if (!strncmp(name, "class:", 6))
+      if (!rpxEmitClassToggle(e, var, name, value, in_repeat, item_name,
+                              index_name, count_name, depth))
+        return false;
+  }
+  for (size_t i = 0; i < node->attr_count; i++) {
+    const char *name = node->attrs[i].name;
+    const char *value = node->attrs[i].value;
+    if (!strcmp(name, "key"))
+      if (!rpxEmitKey(e, var, value, in_repeat, item_name, index_name,
+                      count_name, depth))
+        return false;
   }
 
   if (!rpxEmitIndent(e, depth) ||

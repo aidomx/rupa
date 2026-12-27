@@ -270,9 +270,10 @@ static InterpreterResult builtinCtrl(int argc, RuntimeValue *argv, RuntimeEnv *e
 }
 
 /* ==================== range(start, end) ==================== */
-/* Array bilangan bulat inklusif start..end. `[a..b]` di parser lowered
- * menjadi call `range(a, b)` yang sama persis. Bila start > end hasilnya
- * array kosong. */
+/* Array bilangan bulat setengah-terbuka [start, end). `[a..b]` di parser
+ * lowered menjadi call `range(a, b)` yang sama persis. Bila start >= end
+ * hasilnya array kosong. Aturan ini sama dengan `for n` (0..n-1) dan
+ * `range` Python/JS. */
 static InterpreterResult builtinRange(int argc, RuntimeValue *argv, RuntimeEnv *env,
                                       Error *error) {
   (void)env;
@@ -288,7 +289,7 @@ static InterpreterResult builtinRange(int argc, RuntimeValue *argv, RuntimeEnv *
 
   long long start = argv[0].as.number;
   long long end = argv[1].as.number;
-  if (start > end) return resultNormal(valueArray(NULL, 0));
+  if (start >= end) return resultNormal(valueArray(NULL, 0));
 
   unsigned long long diff = (unsigned long long)end - (unsigned long long)start;
   if (diff >= (unsigned long long)INT_MAX) {
@@ -301,7 +302,7 @@ static InterpreterResult builtinRange(int argc, RuntimeValue *argv, RuntimeEnv *
     return resultFlow(FLOW_ERROR, valueNull());
   }
 
-  int length = (int)(diff + 1ULL);
+  int length = (int)diff;
   RuntimeValue *items = gccalloc((size_t)length, sizeof(RuntimeValue));
   if (!items) {
     if (error)
@@ -324,7 +325,7 @@ void builtinsInit(RuntimeEnv *env) {
   semSet(env, "isNull", valueNativeFunction("isNull", builtinIsNull, 1));
   semSet(env, "toNumber", valueNativeFunction("toNumber", builtinToNumber, 1));
   semSet(env, "sort", valueNativeFunction("sort", collectionsSort, 2));
-  /* range(start, end) — array integer inklusif; `[start..end]` lowered ke sini. */
+  /* range(start, end) — array integer [start, end); `[start..end]` lowered ke sini. */
   semSet(env, "range", valueNativeFunction("range", builtinRange, 2));
   /* fetch(url, config?) — HTTP client global ala fetch JS; async handle. */
   semSet(env, "fetch", valueNativeFunction("fetch", builtinFetch, 2));

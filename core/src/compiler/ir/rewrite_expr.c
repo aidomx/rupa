@@ -23,7 +23,8 @@ static bool isHostBuiltinName(const char *name) {
       "queueMicrotask", "domSetProp", "domInsertBefore", "domRemove",
       "domMove", "domOff", "domFocus", "domScrollIntoView",
       "domBatchBegin", "domBatchEnd", "netFetch", "netAbort", "navPush",
-      "navReplace", "navCurrent", "domValue",
+      "navReplace", "navCurrent", "domValue", "audioPlay",
+      "audioLoop", "audioStopLoop", "domChecked", "domToggleClass",
       /* Metode string/array yang diturunkan di lowerWasmMethodCall. */
       "strSlice", "strLower", "strUpper", "strTrim", "strContains",
       "strStartsWith", "strEndsWith", "arrPush", "arrPop",
@@ -416,6 +417,24 @@ IRValue *buildNode(IRBuilder *b, int id) {
       }
       IRValue *mv = NULL;
       if (buildMemberCall(b, node, id, a, &mv)) return cacheOp(b, id, mv);
+      /* WASM: `obj.fn(...)` dengan fn nilai closure (mis. handle hasil
+       * `signal()`) di-lower jadi member-get + pemanggilan nilai. Backend
+       * WASM sudah mendukung pemanggilan closure lewat nilai; target lain
+       * tetap memakai trampoline interpreter. */
+      if (rewriteWasmStdlibEnabled() && key && a->call.length <= 8) {
+        IRValue *fnv = irTemp(nullType());
+        irEmit(b->block, irMemberGet(fnv, buildNode(b, objId), key));
+        IRValue **cargs = NULL;
+        if (a->call.length > 0) {
+          cargs = gccalloc((size_t)a->call.length, sizeof(IRValue *));
+          if (!cargs) return irNull(NULL);
+          for (int i = 0; i < a->call.length; i++)
+            cargs[i] = buildNode(b, a->call.args[i]);
+        }
+        IRValue *cres = irTemp(nullType());
+        irEmit(b->block, irCall(cres, fnv, cargs, (size_t)a->call.length));
+        return cacheOp(b, id, cres);
+      }
     }
     if (isSizeof || isMemory || calleeNode->type == NODE_MEMBER ||
         calleeNode->type == NODE_SUBSCRIPT) {

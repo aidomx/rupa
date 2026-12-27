@@ -1,4 +1,4 @@
-// Range differential: [a..b] dan range(a,b), endpoint inklusif.
+// Range differential: [a..b] dan range(a,b), endpoint setengah-terbuka.
 println([0..11].sum())
 println(range(0, 11).sum())
 println([0..11])

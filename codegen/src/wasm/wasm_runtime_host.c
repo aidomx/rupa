@@ -263,3 +263,31 @@ void buildNetAbort(WBuf *b) {
   emitHandle(b, 0);
   opCall(b, gWasmImportMap[IMP_NET_ABORT]);
 }
+
+/* H_AUDIO_PLAY: (dst, vPath)->(); putar efek suara lewat bridge host.
+ * Path adalah string, jadi konversi ke pair ptr/len lewat H_TEXT. */
+void buildAudioPlay(WBuf *b) {
+  uint32_t pair = 2;
+  hostTextPair(b, 1, pair);
+  opLocalGet(b, pair);
+  opLoadI32(b, 0);
+  opLocalGet(b, pair);
+  opLoadI32(b, 4);
+  opCall(b, gWasmImportMap[IMP_AUDIO_PLAY]);
+}
+
+/* H_AUDIO_LOOP: (dst, vPath)->(); mulai/ganti musik latar berulang. */
+void buildAudioLoop(WBuf *b) {
+  uint32_t pair = 2;
+  hostTextPair(b, 1, pair);
+  opLocalGet(b, pair);
+  opLoadI32(b, 0);
+  opLocalGet(b, pair);
+  opLoadI32(b, 4);
+  opCall(b, gWasmImportMap[IMP_AUDIO_LOOP]);
+}
+
+/* H_AUDIO_STOP_LOOP: (dst)->(); hentikan musik latar. */
+void buildAudioStopLoop(WBuf *b) {
+  opCall(b, gWasmImportMap[IMP_AUDIO_STOP_LOOP]);
+}

@@ -840,6 +840,11 @@ static const char *httpContentTypeFor(const char *path) {
   if (!strcmp(ext, ".jpg") || !strcmp(ext, ".jpeg")) return "image/jpeg";
   if (!strcmp(ext, ".gif")) return "image/gif";
   if (!strcmp(ext, ".ico")) return "image/x-icon";
+  if (!strcmp(ext, ".wav")) return "audio/wav";
+  if (!strcmp(ext, ".mp3")) return "audio/mpeg";
+  if (!strcmp(ext, ".ogg")) return "audio/ogg";
+  if (!strcmp(ext, ".mp4")) return "video/mp4";
+  if (!strcmp(ext, ".webm")) return "video/webm";
   if (!strcmp(ext, ".woff")) return "font/woff";
   if (!strcmp(ext, ".woff2")) return "font/woff2";
   if (!strcmp(ext, ".txt")) return "text/plain; charset=utf-8";

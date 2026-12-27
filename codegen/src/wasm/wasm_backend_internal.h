@@ -74,11 +74,16 @@
 #define IMP_NET_FETCH 30
 #define IMP_NET_ABORT 31
 #define IMP_DOM_GET_VALUE 32
+#define IMP_AUDIO_PLAY 33
+#define IMP_AUDIO_LOOP 34
+#define IMP_AUDIO_STOP_LOOP 35
+#define IMP_DOM_GET_CHECKED 36
+#define IMP_DOM_TOGGLE_CLASS 37
 /* Import DOM/platform hanya ditambahkan bila program memakai builtin host*;
  * modul WASI murni tetap bisa dijalankan wasmtime tanpa stub host. Offset
- * hanya diimpor yang dipakai; total import = 2 WASI + jumlah host terpakai
- * (0..31), dan indeks helper ikut bergeser sebesar total import itu. */
-#define IMP_COUNT 33
+ * hanya diimpor yang dipakai; total import = 2 WASI + jumlah host terpakai,
+ * dan indeks helper ikut bergeser sebesar total import itu. */
+#define IMP_COUNT 38
 #define IMP_WASI_COUNT 2
 
 extern uint32_t gWasmImportBase;
@@ -178,7 +183,16 @@ extern uint32_t gWasmImportMap[IMP_COUNT];
  * H_PROMISE (dst, ok, dataPtr, errPtr)->() membangun handle promise. */
 #define H_AWAIT (gWasmImportBase + 79)
 #define H_PROMISE (gWasmImportBase + 80)
-#define HELPER_COUNT 81
+/* Audio: H_AUDIO_PLAY (dst, path)->() memutar efek suara di host;
+ * H_AUDIO_LOOP (dst, path)->() musik latar; H_AUDIO_STOP_LOOP (dst)->(). */
+#define H_AUDIO_PLAY (gWasmImportBase + 81)
+#define H_AUDIO_LOOP (gWasmImportBase + 82)
+#define H_AUDIO_STOP_LOOP (gWasmImportBase + 83)
+/* Form binding template: H_DOM_CHECKED (dst, vNode)->() status checked;
+ * H_DOM_TOGGLE_CLASS (dst, vNode, vName, vOn)->() classList.toggle. */
+#define H_DOM_CHECKED (gWasmImportBase + 84)
+#define H_DOM_TOGGLE_CLASS (gWasmImportBase + 85)
+#define HELPER_COUNT 86
 #define USER_BASE (gWasmImportBase + HELPER_COUNT)
 
 /* Tabel handler event di heap: dialokasikan saat domOn pertama. */
@@ -446,6 +460,9 @@ void buildErrSet(WBuf *b);
 void buildErrTake(WBuf *b);
 void buildAwait(WBuf *b, RtLayout *rt);
 void buildPromise(WBuf *b, RtLayout *rt);
+void buildAudioPlay(WBuf *b);
+void buildAudioLoop(WBuf *b);
+void buildAudioStopLoop(WBuf *b);
 void buildText(WBuf *b, RtLayout *rt);
 void emitIsNumericLocal(WBuf *b, uint32_t local);
 void buildAdd(WBuf *b);
@@ -480,6 +497,8 @@ void buildDomAppend(WBuf *b);
 void buildDomOn(WBuf *b);
 void buildDomSetProp(WBuf *b);
 void buildDomValue(WBuf *b);
+void buildDomChecked(WBuf *b);
+void buildDomToggleClass(WBuf *b);
 void buildDomInsertBefore(WBuf *b);
 void buildDomRemove(WBuf *b);
 void buildDomMove(WBuf *b);

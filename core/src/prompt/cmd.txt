@@ -92,12 +92,14 @@ Test commands
 
 rupa test [category]       Run category tests
 rupa test <category> <n,n> Run selected files by listed number
-rupa -lt [category]       List test files (per category, or one category)
+rupa test --all            Run every test category
+rupa -lt [category]        List test files (per category, or one category)
 
-Categories: syntax, ast, ir, irexec, exec, repl, semantic, stress, fmt, codegen
+Categories: syntax, ast, ir, irexec, exec, semantic, stress, repl, fmt, codegen, wasm
 
 Examples:
   rupa test                    Run tests/syntax/*.rp
+  rupa test --all              Run all test categories
   rupa test ast                Run tests/ast/*.rp
   rupa test exec               Run tests/execution/*.rp
   rupa test repl               Run tests/repl/*.rp

@@ -21,7 +21,7 @@ function createProject(template) {
   );
   writeFileSync(
     join(dir, "app/client.rp"),
-    `result = domText("unset")\nsetDone(id) { domSetText(result, toString(id)) }\nroot = domCreate("div")\nrpx_page(root, { title: "Test", visible: true, kind: "ok", items: [{ id: 1, name: "one", done: true }, { id: 2, name: "two", done: true }, { id: 3, name: "three", done: false }] })\n`,
+    `result = domText("unset")\nscope = { title: "Test", visible: true, kind: "ok", items: [{ id: 1, name: "one", done: true }, { id: 2, name: "two", done: true }, { id: 3, name: "three", done: false }] }\nsetDone(id) { domSetText(result, toString(id)) }\nshow() { domSetText(result, scope.title) }\nshowFlag() { domSetText(result, toString(scope.visible)) }\nroot = domCreate("div")\nrpx_page(root, scope)\n`,
   );
   writeFileSync(join(dir, "app/main.rp"), "pub main() { return null }\n");
   writeFileSync(join(dir, "res/view/page.rpx"), template);
@@ -38,7 +38,7 @@ function buildProject(dir) {
 }
 
 const valid = createProject(
-  `<main class="panel {{kind}}" title="{{missing}}" if="visible"><h1>{{title}}</h1><button on:click="setDone(10)">Done</button><ul><li repeat="items" if="item.done" class="row {{item.name}}" on:click="setDone(item.id)">{{item.name}} {{@index}} {{@first}} {{@last}}</li></ul><include src="badge.rpx"/></main>`,
+  `<main class="panel {{kind}}" class:active="visible" title="{{missing}}" if="visible"><h1>{{title}}</h1><button on:click="setDone(10)">Done</button><input bind:value="title"><input type="checkbox" bind:checked="visible"><button on:click="show()">Show</button><button on:click="showFlag()">Flag</button><ul><li repeat="items" if="item.done" key="item.id" class="row {{item.name}}" on:click="setDone(item.id)">{{item.name}} {{@index}} {{@first}} {{@last}}</li></ul><include src="badge.rpx"/></main>`,
 );
 const invalid = createProject(`<div>{{{raw}}}</div>`);
 
@@ -55,6 +55,8 @@ try {
       this.children = [];
       this.attrs = {};
       this.parentNode = null;
+      this.value = "";
+      this.checked = false;
     }
     setAttribute(name, value) {
       this.attrs[name] = String(value);
@@ -66,6 +68,19 @@ try {
       child.parentNode = this;
       this.children.push(child);
       return child;
+    }
+    get classList() {
+      const self = this;
+      return {
+        toggle(name, on) {
+          const parts = String(self.attrs.class || "")
+            .split(/\s+/)
+            .filter(Boolean)
+            .filter((part) => part !== name);
+          if (on) parts.push(name);
+          self.attrs.class = parts.join(" ");
+        },
+      };
     }
   }
   const created = [];
@@ -99,12 +114,13 @@ try {
   assert.ok(rootNode);
   const main = rootNode.children[0];
   assert.equal(main.tag, "main");
-  assert.equal(main.attrs.class, "panel ok");
+  assert.equal(main.attrs.class, "panel ok active");
   assert.equal(Object.hasOwn(main.attrs, "title"), false);
   assert.equal(main.children[0].children[0].textContent, "Test");
   const list = main.children.find((node) => node.tag === "ul");
   assert.equal(list.children.length, 2);
   assert.equal(list.children[0].attrs.class, "row one");
+  assert.equal(list.children[0].attrs["data-key"], "1");
   assert.equal(list.children[0].children[0].textContent, "one 0 true false");
   assert.equal(list.children[1].children[0].textContent, "two 1 false false");
   assert.equal(main.children.at(-1).tag, "small");
@@ -116,6 +132,25 @@ try {
   assert.equal(created[0].textContent, "1");
   listeners.get("click")({ target: list.children[1] });
   assert.equal(created[0].textContent, "2");
+
+  const input = main.children.find((node) => node.tag === "input");
+  const checkbox = main.children.filter((node) => node.tag === "input")[1];
+  assert.equal(input.value, "Test");
+  assert.equal(checkbox.checked, true);
+  input.value = "Changed";
+  listeners.get("input")({ target: input });
+  const showBtn = main.children.find(
+    (node) => node.tag === "button" && node.children[0]?.textContent === "Show"
+  );
+  const flagBtn = main.children.find(
+    (node) => node.tag === "button" && node.children[0]?.textContent === "Flag"
+  );
+  listeners.get("click")({ target: showBtn });
+  assert.equal(created[0].textContent, "Changed");
+  checkbox.checked = false;
+  listeners.get("change")({ target: checkbox });
+  listeners.get("click")({ target: flagBtn });
+  assert.equal(created[0].textContent, "false");
   assert.equal(out.textContent, "");
 
   const bad = buildProject(invalid);

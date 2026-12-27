@@ -4,7 +4,47 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased] — 2026-12-02
 
+### Added
+- **Driver native PostgreSQL, MariaDB, dan MySQL untuk `db.open`** —
+  `bade/src/database.c` memakai libpq dan MariaDB Connector/C dengan pola
+  yang sama seperti `sqlite.c`: `exec`, `query`, `ping`, binding parameter,
+  pool koneksi, dan timeout 5 detik. `db.open("psql://…")`,
+  `db.open("mariadb://…")`, dan `db.open("mysql://…")` kini punya method
+  nyata; `nosql` tetap deklaratif. Koneksi dibuka saat panggilan pertama,
+  jadi DSN valid tetap `ok: true` walau server mati. `WsBuildfile`
+  menambah link `pq` dan `mariadb`; `DEPENDENCIES.md` dan panduan
+  instalasi mencatat `libpq-dev` + `libmariadb-dev` (tanpa
+  `libmysqlclient-dev` karena simbolnya bentrok).
+- **Atribut template client WASM: `bind:value`, `bind:checked`, `class:<nama>`, `key`**
+  — `codegen/src/wasm/wasm_rpx.c` mengisi properti form dari scope dan
+  menulis balik lewat event `input`/`change`, menambah/melepas kelas lewat
+  `domToggleClass`, dan menulis `data-key` untuk `key`. Host ABI bertambah
+  `dom_get_checked` + `dom_toggle_class` (helper 84/85, import 36/37);
+  bridge `runtime/web/host.js.template` digenerate ulang. Regresi
+  `tests/wasm/host/run_rpx_codegen.mjs` mencakup keempat atribut.
+- **Watcher `rupa go dev` memantau aset** — `/assets` (CSS, gambar, font,
+  audio, video) ikut memicu rebuild sehingga hash FNV-1a di `manifest.json`
+  dan link CSS ber-hash diperbarui.
+
+### Changed
+- **`range(a, b)` dan `[a..b]` kini setengah-terbuka** — nilai `b` tidak
+  ikut lagi, sehingga `range(0, 10).sum()` = 45, sama dengan `for 10` dan
+  `range` Python/JS. Sebelumnya endpoint inklusif (55), berbeda dari
+  `for n`. `start >= end` menghasilkan array kosong. Parser `[a..b]` tidak
+  berubah (tetap di-lower ke `range(a, b)`), jadi kedua bentuk selalu
+  identik. `tests/execution/range.rp`, `tests/codegen/range.rp`, dan
+  dokumentasi `rupadocs`/`maps/builtin.md` ikut diperbarui.
+
 ### Fixed
+- **`dom.keyedApply` anchor WASM** — penempatan node kini berjalan dari
+  kanan ke kiri atas `nextKeys`. Anchor selalu node di sebelah kanan yang
+  sudah masuk DOM, dan hanya node baru atau node di `moves` yang dipindah.
+  Sebelumnya adapter WASM bisa memanggil `insertBefore` dengan anchor yang
+  belum jadi child (`Child to insert before is not a child of this node`).
+  Alur yang sama dipakai `rupamod/dom/dom.rp` dan `rupamod/dom/wasm.rp`
+  (helper `movedKey`). `tests/browser/run_keyed.pl` lulus semua di Firefox
+  headless.
+
 - **`IR_CHECK` `T[]` pada handle mc/mcc** — nama struct tidak lagi
   dipetakan menjadi `object[]`, jadi `Person[]` tetap memberi
   `memoryHandleTypeCheck` ukuran elemen (`sizeof(Person)`) untuk adopsi
@@ -14,6 +54,29 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   lolos (codegen 22/22, wasm 22/22).
 
 ### Added
+- **Audio host ABI (`audioPlay`)** — builtin `audioPlay(path)` di target WASM
+  memutar efek suara lewat import `rupa_host.audio_play(ptr,len)`. Bridge
+  menyimpan cache `Audio` per path dan memakai clone agar suara pendek boleh
+  tumpang tindih; kegagalan autoplay diabaikan. Helper ke-81 (`HELPER_COUNT`
+  82), `IMP_AUDIO_PLAY` 33, allowlist capability `rupa go` dan MIME
+  `.wav`/`.mp3`/`.ogg` di server statis ikut diperbarui.
+- **Engine catur modular** — `examples/chess/engine` dipecah menjadi
+  `piece.rp` (warna/jenis/glyph/nilai bidak), `board.rp` (koordinat, papan,
+  serangan, generator langkah, kelas kotak), dan `chess.rp` (state, status,
+  langkah, promosi, komputer, notasi, jam). `index.rp` tetap mengekspor
+  ketiganya sebagai namespace `chess`.
+- **Suara catur** — lima efek public domain di
+  `examples/chess/assets/sounds/` (mulai, langkah, tangkap, skak, selesai)
+  diputar dari client setelah aksi pemain/komputer, undo, dan waktu habis.
+
+- **Landing page `examples/chess`** — halaman pembuka dengan progress
+  loading 0–100% (`<progress>` + label persen), teks tahap, dan tombol
+  "Mulai Bermain" yang baru tampil saat progress mencapai 100%. Latar
+  memakai gradien + pola papan catur dari CSS, tanpa aset atau JS aplikasi.
+  Aplikasi catur tetap tersembunyi sampai tombol diklik; jam baru berjalan
+  setelah itu. Logika progress dan tombol ada di `app/client.rp` (WASM),
+  markup di `res/page.rpx`, gaya di `assets/style.css`.
+
 - **`mktemp(options?)`** — membuat file sementara privat (default) atau
   direktori (`dir: true`) secara atomik. Mendukung `base` sebagai prefix path
   dan `repeat` (1–1000; nilai lebih dari satu menghasilkan array path).

@@ -152,7 +152,16 @@ void buildFunctionDeclNamed(IRBuilder *b, Node *node, const AstNode *a, const ch
     int pid = a->function.params[i];
     const char *pname = annotationParamName(node, pid);
     if (!pname) continue;
-    IRValue *p = irParam(nullType(), pname);
+    /* Param ikut prefix modul (sama seperti lokal di newLocal) agar nama
+     * slot konsisten saat di-capture closure. Binding scope tetap nama
+     * sumber supaya lookup oleh body fungsi tidak berubah. */
+    char prefixedParam[256];
+    const char *slotName = pname;
+    if (!b->inClosure && b->namePrefix && b->namePrefix[0]) {
+      snprintf(prefixedParam, sizeof(prefixedParam), "%s%s", b->namePrefix, pname);
+      slotName = prefixedParam;
+    }
+    IRValue *p = irParam(nullType(), slotName);
     scopeBind(b, pname, p);
     size_t slot = fn->param_count;
     IRValue **grown = gcrealloc(fn->params, sizeof(IRValue *) * (slot + 1));

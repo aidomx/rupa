@@ -1,0 +1,67 @@
+/*
+ * piece.rp — nama, warna, glyph, dan nilai bidak catur.
+ *
+ * Bidak disimpan sebagai string dua huruf: warna lalu jenis.
+ * Contoh: "wK" (raja putih), "bQ" (ratu hitam), "" (kotak kosong).
+ */
+
+/* "wK" → "w"; "" atau null → "". */
+pub pieceColor(piece) {
+  if piece == null || piece == "" { return "" }
+  return piece.slice(0, 1)
+}
+
+/* "wK" → "K"; "" atau null → "". */
+pub pieceKind(piece) {
+  if piece == null || piece == "" { return "" }
+  return piece.slice(1, 2)
+}
+
+pub colorName(color) {
+  return color == "w" ? "Putih" : color == "b" ? "Hitam" : ""
+}
+
+pub opposite(color) {
+  return color == "w" ? "b" : "w"
+}
+
+/* Glyph Unicode catur untuk bidak, mis. "wN" → "♘". */
+pub pieceGlyph(piece) {
+  if piece == null || piece == "" { return "" }
+  color = pieceColor(piece)
+  kind = pieceKind(piece)
+  if color == "w" {
+    case kind {
+      "K": return "♔"
+      "Q": return "♕"
+      "R": return "♖"
+      "B": return "♗"
+      "N": return "♘"
+      "P": return "♙"
+    }
+    return ""
+  }
+  case kind {
+    "K": return "♚"
+    "Q": return "♛"
+    "R": return "♜"
+    "B": return "♝"
+    "N": return "♞"
+    "P": return "♟"
+  }
+  return ""
+}
+
+/* Nilai bidak untuk heuristik sederhana komputer. */
+pub pieceValue(piece) {
+  if piece == "" { return 0 }
+  case pieceKind(piece) {
+    "P": return 1
+    "N": return 3
+    "B": return 3
+    "R": return 5
+    "Q": return 9
+    "K": return 100
+  }
+  return 0
+}

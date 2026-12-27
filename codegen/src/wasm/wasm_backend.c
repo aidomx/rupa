@@ -44,6 +44,11 @@ static const HostImportSpec kHostImports[] = {
     {IMP_NET_FETCH, "net_fetch", TY_THREE_I32_RET},
     {IMP_NET_ABORT, "net_abort", TY_ONE_I32_VOID},
     {IMP_DOM_GET_VALUE, "dom_get_value", TY_THREE_I32_RET},
+    {IMP_AUDIO_PLAY, "audio_play", TY_TWO_I32_VOID},
+    {IMP_AUDIO_LOOP, "audio_loop", TY_TWO_I32_VOID},
+    {IMP_AUDIO_STOP_LOOP, "audio_stop_loop", TY_VOID_VOID},
+    {IMP_DOM_GET_CHECKED, "dom_get_checked", TY_ONE_I32_RET},
+    {IMP_DOM_TOGGLE_CLASS, "dom_toggle_class", TY_FOUR_I32_VOID},
 };
 
 static int hostImportId(const char *n) {
@@ -82,6 +87,11 @@ static int hostImportId(const char *n) {
       {"netFetch", IMP_NET_FETCH},
       {"netAbort", IMP_NET_ABORT},
       {"domValue", IMP_DOM_GET_VALUE},
+      {"audioPlay", IMP_AUDIO_PLAY},
+      {"audioLoop", IMP_AUDIO_LOOP},
+      {"audioStopLoop", IMP_AUDIO_STOP_LOOP},
+      {"domChecked", IMP_DOM_GET_CHECKED},
+      {"domToggleClass", IMP_DOM_TOGGLE_CLASS},
   };
   for (size_t i = 0; i < sizeof(map) / sizeof(map[0]); i++)
     if (!strcmp(n, map[i].name)) return (int)map[i].imp;
@@ -668,6 +678,31 @@ static bool emitWholeModule(Cg *cg, CgErr *err, const char *sourcePath) {
     WBuf b; wbInit(&b); buildPromise(&b, &cg->rt);
     addCodeBody(&code, &b, 4, 0); wbFree(&b);
   }
+  {
+    WBuf b; wbInit(&b);
+    if (WASM_HOST_USED(IMP_AUDIO_PLAY)) buildAudioPlay(&b); else opUnreachable(&b);
+    addCodeBody(&code, &b, 1, 0); wbFree(&b);
+  }
+  {
+    WBuf b; wbInit(&b);
+    if (WASM_HOST_USED(IMP_AUDIO_LOOP)) buildAudioLoop(&b); else opUnreachable(&b);
+    addCodeBody(&code, &b, 1, 0); wbFree(&b);
+  }
+  {
+    WBuf b; wbInit(&b);
+    if (WASM_HOST_USED(IMP_AUDIO_STOP_LOOP)) buildAudioStopLoop(&b); else opUnreachable(&b);
+    addCodeBody(&code, &b, 0, 0); wbFree(&b);
+  }
+  {
+    WBuf b; wbInit(&b);
+    if (WASM_HOST_USED(IMP_DOM_GET_CHECKED)) buildDomChecked(&b); else opUnreachable(&b);
+    addCodeBody(&code, &b, 1, 0); wbFree(&b);
+  }
+  {
+    WBuf b; wbInit(&b);
+    if (WASM_HOST_USED(IMP_DOM_TOGGLE_CLASS)) buildDomToggleClass(&b); else opUnreachable(&b);
+    addCodeBody(&code, &b, 1, 0); wbFree(&b);
+  }
 
   /* Tabel tipe user dihitung di sini (sebelum code) agar call_indirect closure
    * bisa memakai indeks tipe yang sama dengan section type. */
@@ -999,6 +1034,11 @@ static bool emitWholeModule(Cg *cg, CgErr *err, const char *sourcePath) {
     wbU32(&s, TY_ONE_I32_VOID);  /* err_take: (dst) */
     wbU32(&s, TY_TWO_I32_VOID);  /* await: (dst, val) */
     wbU32(&s, TY_FOUR_I32_VOID); /* promise: (dst, ok, data, err) */
+    wbU32(&s, TY_TWO_I32_VOID);  /* audio_play: (dst, path) */
+    wbU32(&s, TY_TWO_I32_VOID);  /* audio_loop: (dst, path) */
+    wbU32(&s, TY_ONE_I32_VOID);  /* audio_stop_loop: (dst) */
+    wbU32(&s, TY_TWO_I32_VOID);  /* dom_checked: (dst, node) */
+    wbU32(&s, TY_FOUR_I32_VOID); /* dom_toggle_class: (dst,node,name,on) */
     fidx = 0;
     for (IRFunction *f = ir->first_function; f; f = f->next, fidx++)
       wbU32(&s, userTypes[(uint32_t)f->param_count]);

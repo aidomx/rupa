@@ -164,11 +164,10 @@ void collectFrameFunc(FrameMap *m, IRFunction *fn, bool *ok) {
         collectFrameValue(m, i->data.store.value, ok);
         break;
       case IR_CALL:
-        if (i->data.call.callee && i->data.call.callee->kind != IR_VALUE_FUNCTION &&
-            i->data.call.callee->kind != IR_VALUE_GLOBAL &&
-            i->data.call.callee->kind != IR_VALUE_LOCAL &&
-            i->data.call.callee->kind != IR_VALUE_PARAM)
-          collectFrameValue(m, i->data.call.callee, ok);
+        /* Callee berupa nilai closure (variabel/capture, mis. param yang
+         * di-capture) juga butuh slot frame; pemanggilan lewat nama fungsi
+         * tetap dilewati oleh collectFrameValue. */
+        collectFrameValue(m, i->data.call.callee, ok);
         if (i->data.call.count > m->maxCallArgs)
           m->maxCallArgs = (uint32_t)i->data.call.count;
         for (size_t k = 0; k < i->data.call.count; k++)
