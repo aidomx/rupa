@@ -24,7 +24,7 @@ jobs:
       - name: Install build and WASM toolchain dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y bison flex build-essential libssl-dev libsqlite3-dev clang lld wasi-libc
+          sudo apt-get install -y bison flex build-essential libssl-dev libsqlite3-dev libpq-dev libmariadb-dev clang lld wasi-libc
           major=$(clang -dumpversion | cut -d. -f1)
           sudo apt-get install -y "libclang-rt-${major}-dev-wasm32" \
             || sudo apt-get install -y libclang-rt-18-dev-wasm32 \

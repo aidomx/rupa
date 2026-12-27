@@ -1,0 +1,137 @@
+// Regresi aturan catur: deteksi serangan, gerak raja, skakmat, dan
+// penjagaan agar raja tidak bisa ditangkap / permainan berakhir bila hilang.
+import chess from ../../examples/chess/engine
+
+emptyBoard() {
+  out = []
+  for 64 { out.push("") }
+  return out
+}
+
+mkGame(board, turn) {
+  return {
+    board: board,
+    turn: turn,
+    selected: -1,
+    legal: [],
+    lastFrom: -1,
+    lastTo: -1,
+    castling: { wk: false, wq: false, bk: false, bq: false },
+    ep: -1,
+    halfmove: 0,
+    fullmove: 1,
+    capturedByWhite: [],
+    capturedByBlack: [],
+    moves: [],
+    undo: [],
+    flipped: false,
+    promotion: null,
+    checkSquare: -1,
+    status: "playing",
+    statusTitle: "",
+    statusText: "",
+    notice: ""
+  }
+}
+
+// Serangan benteng pada file yang sama tidak boleh hilang hanya karena
+// arah pertama (timur) terhalang bidak sendiri.
+b = emptyBoard()
+b[4] = "wK"    // e1
+b[5] = "wP"    // f1 menghalangi arah timur
+b[60] = "bR"   // e8, menyerang e1 lewat file e
+b[56] = "bK"   // a8
+g = mkGame(b, "w")
+assertEq(chess.inCheck(g, "w"), true)
+
+// Raja harus punya semua arah lari (bukan hanya diagonal +1,+1).
+b = emptyBoard()
+b[4] = "wK"    // e1
+b[60] = "bK"   // e8
+g = mkGame(b, "w")
+moves = chess.generateLegalMoves(g, 4)
+assertEq(len(moves), 5)
+assertEq(chess.listHas(moves, 3), true)   // d1
+assertEq(chess.listHas(moves, 5), true)   // f1
+assertEq(chess.listHas(moves, 11), true)  // d2
+assertEq(chess.listHas(moves, 12), true)  // e2
+assertEq(chess.listHas(moves, 13), true)  // f2
+
+// Dalam skak, raja hanya boleh lari ke kotak yang tidak diserang.
+b = emptyBoard()
+b[4] = "wK"    // e1
+b[60] = "bR"   // e8
+b[56] = "bK"   // a8
+g = mkGame(b, "w")
+assertEq(chess.inCheck(g, "w"), true)
+moves = chess.generateLegalMoves(g, 4)
+assertEq(len(moves), 4)
+assertEq(chess.listHas(moves, 12), false) // e2 masih di garis benteng
+
+// Back-rank mate: raja g1 terkurung pion sendiri dan diserang benteng a1.
+b = emptyBoard()
+b[6] = "wK"    // g1
+b[13] = "wP"   // f2
+b[14] = "wP"   // g2
+b[15] = "wP"   // h2
+b[0] = "bR"    // a1
+b[56] = "bK"   // a8
+g = mkGame(b, "w")
+chess.refreshStatus(g)
+assertEq(g.status, "checkmate")
+assertEq(chess.isGameOver(g), true)
+assertEq(len(chess.generateLegalMoves(g, 6)), 0)
+chess.selectSquare(g, 6)
+assertEq(g.selected, -1)
+assertEq(g.status, "checkmate")
+
+// Fool's mate: setelah skakmat, raja putih tidak dapat dipilih/digerakkan.
+g = chess.newGame()
+chess.selectSquare(g, 13); chess.selectSquare(g, 21) // f2-f3
+chess.selectSquare(g, 52); chess.selectSquare(g, 36) // e7-e5
+chess.selectSquare(g, 14); chess.selectSquare(g, 30) // g2-g4
+chess.selectSquare(g, 59); chess.selectSquare(g, 31) // Qd8-h4#
+assertEq(g.status, "checkmate")
+assertEq(chess.isGameOver(g), true)
+assertEq(len(chess.generateLegalMoves(g, 4)), 0)
+chess.selectSquare(g, 4)
+assertEq(g.selected, -1)
+assertEq(g.legal, [])
+
+// Raja lawan tidak boleh menjadi target tangkapan.
+b = emptyBoard()
+b[0] = "wK"    // a1
+b[28] = "wQ"   // e4
+b[36] = "bK"   // e5
+g = mkGame(b, "w")
+moves = chess.generateLegalMoves(g, 28)
+assertEq(chess.listHas(moves, 36), false)
+chess.selectSquare(g, 28)
+chess.selectSquare(g, 36)
+assertEq(g.board[36], "bK")
+assertEq(g.board[28], "wQ")
+assertEq(g.turn, "w")
+assertEq(len(g.moves), 0)
+
+// applyMove langsung juga menolak tangkapan raja tanpa mengubah state.
+g2 = mkGame(b, "w")
+chess.applyMove(g2, 28, 36, "")
+assertEq(g2.board[36], "bK")
+assertEq(g2.board[28], "wQ")
+assertEq(g2.turn, "w")
+assertEq(len(g2.moves), 0)
+assertEq(len(g2.undo), 0)
+
+// Penjagaan defensif: papan tanpa raja hitam langsung berakhir, bukan main.
+b = emptyBoard()
+b[0] = "wK"
+b[28] = "wQ"
+g = mkGame(b, "b")
+chess.refreshStatus(g)
+assertEq(g.status, "gameover")
+assertEq(chess.isGameOver(g), true)
+chess.selectSquare(g, 28)
+assertEq(g.selected, -1)
+assertEq(g.legal, [])
+
+println("ok")

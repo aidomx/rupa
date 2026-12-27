@@ -46,7 +46,7 @@ pub newGame() {
 
 pub isGameOver(g) {
   return g.status == "checkmate" || g.status == "stalemate" ||
-    g.status == "draw" || g.status == "timeout"
+    g.status == "draw" || g.status == "timeout" || g.status == "gameover"
 }
 
 /* Akhiri permainan karena sisi loser kehabisan waktu. */
@@ -63,6 +63,24 @@ pub flagTimeout(g, loser) {
 
 pub refreshStatus(g) {
   turn = g.turn
+
+  /* Penjaga defensif: permainan tidak boleh berlanjut tanpa raja. */
+  whiteKing = findKing(g.board, "w")
+  blackKing = findKing(g.board, "b")
+  if whiteKing < 0 || blackKing < 0 {
+    missing = whiteKing < 0 ? "w" : "b"
+    winner = opposite(missing)
+    g.status = "gameover"
+    g.statusTitle = "Permainan selesai"
+    g.statusText = "Raja " + colorName(missing) + " sudah hilang — " +
+      colorName(winner) + " menang."
+    g.checkSquare = -1
+    g.selected = -1
+    g.legal = []
+    g.promotion = null
+    return
+  }
+
   check = inCheck(g, turn)
   checkSq = check ? findKing(g.board, turn) : -1
   g.checkSquare = checkSq
@@ -152,6 +170,8 @@ pub applyMove(g, from, to, promotion) {
   kind = pieceKind(piece)
   enemy = opposite(color)
   target = board[to]
+  /* Raja tidak sah menjadi target tangkapan; langkah seperti itu ditolak. */
+  if target != "" && pieceKind(target) == "K": return
   fFrom = squareFile(from)
   rFrom = squareRank(from)
   fTo = squareFile(to)

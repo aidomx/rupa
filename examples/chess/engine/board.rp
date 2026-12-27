@@ -134,7 +134,7 @@ isSquareAttacked(board, target, byColor) {
       if piece != "" {
         if pieceColor(piece) == byColor {
           kind = pieceKind(piece)
-          return kind == "R" || kind == "Q"
+          if kind == "R" || kind == "Q" { return true }
         }
         break
       }
@@ -152,7 +152,7 @@ isSquareAttacked(board, target, byColor) {
       if piece != "" {
         if pieceColor(piece) == byColor {
           kind = pieceKind(piece)
-          return kind == "B" || kind == "Q"
+          if kind == "B" || kind == "Q" { return true }
         }
         break
       }
@@ -193,7 +193,7 @@ slideMoves(board, file, rank, color, dirs, out) {
       if target == "" {
         out.push(t)
       } else {
-        if pieceColor(target) != color {
+        if pieceColor(target) != color && pieceKind(target) != "K" {
           out.push(t)
         }
         break
@@ -236,7 +236,7 @@ pseudoMoves(g, from) {
       cf = file - 1
       if inBoard(cf, nextRank) {
         t = sqIndex(cf, nextRank)
-        if board[t] != "" && pieceColor(board[t]) == enemy {
+        if board[t] != "" && pieceColor(board[t]) == enemy && pieceKind(board[t]) != "K" {
           out.push(t)
         } else if board[t] == "" && t == g.ep {
           out.push(t)
@@ -245,7 +245,7 @@ pseudoMoves(g, from) {
       cf = file + 1
       if inBoard(cf, nextRank) {
         t = sqIndex(cf, nextRank)
-        if board[t] != "" && pieceColor(board[t]) == enemy {
+        if board[t] != "" && pieceColor(board[t]) == enemy && pieceKind(board[t]) != "K" {
           out.push(t)
         } else if board[t] == "" && t == g.ep {
           out.push(t)
@@ -261,7 +261,7 @@ pseudoMoves(g, from) {
       nr = rank + knightDr[i]
       if inBoard(nf, nr) {
         t = sqIndex(nf, nr)
-        if board[t] == "" || pieceColor(board[t]) == enemy {
+        if board[t] == "" || (pieceColor(board[t]) == enemy && pieceKind(board[t]) != "K") {
           out.push(t)
         }
       }
@@ -281,7 +281,7 @@ pseudoMoves(g, from) {
             nr = rank + dr
             if inBoard(nf, nr) {
               t = sqIndex(nf, nr)
-              if board[t] == "" || pieceColor(board[t]) == enemy {
+              if board[t] == "" || (pieceColor(board[t]) == enemy && pieceKind(board[t]) != "K") {
                 out.push(t)
               }
             }
