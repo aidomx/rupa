@@ -361,7 +361,9 @@ void buildLoop(IRBuilder *b, Node *node, const AstNode *a) {
         }
         boundV = buildNode(b, condNode->binary.right);
         startFrom = fresh ? NULL : slotValue(slot);
-        neg1Select = isFor && !fresh;
+        /* Aturan sentinel -1 hanya untuk for tanpa init eksplisit.
+         * `for i = -1; i <= 1` harus mulai dari -1, bukan langsung habis. */
+        neg1Select = isFor && !fresh && a->loop.init < 0;
       } else {
         /* Ident di kanan: `for 10 < i` / `rev 10 > i`. */
         name = nodeName(b->astRef, condNode->binary.right);

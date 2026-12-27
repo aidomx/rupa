@@ -56,7 +56,8 @@ InterpreterResult interpretForLoop(Node *node, AstNode *ast, RuntimeEnv *env,
       if (r.value.type == VALUE_NUMBER) {
         bound = r.value.as.number;
         if (semGet(env, name, &current) && current.type == VALUE_NUMBER)
-          value = current.as.number == -1 ? bound : current.as.number;
+          value = (ast->loop.init < 0 && current.as.number == -1) ? bound
+                                                                   : current.as.number;
         else
           value = 0;
         preExisting = semFind(env, name) != NULL;

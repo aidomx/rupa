@@ -1,0 +1,29 @@
+// Init eksplisit -1 dengan operator <= harus mulai dari -1 (bukan sentinel
+// "langsung selesai" yang dipakai aturan for tanpa init).
+out = ""
+for df = -1; df <= 1 {
+  out = out + df + ","
+}
+assertEq(out, "-1,0,1,")
+assertEq(df, 2)
+
+// Dengan segmen step eksplisit juga.
+out2 = ""
+for x = -1; x <= 1; x += 1 {
+  out2 = out2 + x + ","
+}
+assertEq(out2, "-1,0,1,")
+assertEq(x, 2)
+
+// Nested: dipakai generator arah raja (semua pasangan kecuali 0,0).
+pairs = 0
+for df2 = -1; df2 <= 1 {
+  for dr2 = -1; dr2 <= 1 {
+    if df2 != 0 || dr2 != 0 {
+      pairs += 1
+    }
+  }
+}
+assertEq(pairs, 8)
+
+println("ok")
