@@ -25,6 +25,18 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Watcher `rupa go dev` memantau aset** — `/assets` (CSS, gambar, font,
   audio, video) ikut memicu rebuild sehingga hash FNV-1a di `manifest.json`
   dan link CSS ber-hash diperbarui.
+- **DOM reaktif WASM (`rupa.dom`)** — adapter WASM kini menerima selector
+  maupun node handle, menyediakan `toggleClass`/`addClass`/`removeClass` serta
+  binding `bindText`, `bindAttr`, `bindClass`, `bindValue`, dan `bindChecked`
+  yang terhubung ke signal/effect. Binding form memasang listener `input`/
+  `change`, mengembalikan disposer, dan membersihkan listener/effect saat
+  scope dibuang; uji bridge mencakup update, event, dan dispose.
+- **Harness browser dan benchmark DOM 10k** — `rupa test web` menjalankan
+  harness Perl di `tests/browser/`; tes keyed, TodoMVC, dan renderer `.rpx`
+  10.000 row memakai Firefox headless/Marionette. Workflow WASM CI memasang
+  Firefox ESR dan menjalankan kategori ini. Benchmark baru di
+  `examples/web-reactive/benchmark` mengukur render nyata, durasi klik, dan
+  waktu sampai RAF tanpa ambang waktu yang bergantung mesin.
 
 ### Changed
 - **`range(a, b)` dan `[a..b]` kini setengah-terbuka** — nilai `b` tidak
@@ -34,8 +46,34 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   berubah (tetap di-lower ke `range(a, b)`), jadi kedua bentuk selalu
   identik. `tests/execution/range.rp`, `tests/codegen/range.rp`, dan
   dokumentasi `rupadocs`/`maps/builtin.md` ikut diperbarui.
+- **Normalisasi path import modul** — kandidat path modul menormalkan segmen
+  `.` dan `..` sebelum pemeriksaan file/cache, sehingga ejaan path relatif
+  berbeda menuju file yang sama memakai path kanonis.
+- **Jam browser `nowMs()` monotonic** — bridge memakai `performance.now()`
+  bila tersedia agar pengukuran durasi tidak terpengaruh perubahan jam sistem,
+  dengan fallback `Date.now()`.
+- **Target benchmark browser 10k diperjelas** — 16,7 ms adalah budget kerja
+  per frame untuk update inkremental, bukan target full render 10.000 row.
+  Audit `.rpx` mencatat sekitar 60.000 operasi bridge DOM per full render;
+  Firefox headless lokal mengukur 847/889 ms, sementara hasil yang dilaporkan
+  pengguna adalah Chrome 435/359 ms dan browser custom mode dev sekitar
+  536 ms. Angka lintas browser belum sebanding; full-render budget menunggu
+  pengukuran p50/p95 pada perangkat acuan. Jalur optimasi: keyed/granular
+  update, uji `DocumentFragment`/batching, lalu virtualisasi atau chunking.
+  Audit juga menemukan bridge menahan handle node setelah elemen dilepas dari
+  DOM; stabilitas heap WASM/browser belum terbukti.
 
 ### Fixed
+- **Segfault dan import dotted `rupadocs`** — normalisasi segmen path IR
+  pengganti resolver lokal telah dilepas; resolver loader kini menerjemahkan
+  path relatif dotted seperti `./app.main` dan `../modules.policy` menjadi
+  path file/`index.rp` yang benar, sementara bentuk slash tetap didukung.
+  Filter re-export juga
+  mengabaikan entry object tanpa key sebelum membandingkannya dengan nama
+  policy sebagai pertahanan tambahan.
+- **Callback per-item TodoMVC** — handler toggle dan hapus kini menangkap ID
+  masing-masing item, bukan variabel loop yang berubah. Tes browser memastikan
+  aksi pada tab Semua dan Aktif hanya mengubah item yang diklik.
 - **`dom.keyedApply` anchor WASM** — penempatan node kini berjalan dari
   kanan ke kiri atas `nextKeys`. Anchor selalu node di sebelah kanan yang
   sudah masuk DOM, dan hanya node baru atau node di `moves` yang dipindah.
@@ -116,8 +154,8 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   adapter server/JS (`rupamod/dom/dom.rp`, shared `keyed.rp`) dan WASM
   (`rupamod/dom/wasm.rp`, memakai `domRemove`/`domInsertBefore`/`domMove`).
   Diuji di `tests/execution/dom.rp`; build `examples/web-reactive/todo`
-  tetap lolos. Adapter WASM memakai salinan kecil keyed karena impor relatif
-  di adapter itu masih fallback `IR_INTERP`.
+  tetap lolos. Adapter WASM mempertahankan salinan kecil algoritme keyed agar
+  implementasinya mandiri dari adapter server.
 
 - **`try`/`catch` di semua backend** — `NODE_TRY` di-lower menjadi
   `IR_TRY_START`/`IR_TRY_END`/`IR_TRY_CATCH`.

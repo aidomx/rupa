@@ -1,0 +1,58 @@
+// Benchmark renderer .rpx WASM terhadap DOM browser nyata.
+import dom from rupa.dom
+
+rowCount = 10000
+state = { items: [], generation: 0 }
+
+makeItems(prefix) {
+  items = []
+  i = 0
+  while i < rowCount {
+    items[i] = { id: i, text: prefix + " " + toString(i) }
+    i = i + 1
+  }
+  return items
+}
+
+renderRows(operation) {
+  dom.clear("@rows")
+  started = nowMs()
+  rpx_rows(dom.query("@rows"), { items: state.items })
+  elapsed = nowMs() - started
+
+  dom.text("@row-count", toString(len(state.items)))
+  dom.text("@operation", operation)
+  dom.text("@render-ms", toString(elapsed) + " ms")
+  dom.text("@status", "Selesai")
+}
+
+createRows() {
+  state.generation = 0
+  state.items = makeItems("Row")
+  renderRows("create 10,000")
+}
+
+rerenderRows() {
+  if len(state.items) == 0 {
+    dom.text("@status", "Buat baris terlebih dahulu")
+    return
+  }
+  state.generation = state.generation + 1
+  state.items = makeItems("Update " + toString(state.generation))
+  renderRows("rerender 10,000")
+}
+
+clearRows() {
+  state.items = []
+  dom.clear("@rows")
+  dom.text("@row-count", "0")
+  dom.text("@operation", "—")
+  dom.text("@render-ms", "—")
+  dom.text("@status", "Kosong")
+}
+
+dom.hydrate()
+dom.on("@create", "click", () => createRows())
+dom.on("@rerender", "click", () => rerenderRows())
+dom.on("@clear", "click", () => clearRows())
+dom.attr("#app", "data-rupa-ready", "true")

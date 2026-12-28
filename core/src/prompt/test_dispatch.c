@@ -23,9 +23,10 @@
  *   rupa test repl                  → tests/repl (--test-repl)
  *   rupa test fmt                   → source vs hasil formatter
  *   rupa test wasm                  → differential WASM (wasmtime)
+ *   rupa test web                   → browser/headless (Firefox + Marionette)
  *
  * Kategori yang dikenali: syntax, ast, ir, irexec, exec, semantics,
- * repl, fmt, codegen, wasm (posisi atau lewat --path).
+ * repl, fmt, codegen, wasm, web (posisi atau lewat --path).
  * ================================================================ */
 
 static const struct {
@@ -38,7 +39,7 @@ static const struct {
   {"exec", "execution", "exec"},         {"semantic", "semantics", "semantic"},
   {"stress", "stress", "stress"},         {"repl", "repl", "repl"},
   {"fmt", "formatter", "fmt"},           {"codegen", "codegen", "codegen"},
-  {"wasm", "wasm", "wasm"},
+  {"wasm", "wasm", "wasm"},               {"web", "browser", "web"},
 };
 
 static const char *testFindCategoryDir(const char *name) {
@@ -61,9 +62,58 @@ static void testUsage(void) {
   showTestHelp();
 }
 
+/* Tambah satu path ke FmtPathList (milik format_paths.c bersifat static). */
+static int testPathListAdd(FmtPathList *list, const char *path) {
+  if (!list || !path) return 1;
+  if (list->count >= list->capacity) {
+    int cap = list->capacity ? list->capacity * 2 : 32;
+    char **items = realloc(list->items, (size_t)cap * sizeof(*items));
+    if (!items) return 1;
+    list->items = items;
+    list->capacity = cap;
+  }
+  list->items[list->count] = strdup(path);
+  if (!list->items[list->count]) return 1;
+  list->count++;
+  return 0;
+}
+
+/* Kumpulkan harness browser top-level di tests/browser/ (.pl; tidak
+ * rekursif; subfolder seperti keyed/ adalah fixture proyek uji). */
+static int testCollectBrowserScripts(const char *root, FmtPathList *list) {
+  DIR *dir = opendir(root);
+  if (!dir) {
+    fprintf(stderr, "test: cannot open directory '%s'\n", root);
+    return 1;
+  }
+  struct dirent *entry;
+  int result = 0;
+  while ((entry = readdir(dir)) != NULL) {
+    const char *name = entry->d_name;
+    size_t nameLen = strlen(name);
+    if (nameLen < 3 || strcmp(name + nameLen - 3, ".pl") != 0) continue;
+
+    size_t len = strlen(root) + nameLen + 2;
+    char *path = malloc(len);
+    if (!path) {
+      result = 1;
+      break;
+    }
+    snprintf(path, len, "%s/%s", root, name);
+    struct stat st;
+    if (stat(path, &st) == 0 && S_ISREG(st.st_mode))
+      result = testPathListAdd(list, path);
+    free(path);
+    if (result) break;
+  }
+  closedir(dir);
+  return result;
+}
+
 /* Bangun FmtPathList dari folder test + filter kata kunci opsional.
- * Hanya file .rp di dalam folder yang dikumpulkan, lalu diurutkan —
- * penomoran --select mengikuti urutan ini. */
+ * Hanya file .rp (atau harness .pl untuk folder browser) di dalam
+ * folder yang dikumpulkan, lalu diurutkan — penomoran --select
+ * mengikuti urutan ini. */
 static int testCollectPaths(const char *dir, const char *keyword, FmtPathList *list) {
   char root[4096];
   snprintf(root, sizeof(root), "tests/%s", dir);
@@ -75,7 +125,10 @@ static int testCollectPaths(const char *dir, const char *keyword, FmtPathList *l
     return 1;
   }
 
-  if (fmtCollectRp(root, list) != 0) return 1;
+  int collectResult = strcmp(dir, "browser") == 0
+                          ? testCollectBrowserScripts(root, list)
+                          : fmtCollectRp(root, list);
+  if (collectResult != 0) return 1;
   qsort(list->items, (size_t)list->count, sizeof(*list->items), fmtPathCmp);
 
   /* Kategori wasm hanya menjalankan file top-level di tests/wasm/;
@@ -202,6 +255,8 @@ static int testRunGroup(const char *kind, char **paths, int count) {
   }
   if (strcmp(kind, "wasm") == 0)
     return testWasm((const char **)paths, count);
+  if (strcmp(kind, "web") == 0)
+    return testWeb((const char **)paths, count);
   return 1;
 }
 

@@ -202,6 +202,54 @@ char *resolveDotPath(const char *module_path, const char *source_dir) {
     source_dir = cwd;
   }
 
+  /* Bentuk dotted relatif: `./app.main` menjadi `<source_dir>/app/main.rp`,
+   * dan `../modules.policy` menjadi `<source_dir>/../modules/policy.rp`.
+   * Titik adalah pemisah segmen hanya pada path relatif; slash juga tetap
+   * didukung. Jalur ini harus ditempatkan sebelum fallback dotted lama
+   * agar leaf tidak dipersepsikan sebagai nama Z pada tree navigation. */
+  if (source_dir && (module_path[0] == '.' &&
+                     ((module_path[1] == '.' && module_path[2] == '/') ||
+                      module_path[1] == '/'))) {
+    const char *p = module_path;
+    char rel[PATH_MAX];
+    size_t n = 0;
+    while (p[0] == '.' && p[1] == '.' && p[2] == '/') {
+      if (n + 3 >= sizeof(rel)) break;
+      memcpy(rel + n, "../", 3);
+      n += 3;
+      p += 3;
+    }
+    if (p[0] == '.' && p[1] == '/') p += 2;
+    for (; *p && n + 1 < sizeof(rel); p++) {
+      rel[n++] = *p == '.' ? '/' : *p;
+    }
+    rel[n] = '\0';
+
+    char *file_rel = malloc(n + 4);
+    if (file_rel) {
+      memcpy(file_rel, rel, n);
+      strcpy(file_rel + n, ".rp");
+      char *full = modJoinPath(source_dir, file_rel);
+      free(file_rel);
+      if (full && modFileExists(full)) {
+        return full;
+      }
+      free(full);
+    }
+
+    char *dir_rel = malloc(n + 11);
+    if (dir_rel) {
+      memcpy(dir_rel, rel, n);
+      strcpy(dir_rel + n, "/index.rp");
+      char *full = modJoinPath(source_dir, dir_rel);
+      free(dir_rel);
+      if (full && modFileExists(full)) {
+        return full;
+      }
+      free(full);
+    }
+  }
+
   /* Dual resolution (design/ie.txt import #5): dotted path dicoba sebagai
    * file/module nyata DULU — Z yang mengekspor dirinya sendiri membuat
    * X.Y hanya referensi path — baru fallback ke parent index (Z menjadi

@@ -95,7 +95,7 @@ rupa test <category> <n,n> Run selected files by listed number
 rupa test --all            Run every test category
 rupa -lt [category]        List test files (per category, or one category)
 
-Categories: syntax, ast, ir, irexec, exec, semantic, stress, repl, fmt, codegen, wasm
+Categories: syntax, ast, ir, irexec, exec, semantic, stress, repl, fmt, codegen, wasm, web
 
 Examples:
   rupa test                    Run tests/syntax/*.rp
@@ -105,6 +105,7 @@ Examples:
   rupa test repl               Run tests/repl/*.rp
   rupa test stress             Run tests/stress/*.rp
   rupa test wasm               Run differential WASM tests (wasmtime)
+  rupa test web                Run headless browser tests (Firefox/Marionette)
   rupa test syntax 1,2         Run selected files by listed number
   rupa -lt                     List each category with its own numbering
   rupa -lt ast                 List tests/ast/*.rp

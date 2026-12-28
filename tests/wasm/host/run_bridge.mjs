@@ -64,6 +64,19 @@ class FakeNode {
   focus() {
     this.focused = true;
   }
+  get classList() {
+    const self = this;
+    return {
+      toggle(name, on) {
+        const parts = String(self.attrs.class || "")
+          .split(/\s+/)
+          .filter(Boolean)
+          .filter((part) => part !== name);
+        if (on) parts.push(name);
+        self.attrs.class = parts.join(" ");
+      },
+    };
+  }
   scrollIntoView() {
     this.scrolled = true;
   }
@@ -190,6 +203,50 @@ try {
   if (store.get("k") !== "v") throw new Error("storageSet/Get gagal");
   if (globalThis.location.pathname !== "/b")
     throw new Error("navReplace gagal: " + globalThis.location.pathname);
+
+  // Binding reaktif: effect, class/attr, form, dispose, dan event DOM.
+  const byId = (id) => appRoot.findById(id);
+  const bindText = byId("bind-text");
+  if (!bindText || bindText.textContent !== "baru")
+    throw new Error("bindText/dispose salah: " + (bindText && bindText.textContent));
+  const bindAttr = byId("bind-attr");
+  if (!bindAttr || "data-kind" in bindAttr.attrs)
+    throw new Error("bindAttr null tidak menghapus atribut");
+  const bindClass = byId("bind-class");
+  const classes = String((bindClass && bindClass.attrs.class) || "").split(/\s+/);
+  if (!classes.includes("active") || classes.includes("gone"))
+    throw new Error("bindClass salah: " + (bindClass && bindClass.attrs.class));
+  const bindInput = byId("bind-input");
+  const bindOutput = byId("bind-output");
+  if (!bindInput || bindInput.value !== "n2")
+    throw new Error("bindValue effect awal salah: " + (bindInput && bindInput.value));
+  if (!bindOutput || bindOutput.textContent !== "n2")
+    throw new Error("bindText signal salah: " + (bindOutput && bindOutput.textContent));
+  const bindDisposed = byId("bind-disposed");
+  const bindStaleOut = byId("bind-stale-output");
+  if (!bindDisposed || bindDisposed.value !== "awal-stale")
+    throw new Error("dispose bindValue masih mengubah value: " + (bindDisposed && bindDisposed.value));
+  if (!bindStaleOut || bindStaleOut.textContent !== "b")
+    throw new Error("bindText stale salah: " + (bindStaleOut && bindStaleOut.textContent));
+  const bindCheck = byId("bind-check");
+  const bindCheckOut = byId("bind-check-output");
+  if (!bindCheck || bindCheck.checked !== true)
+    throw new Error("bindChecked effect awal salah: " + (bindCheck && bindCheck.checked));
+  if (!bindCheckOut || bindCheckOut.textContent !== "true")
+    throw new Error("bindText boolean salah: " + (bindCheckOut && bindCheckOut.textContent));
+
+  bindInput.value = "dari-user";
+  doc.dispatchEvent({ type: "input", target: bindInput });
+  if (bindOutput.textContent !== "dari-user")
+    throw new Error("event input tidak memperbarui signal: " + bindOutput.textContent);
+  bindCheck.checked = false;
+  doc.dispatchEvent({ type: "change", target: bindCheck });
+  if (bindCheck.checked !== false || bindCheckOut.textContent !== "false")
+    throw new Error("event change bindChecked salah: " + bindCheckOut.textContent);
+  bindDisposed.value = "hack";
+  doc.dispatchEvent({ type: "input", target: bindDisposed });
+  if (bindStaleOut.textContent !== "b")
+    throw new Error("listener bindValue tidak dilepas: " + bindStaleOut.textContent);
   if (!instance.exports.memory) throw new Error("instance tidak valid");
   console.log("bridge OK (" + text.replace(/\n/g, " | ") + ")");
 } finally {

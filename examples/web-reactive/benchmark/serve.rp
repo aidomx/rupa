@@ -1,0 +1,17 @@
+// Serve halaman benchmark dan aset build WASM.
+import http, spec from rupa
+import * as app from ./app/main
+
+server = http.createServer()
+
+root = spec.root
+if root == null { root = "." }
+server.static("/assets", root + "/assets")
+server.static("/__rupa", root + "/dist")
+
+server.get("/", (req, res) => {
+  res.setHeader("Content-Type", "text/html; charset=utf-8")
+  res.body = app.page()
+})
+
+server.listen(spec.settings.port, "Rupa WASM benchmark siap di http://127.0.0.1:" + toString(spec.settings.port))

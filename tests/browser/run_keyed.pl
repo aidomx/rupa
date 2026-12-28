@@ -4,12 +4,12 @@
 #   perl tests/browser/run_keyed.pl
 #
 # Proyek uji ada di tests/browser/keyed. Skrip ini:
-#   1. build app.wasm + bridge asli (rupa go build),
-#   2. sajikan dist/ lewat python3 http.server,
+#   1. jalankan `rupa go dev` (build app.wasm + bridge + static dev server),
+#   2. tunggu server siap di port .spec,
 #   3. buka halaman di Firefox headless,
 #   4. klik tombol rotate/remove/add/reorder dan periksa DOM.
 #
-# Butuh: bin/rupa, Firefox ESR, libfirefox-marionette-perl, python3.
+# Butuh: bin/rupa, Firefox ESR, libfirefox-marionette-perl.
 use strict;
 use warnings;
 use FindBin;
@@ -42,34 +42,51 @@ sub ok {
     }
 }
 
-# 1. Build.
-chdir $project or die "chdir $project: $!";
-system( File::Spec->catfile( $root, 'bin', 'rupa' ), 'go', 'build' ) == 0
-  or die "rupa go build gagal\n";
-chdir $root or die "chdir $root: $!";
-ok( -f File::Spec->catfile( $dist, 'app.wasm' ), 'build app.wasm' );
-ok( -f File::Spec->catfile( $dist, 'rupa-host.js' ), 'build bridge asli' );
+sub find_firefox {
+    for my $env (qw(RUPA_FIREFOX_BIN FIREFOX_BIN FIREFOX)) {
+        my $bin = $ENV{$env};
+        return $bin if $bin && -x $bin;
+    }
+    for my $name (qw(firefox-esr firefox)) {
+        for my $dir (split /:/, $ENV{PATH} // '') {
+            next unless length $dir;
+            my $bin = File::Spec->catfile($dir, $name);
+            return $bin if -x $bin;
+        }
+    }
+    for my $bin (qw(/usr/bin/firefox-esr /usr/bin/firefox /snap/bin/firefox)) {
+        return $bin if -x $bin;
+    }
+    return undef;
+}
 
-# 2. Serve dist/.
+my $firefox = find_firefox();
+if (!$firefox) {
+    print "FAIL | Firefox binary tidak ditemukan (set RUPA_FIREFOX_BIN)\n";
+    print "keyed browser: FAIL\n";
+    exit 1;
+}
+
+# 1. Jalankan dev server Rupa (sekaligus build app.wasm + bridge).
 $server_pid = fork();
 if ( !defined $server_pid ) { die "fork: $!"; }
 if ( !$server_pid ) {
-    chdir $dist or exit 127;
-    open STDOUT, '>', File::Spec->devnull();
-    open STDERR, '>', File::Spec->devnull();
-    exec 'python3', '-m', 'http.server', $port, '--bind', '127.0.0.1';
+    chdir $project or exit 127;
+    exec File::Spec->catfile( $root, 'bin', 'rupa' ), 'go', 'dev';
     exit 127;
 }
 my $up = 0;
-for ( 1 .. 50 ) {
+for ( 1 .. 150 ) {
     my $sock = IO::Socket::INET->new(
         PeerAddr => '127.0.0.1', PeerPort => $port, Proto => 'tcp', Timeout => 1 );
     if ($sock) { close $sock; $up = 1; last; }
     select undef, undef, undef, 0.1;
 }
-ok( $up, 'server http siap' ) or exit 1;
+ok( $up, 'rupa go dev siap' ) or exit 1;
+ok( -f File::Spec->catfile( $dist, 'app.wasm' ), 'build app.wasm' );
+ok( -f File::Spec->catfile( $dist, 'rupa-host.js' ), 'build bridge asli' );
 
-# 3. Firefox headless.
+# 2. Firefox headless.
 $ENV{MOZ_HEADLESS} = 1;
 $ENV{MOZ_DISABLE_CONTENT_SANDBOX}          = 1;
 $ENV{MOZ_DISABLE_GMP_SANDBOX}              = 1;
@@ -77,7 +94,7 @@ $ENV{MOZ_DISABLE_RDD_SANDBOX}              = 1;
 $ENV{MOZ_DISABLE_SOCKET_PROCESS_SANDBOX}   = 1;
 
 $fx = Firefox::Marionette->new(
-    binary  => '/usr/bin/firefox-esr',
+    binary  => $firefox,
     visible => 0,
 );
 $fx->go($url);

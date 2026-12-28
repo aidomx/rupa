@@ -1,0 +1,75 @@
+:root {
+  color-scheme: light;
+  font-family: system-ui, sans-serif;
+  background: #f3f5f8;
+  color: #172033;
+}
+
+body {
+  margin: 0;
+  padding: 24px;
+}
+
+#app {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 24px;
+  background: white;
+  border: 1px solid #d8dee8;
+  border-radius: 12px;
+}
+
+h1 {
+  margin-top: 0;
+}
+
+.controls,
+.metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+button {
+  padding: 9px 13px;
+  border: 0;
+  border-radius: 7px;
+  background: #245dd8;
+  color: white;
+  font: inherit;
+  cursor: pointer;
+}
+
+.metrics {
+  padding: 12px 0;
+}
+
+.metrics div {
+  min-width: 130px;
+}
+
+dt {
+  color: #687386;
+  font-size: 0.85rem;
+}
+
+dd {
+  margin: 2px 0 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+
+.rows {
+  max-height: 55vh;
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid #e6e9ef;
+}
+
+.row {
+  min-height: 24px;
+  padding: 2px 8px;
+  border-bottom: 1px solid #edf0f4;
+}

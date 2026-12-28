@@ -1,0 +1,29 @@
+<!doctype html>
+<html id="@page" lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <title>Rupa WASM DOM Benchmark</title>
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+<main id="app">
+  <h1>Rupa WASM DOM Benchmark</h1>
+  <p>Uji renderer <code>.rpx</code> dengan 10.000 baris di DOM browser. Ini baseline full-render tanpa keyed diff.</p>
+  <div class="controls">
+    <button id="@create" type="button">Buat 10.000 baris</button>
+    <button id="@rerender" type="button">Render ulang 10.000 baris</button>
+    <button id="@clear" type="button">Bersihkan</button>
+  </div>
+  <dl class="metrics">
+    <div><dt>Baris</dt><dd id="@row-count">0</dd></div>
+    <div><dt>Operasi</dt><dd id="@operation">—</dd></div>
+    <div><dt>Waktu renderer</dt><dd id="@render-ms">—</dd></div>
+    <div><dt>Status</dt><dd id="@status">Menunggu WASM</dd></div>
+  </dl>
+  <ul id="@rows" class="rows"></ul>
+</main>
+<script type="module" src="/__rupa/rupa-host.js"></script>
+</body>
+</html>

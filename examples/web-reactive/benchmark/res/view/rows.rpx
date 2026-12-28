@@ -1,0 +1,1 @@
+<li repeat="items" key="item.id" class="row">{{item.text}}</li>

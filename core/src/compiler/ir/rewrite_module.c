@@ -75,6 +75,74 @@ static ModuleState *moduleStateOf(IRBuilder *b) {
   return (ModuleState *)b->moduleState;
 }
 
+/* Normalisasi path secara leksikal: segmen `.` dibuang dan `..` memangkas
+ * komponen sebelumnya. Path absolut mempertahankan `/` di depan; `..`
+ * berlebih pada path relatif dipertahankan. Dipakai agar modul yang sama
+ * selalu memakai kunci cache kanonis (mis. `dom/../reactive/wasm.rp`). */
+static void moduleNormalizePath(const char *in, char *out, size_t cap) {
+  if (!out || cap == 0) return;
+  if (!in) {
+    out[0] = '\0';
+    return;
+  }
+  char buf[PATH_MAX * 4];
+  size_t n = 0;
+  bool abs = in[0] == '/';
+  if (abs) buf[n++] = '/';
+  const char *p = in;
+  while (*p) {
+    while (*p == '/') p++;
+    if (!*p) break;
+    const char *start = p;
+    while (*p && *p != '/') p++;
+    size_t len = (size_t)(p - start);
+    if (len == 1 && start[0] == '.') continue;
+    if (len == 2 && start[0] == '.' && start[1] == '.') {
+      size_t min = abs ? 1 : 0;
+      size_t compStart = n;
+      while (compStart > min && buf[compStart - 1] != '/') compStart--;
+      bool isDotDot = n - compStart == 2 && buf[compStart] == '.' &&
+                      buf[compStart + 1] == '.';
+      if (n == min || (compStart == min && isDotDot)) {
+        if (!abs) {
+          if (n + 2 >= sizeof(buf)) break;
+          if (n > 0 && buf[n - 1] != '/') buf[n++] = '/';
+          buf[n++] = '.';
+          buf[n++] = '.';
+        }
+        continue;
+      }
+      if (compStart > min && buf[compStart - 1] == '/') compStart--;
+      n = compStart;
+      continue;
+    }
+    if (n > 0 && buf[n - 1] != '/') {
+      if (n + 1 >= sizeof(buf)) break;
+      buf[n++] = '/';
+    }
+    if (n + len >= sizeof(buf)) break;
+    memcpy(buf + n, start, len);
+    n += len;
+  }
+  if (n == 0) buf[n++] = '.';
+  size_t copy = n < cap - 1 ? n : cap - 1;
+  memcpy(out, buf, copy);
+  out[copy] = '\0';
+}
+
+static bool moduleResolvedIfFile(const char *candidate, char *out, size_t cap) {
+  char norm[PATH_MAX * 4];
+  moduleNormalizePath(candidate, norm, sizeof(norm));
+  if (!moduleFileExists(norm)) return false;
+  size_t len = strlen(norm);
+  if (len + 1 > cap) len = cap > 0 ? cap - 1 : 0;
+  if (cap > 0) {
+    memcpy(out, norm, len);
+    out[len] = '\0';
+  }
+  return true;
+}
+
 static bool moduleResolveWasmShim(const char *source, char *out, size_t cap) {
   if (!moduleStartsWith(source, "rupa.")) return false;
   const char *pkg = source + 5;
@@ -85,10 +153,12 @@ static bool moduleResolveWasmShim(const char *source, char *out, size_t cap) {
   moduleDirOf(idx, dir, sizeof(dir));
   char buf[PATH_MAX * 3];
   snprintf(buf, sizeof(buf), "%s/wasm.rp", dir);
-  if (!moduleFileExists(buf)) return false;
-  size_t len = strlen(buf);
+  char norm[PATH_MAX * 4];
+  moduleNormalizePath(buf, norm, sizeof(norm));
+  if (!moduleFileExists(norm)) return false;
+  size_t len = strlen(norm);
   if (!out || cap == 0 || len + 1 > cap) return false;
-  memcpy(out, buf, len + 1);
+  memcpy(out, norm, len + 1);
   return true;
 }
 
@@ -174,9 +244,7 @@ static bool moduleTryCandidate(const char *dir, const char *rel, bool addRp, cha
   char buf[PATH_MAX * 2];
   if (rel && *rel) snprintf(buf, sizeof(buf), "%s/%s%s", dir, rel, addRp ? ".rp" : "");
   else snprintf(buf, sizeof(buf), "%s%s", dir, addRp ? ".rp" : "");
-  if (!moduleFileExists(buf)) return false;
-  snprintf(out, cap, "%s", buf);
-  return true;
+  return moduleResolvedIfFile(buf, out, cap);
 }
 
 /* Resolusi path lokal: relatif terhadap file aktif. Mendukung `./a`,
@@ -188,22 +256,12 @@ static bool moduleResolvePath(const char *source, const char *fromPath, char *ou
   if (!local) return false;
 
   if (source[0] == '/') {
-    if (moduleFileExists(source)) {
-      snprintf(out, cap, "%s", source);
-      return true;
-    }
     char buf[PATH_MAX * 2];
+    if (moduleResolvedIfFile(source, out, cap)) return true;
     snprintf(buf, sizeof(buf), "%s.rp", source);
-    if (moduleFileExists(buf)) {
-      snprintf(out, cap, "%s", buf);
-      return true;
-    }
+    if (moduleResolvedIfFile(buf, out, cap)) return true;
     snprintf(buf, sizeof(buf), "%s/index.rp", source);
-    if (moduleFileExists(buf)) {
-      snprintf(out, cap, "%s", buf);
-      return true;
-    }
-    return false;
+    return moduleResolvedIfFile(buf, out, cap);
   }
 
   char dir[PATH_MAX];

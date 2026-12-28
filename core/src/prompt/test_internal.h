@@ -36,4 +36,7 @@ void testCodegen(const char *paths[], int length);
  * dengan wasmtime, bandingkan stdout + exit code dengan interpreter. */
 int testWasm(const char *paths[], int length);
 
+/* test_web.c — jalankan harness browser headless (Firefox/Marionette). */
+int testWeb(const char *paths[], int length);
+
 #endif /* RUPA_PROMPT_TEST_INTERNAL_H */

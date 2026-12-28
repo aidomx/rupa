@@ -1,0 +1,10 @@
+// Halaman statis benchmark; operasi DOM 10k dijalankan client lewat WASM.
+import resources as r, renderDocument from rupa.view
+
+pub page() {
+  return renderDocument(r.id.page, {})
+}
+
+pub main() {
+  return page()
+}

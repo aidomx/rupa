@@ -173,6 +173,7 @@ RuntimeValue modBuildExportEntries(Node *node, int root, const char *module_path
         mod->entries[0].name && mod->entries[0].name[0] == '\0') {
       RuntimeValue published = modPublishObject(mod_val);
       for (struct RuntimeObjectEntry *fe = published.as.object.entries; fe; fe = fe->next) {
+        if (!fe->key) continue;
         bool is_private = false;
         for (int pi = 0; pi < mod->policyCount; pi++) {
           if (mod->policies[pi].name && strcmp(fe->key, mod->policies[pi].name) == 0 &&
@@ -237,6 +238,7 @@ RuntimeValue modBuildExportEntries(Node *node, int root, const char *module_path
         RuntimeValue published = modPublishObject(mod_val);
         struct RuntimeObjectEntry *filtered = NULL;
         for (struct RuntimeObjectEntry *fe = published.as.object.entries; fe; fe = fe->next) {
+          if (!fe->key) continue;
           bool is_private = false;
           for (int pi = 0; pi < mod->policyCount; pi++) {
             if (mod->policies[pi].name && strcmp(fe->key, mod->policies[pi].name) == 0 &&

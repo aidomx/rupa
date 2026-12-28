@@ -30,6 +30,25 @@ jobs:
             || sudo apt-get install -y libclang-rt-18-dev-wasm32 \
             || sudo apt-get install -y libclang-rt-19-dev-wasm32
 
+      - name: Setup Firefox for headless tests
+        uses: browser-actions/setup-firefox@v1
+        with:
+          firefox-version: latest-esr
+
+      - name: Install Firefox Marionette Perl module
+        shell: bash
+        run: |
+          if apt-cache show libfirefox-marionette-perl >/dev/null 2>&1; then
+            sudo apt-get install -y libfirefox-marionette-perl
+          else
+            sudo apt-get install -y cpanminus libarchive-zip-perl libconfig-ini-perl \
+              libcrypt-urandom-perl libencode-perl libfile-homedir-perl libjson-perl \
+              libpod-simple-perl libscalar-list-utils-perl libsocket-perl \
+              libterm-readkey-perl libtext-csv-xs-perl liburi-perl libxml-parser-perl
+            sudo env PERL_MM_USE_DEFAULT=1 cpanm --notest --reinstall Firefox::Marionette
+          fi
+          perl -MFirefox::Marionette -e 'print "Firefox::Marionette $Firefox::Marionette::VERSION\n"'
+
       - name: Install satria and wasmtime
         shell: bash
         run: |
@@ -44,6 +63,9 @@ jobs:
 
       - name: Differential WASM tests
         run: ./bin/rupa test wasm
+
+      - name: Headless browser tests
+        run: ./bin/rupa test web
 
       - name: Reactive, DOM, and view tests
         run: |

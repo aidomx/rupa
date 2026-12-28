@@ -51,6 +51,14 @@ openCount() {
   return open
 }
 
+toggleHandler(id) {
+  return () => toggleId(id)
+}
+
+removeHandler(id) {
+  return () => removeTodo(id)
+}
+
 render() {
   dom.clear("@todos")
   vis = visibleItems()
@@ -63,23 +71,22 @@ render() {
     dom.textNode(span, item.text)
     dom.appendNode(li, span)
 
-    todoId = item.id
     tbtn = dom.create("button")
     dom.attrNode(tbtn, "class", "small")
     dom.textNode(tbtn, item.label)
-    dom.onNode(tbtn, "click", () => toggleId(todoId))
+    dom.onNode(tbtn, "click", toggleHandler(item.id))
     dom.appendNode(li, tbtn)
 
     dbtn = dom.create("button")
     dom.attrNode(dbtn, "class", "small danger")
     dom.textNode(dbtn, "Hapus")
-    dom.onNode(dbtn, "click", () => removeTodo(todoId))
+    dom.onNode(dbtn, "click", removeHandler(item.id))
     dom.appendNode(li, dbtn)
-
     dom.append("@todos", li)
     i = i + 1
   }
   dom.text("@open", openCount())
+  dom.attr("#app", "data-rupa-ready", "true")
 }
 
 toggleId(id) {
