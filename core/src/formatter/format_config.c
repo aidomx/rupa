@@ -107,6 +107,66 @@ static void fmtConfigApply(FormatterConfig *c, const char *section, const char *
   }
 }
 
+/* Template default untuk `rupa fmt init` — sama dengan .rupa-format di root
+ * repo. Key yang belum diparse tetap disertakan agar kompatibel maju. */
+static const char fmtConfigTemplate[] =
+    "# .rupa-format — konfigurasi tetap formatter Rupa.\n"
+    "\n"
+    "Indentation:\n"
+    "  - width: 2\n"
+    "  - tabWidth: 2\n"
+    "  - useTab: never\n"
+    "\n"
+    "Lines:\n"
+    "  - limit: 100\n"
+    "  - maxEmpty: 1\n"
+    "  - insertNewline: EOF\n"
+    "\n"
+    "ObjectLiteral:\n"
+    "  - limit: 100\n"
+    "  - collapse: true\n"
+    "  - spaceTrim: false\n"
+    "\n"
+    "Blocks:\n"
+    "  - keepEmpty: false\n"
+    "\n"
+    "ClassBlock:\n"
+    "  - keepEmpty: false\n"
+    "  - members:\n"
+    "    - keepEmptyBlock: false\n"
+    "    - keepEmptyMember: false\n"
+    "\n"
+    "Sort:\n"
+    "  - modules: false\n"
+    "\n"
+    "Comments:\n"
+    "  - reflow: false\n";
+
+int formatInit(bool force) {
+  const char *path = ".rupa-format";
+  struct stat st;
+  if (!force && stat(path, &st) == 0) {
+    fprintf(stderr,
+            "rupa fmt: .rupa-format sudah ada — gunakan 'rupa fmt init --force' untuk menimpa\n");
+    return 1;
+  }
+
+  FILE *fp = fopen(path, "wb");
+  if (!fp) {
+    fprintf(stderr, "rupa fmt: cannot write .rupa-format\n");
+    return 1;
+  }
+  size_t len = sizeof(fmtConfigTemplate) - 1;
+  bool ok = fwrite(fmtConfigTemplate, 1, len, fp) == len;
+  if (fclose(fp) != 0) ok = false;
+  if (!ok) {
+    fprintf(stderr, "rupa fmt: failed to write .rupa-format\n");
+    return 1;
+  }
+  printf("rupa fmt: generated .rupa-format\n");
+  return 0;
+}
+
 FormatterConfig fmtLoadConfig(void) {
   FormatterConfig c = fmtConfigDefaults();
   char cwd[PATH_MAX];

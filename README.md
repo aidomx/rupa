@@ -142,6 +142,12 @@ Format dari stdin (berguna untuk integrasi editor seperti Vim):
 ./bin/rupa fmt - < hello.rp
 ```
 
+Buat konfigurasi `.rupa-format` di direktori aktif (gunakan `--force` untuk menimpa yang sudah ada):
+
+```bash
+./bin/rupa fmt init
+```
+
 Contoh sebelum dan sesudah:
 
 ```rupa

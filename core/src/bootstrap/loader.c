@@ -39,7 +39,8 @@ typedef enum {
   FMT_LIST,
   FMT_SELECT,
   FMT_PATH,
-  FMT_FILE
+  FMT_FILE,
+  FMT_INIT
 } FmtAction;
 
 typedef struct {
@@ -54,7 +55,8 @@ typedef struct {
 
   /* CMD_FMT: hasil parsing opsi, bukan kerja. */
   FmtAction fmt_action;
-  bool fmt_help; /* tampilkan showFmtHelp() lalu keluar dengan fmt_rc */
+  bool fmt_help;  /* tampilkan showFmtHelp() lalu keluar dengan fmt_rc */
+  bool fmt_force; /* `fmt init --force`: timpa .rupa-format yang sudah ada */
   int fmt_rc;
   const char *fmt_path;
   const char *fmt_select;
@@ -104,6 +106,18 @@ static int loaderParseFmt(Loader *ld, const char *argv[], int length, int start)
   }
   if (strcmp(sub, "-") == 0) {
     ld->fmt_action = FMT_STDIN;
+    return 0;
+  }
+  if (strcmp(sub, "init") == 0) {
+    ld->fmt_action = FMT_INIT;
+    for (int j = start + 1; j < length; j++) {
+      if (strcmp(argv[j], "--force") == 0 || strcmp(argv[j], "-f") == 0) {
+        ld->fmt_force = true;
+      } else {
+        fprintf(stderr, "fmt init: unknown argument '%s'\n", argv[j]);
+        return 1;
+      }
+    }
     return 0;
   }
 
@@ -366,6 +380,8 @@ static int loaderDispatchFmt(const Loader *ld) {
       return formatList(ld->fmt_path, false);
     case FMT_FILE:
       return formatFile(ld->fmt_path);
+    case FMT_INIT:
+      return formatInit(ld->fmt_force);
     case FMT_HELP:
       break;
   }

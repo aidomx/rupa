@@ -105,6 +105,7 @@ extern void formatComment(const char *source, int *pos, int length);
 extern int formatFile(const char *path);
 extern int formatString(const char *source);
 extern int formatStdin(void);
+extern int formatInit(bool force);
 extern int formatList(const char *path, bool listOnly);
 extern int formatSelect(const char *select, const char *path, const char **excludes,
                         int excludeCount);

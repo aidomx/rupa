@@ -22,6 +22,7 @@ rupa spec -e [algo]    Encrypt .spec.example -> .spec
 rupa spec -d           Decrypt .spec -> .spec.example
 
 rupa fmt <file.rp>     Format Rupa source
+rupa fmt init          Create .rupa-format config
 rupa ast <file.rp>     Show AST
 rupa ir <file.rp>      Show IR
 rupa irexec <file.rp>  Execute IR
@@ -72,6 +73,7 @@ Formatter commands
 
 rupa fmt <file.rp>                  Format one file
 rupa fmt -                          Format source from stdin
+rupa fmt init [--force]             Create .rupa-format in current directory
 rupa fmt --list "syntax"            List tests/syntax files
 rupa fmt --list                     List all tests/*.rp files
 rupa fmt --select "1,2,3" [path]    Format selected test files
