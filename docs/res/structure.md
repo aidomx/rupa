@@ -4,8 +4,8 @@ Repo `rupa` adalah **workspace satria** dengan proyek build utama:
 `core` (compiler + CLI), `bade` (runtime native C), `modules` (modul yang
 ditulis dengan Rupa, dikemas sebagai arsip), dan `codegen` (backend native
 + WASM). Dokumentasi tinggal di `docs/` dan dibangun dengan Rupa sendiri.
-`rupamod/` adalah registry module di repo yang sama; isinya tidak ikut build
-binary.
+Registry module terpisah ada di [aidomx/rupamod](https://github.com/aidomx/rupamod);
+isinya tidak ikut build binary.
 
 ```rupa
 rupa/
@@ -61,9 +61,6 @@ rupa/
 │   ├── fs/, sys/, math/, database/, markdown/, view/
 │   ├── README.md, LICENSE
 │   └── (dikemas ke ~/.rupa/rupa_modules.tar saat build)
-│
-├── rupamod/                     # registry module, tidak ikut binary
-│   └── phpmyadmin/, pq-client/, ...  (boleh bertambah tanpa rebuild)
 │
 ├── docs/                        # situs dokumentasi
 │   ├── spec                     # root, view.engine, build, hot.list (legacy: .spec)
@@ -146,7 +143,7 @@ rupa/
 | `bade/src/`      | Modul native C yang diekspos sebagai `import … from rupa`     |
 | `bade/manager/`  | Embedding arsip modul + manajer package                       |
 | `modules/`       | Modul level tinggi yang ditulis dengan Rupa; ikut arsip binary |
-| `rupamod/`       | Registry module; tidak ikut arsip binary                      |
+| [aidomx/rupamod](https://github.com/aidomx/rupamod) | Registry module terpisah; tidak ikut arsip binary |
 | `~/.rupa/`       | `rupa_modules.tar` — arsip modul tunggal, di-embed saat build |
 | `docs/`          | Dokumentasi, dibangun dengan `rupa go build`                  |
 | `tests/`         | Suite tes per tahap pipeline (`rupa test <kategori>`)         |

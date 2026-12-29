@@ -8,8 +8,8 @@ pendukung, serta arsip modul yang di-embed ke binary `rupa`.
 Di workspace Rupa, `bade` dibangun sebagai library (`libbade.a` dan
 `libbade.so`) dan binary manager (`bin/bade`). `core` bergantung pada `bade`
 untuk menjalankan program Rupa, sedangkan `modules` menyediakan modul tingkat
-atas yang dikemas ke arsip modul. `rupamod/` adalah registry module terpisah
-di repo yang sama dan tidak masuk arsip.
+atas yang dikemas ke arsip modul. Registry module terpisah ada di
+[aidomx/rupamod](https://github.com/aidomx/rupamod) dan tidak masuk arsip.
 
 ## Struktur
 

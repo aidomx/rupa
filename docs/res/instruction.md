@@ -4,7 +4,7 @@ Dokumen ini menjelaskan cara membangun, menjalankan, memahami proyek, dan berkon
 
 ## 1. Memulai
 
-Clone repository Rupa dan masuk ke root project. Dari sana, jalur utama untuk development adalah `satria` dengan konfigurasi `WsBuildfile` — workspace berisi proyek `core` (compiler + CLI), `bade` (runtime native C), `modules` (modul Rupa yang dikemas ke binary), dan `codegen` (backend native + WASM). `rupamod/` adalah registry module di repo yang sama dan tidak ikut binary.
+Clone repository Rupa dan masuk ke root project. Dari sana, jalur utama untuk development adalah `satria` dengan konfigurasi `WsBuildfile` — workspace berisi proyek `core` (compiler + CLI), `bade` (runtime native C), `modules` (modul Rupa yang dikemas ke binary), dan `codegen` (backend native + WASM). Registry module terpisah ada di [aidomx/rupamod](https://github.com/aidomx/rupamod) dan tidak ikut binary.
 
 satria wajib terpasang sebelum build:
 

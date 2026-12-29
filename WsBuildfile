@@ -15,7 +15,8 @@ library.macos = m, sqlite3, pq, mariadb
 library.windows = ws2_32
 
 # A. modules — proyek kemasan (archive). Hanya isi modules/ yang di-embed ke
-# binary. rupamod/ adalah registry module terpisah dan tidak masuk arsip.
+# binary. Registry module terpisah ada di https://github.com/aidomx/rupamod
+# dan tidak masuk arsip.
 mod.output.binary = false
 mod.archive.src = .
 mod.archive.name = rupa_modules

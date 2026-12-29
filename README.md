@@ -67,10 +67,11 @@ Proses link yang dijalankan satria (sesuai `Buildfile or WsBuildfile`) menggunak
 
 Selain library sistem, build juga meng-embed modul Rupa ke binary: seluruh file `modules/**/*.rp` diarsipkan oleh satria (`mod.archive` pada `WsBuildfile`) ke `~/.rupa/rupa_modules.tar`, lalu arsip itu di-embed ke library `bade` dan di-link bersama binary — jadi `import ... from rupa` langsung bekerja tanpa file eksternal. Semua modul berada di satu tempat, `~/.rupa` (`%USERPROFILE%/.rupa` di Windows); `bade list`, `bade add`, dan `bade remove` mengelola arsip yang sama.
 
-`modules/` hanya berisi modul yang ikut binary. `rupamod/` adalah registry
-module terpisah: isinya bisa bertambah, misalnya `rupamod/phpmyadmin`
-atau `rupamod/pq-client`, tanpa menambah ukuran binary. Build hanya membaca
-`modules/`, jadi perubahan di `rupamod/` tidak masuk `rupa_modules.tar`.
+`modules/` hanya berisi modul yang ikut binary. Registry module terpisah ada di
+[aidomx/rupamod](https://github.com/aidomx/rupamod): isinya bisa bertambah,
+misalnya `phpmyadmin` atau `pq-client`, tanpa menambah ukuran binary. Build
+hanya membaca `modules/`, jadi perubahan di repo `rupamod` tidak masuk
+`rupa_modules.tar`.
 
 ## Build dari source
 
