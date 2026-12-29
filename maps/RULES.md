@@ -1,7 +1,7 @@
 # Aturan kerja proyek rupa
 
 1. **Build**
-Gunakan `satria -w -j4`, atur WsBuildfile untuk mengaktifkan fitur yang dibutuhkan:
+Gunakan `satria -w -j4`, atur Satriafile untuk mengaktifkan fitur yang dibutuhkan:
 - `background = true`
 Memindahkan output build kelatar belakang dengan resiko waktu build yang relatif lebih lambat apalagi jika perubahan kode cukup banyak dan menyentuh header.
 

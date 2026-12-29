@@ -1242,7 +1242,7 @@ static int goCompileWasmEntry(const char *path, const char *output) {
 }
 
 /* Cari template bridge: env RUPA_WEB_TEMPLATE, lalu asset yang di-embed
- * ke binary (WsBuildfile: bade.embedded.webhost), lalu file di cwd atau
+ * ke binary (Satriafile: bade.embedded.webhost), lalu file di cwd atau
  * relatif binary / ancestor (fallback build tanpa satria). */
 static char *goHostTemplateCopy(const unsigned char *data, size_t len) {
   if (!data || len == 0) return NULL;

@@ -42,7 +42,7 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   pool koneksi, dan timeout 5 detik. `db.open("psql://…")`,
   `db.open("mariadb://…")`, dan `db.open("mysql://…")` kini punya method
   nyata; `nosql` tetap deklaratif. Koneksi dibuka saat panggilan pertama,
-  jadi DSN valid tetap `ok: true` walau server mati. `WsBuildfile`
+  jadi DSN valid tetap `ok: true` walau server mati. `Satriafile`
   menambah link `pq` dan `mariadb`; `DEPENDENCIES.md` dan panduan
   instalasi mencatat `libpq-dev` + `libmariadb-dev` (tanpa
   `libmysqlclient-dev` karena simbolnya bentrok).
@@ -71,7 +71,7 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 - **Stdlib embedded dipindah dari `rupamod/` ke `modules/`** — proyek
-  arsip di `WsBuildfile` sekarang `modules` (`projects.modules as mod`),
+  arsip di `Satriafile` sekarang `modules` (`projects.modules as mod`),
   jadi `~/.rupa/rupa_modules.tar` dan `bin/rupa` hanya memuat isi
   `modules/`. `rupamod/` menjadi registry module (submodule) untuk paket
   yang tidak perlu ikut binary, misalnya `rupamod/phpmyadmin` atau
@@ -329,7 +329,7 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   bridge 17607 B / ~4.9 KB gzip, `capabilities=12`, `source_js=0`.
 
 - **Penyimpanan modul tunggal di `~/.rupa`** — satria mengekspansi
-  placeholder `{user}` pada path Buildfile/WsBuildfile (`/home/{user}`
+  placeholder `{user}` pada path Buildfile/Satriafile (`/home/{user}`
   menjadi `$HOME` di POSIX dan `%USERPROFILE%` di Windows), sehingga
   arsip `rupa_modules.tar` dan embed tujuan berada di `~/.rupa`. Bade/rupa
   membaca dan mengelola satu arsip `~/.rupa/rupa_modules<ext>` serta

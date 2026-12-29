@@ -120,7 +120,7 @@ method/header/body maupun `response.ok`/header.
 ## Bridge host dihasilkan generator
 
 `runtime/web/host.js.template` sekarang **dihasilkan**, bukan ditulis manual. Sumber kebenarannya
-`host/src/host.cpp` (`kSource`, proyek `host` di `WsBuildfile`). Jangan edit template langsung; ubah `host.cpp`, lalu build dan generate:
+`host/src/host.cpp` (`kSource`, proyek `host` di `Satriafile`). Jangan edit template langsung; ubah `host.cpp`, lalu build dan generate:
 
     satria -w -j4
     bin/host runtime/web/host.js.template --check include/runtime/wasm/host.h

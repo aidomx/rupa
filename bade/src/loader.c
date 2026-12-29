@@ -23,7 +23,7 @@ static int stdlibCacheCount = 0;
 static char extractedModulesDir[1024] = {0};
 
 /*
- * The embedded module archive is produced by satria (WsBuildfile:
+ * The embedded module archive is produced by satria (Satriafile:
  * bade.embedded.modules). Satria generates embedded.h — struct Embedded +
  * getEmbed(key) — as the single API for every asset type: no linker
  * tricks, no per-entry macro plumbing, and the size comes from the data
@@ -100,7 +100,7 @@ const char *stdlibArchiveWriteFlags(const char *path) {
  * (bade/manager/install.c ARCHIVE_EXTS) supaya `bade list` dan resolusi
  * `import ... from rupa` tidak pernah memberi jawaban berbeda.
  *
- * Build workspace menghasilkan arsip TAR polos (WsBuildfile:
+ * Build workspace menghasilkan arsip TAR polos (Satriafile:
  * mod.archive.with = tar -> ~/.rupa/rupa_modules.tar); hardcode `.tar.gz`
  * yang dulu ada di sini membuat arsip proyek tak pernah cocok, ekstraksi
  * batal, cache stdlib kosong, dan import gagal dengan

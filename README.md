@@ -55,7 +55,7 @@ sudo apt install build-essential libssl-dev gdb
 
 ## Library yang digunakan
 
-Proses link yang dijalankan satria (sesuai `Buildfile or WsBuildfile`) menggunakan empat library sistem:
+Proses link yang dijalankan satria (sesuai `Buildfile or Satriafile`) menggunakan empat library sistem:
 
 | Library                                  | Fungsi                                                                    |
 | ---------------------------------------- | ------------------------------------------------------------------------- |
@@ -65,7 +65,7 @@ Proses link yang dijalankan satria (sesuai `Buildfile or WsBuildfile`) menggunak
 
 > ️ `libssl-dev` **wajib** terpasang sebelum build; tanpa itu link akan gagal. Contoh di atas sudah menyertakannya.
 
-Selain library sistem, build juga meng-embed modul Rupa ke binary: seluruh file `modules/**/*.rp` diarsipkan oleh satria (`mod.archive` pada `WsBuildfile`) ke `~/.rupa/rupa_modules.tar`, lalu arsip itu di-embed ke library `bade` dan di-link bersama binary — jadi `import ... from rupa` langsung bekerja tanpa file eksternal. Semua modul berada di satu tempat, `~/.rupa` (`%USERPROFILE%/.rupa` di Windows); `bade list`, `bade add`, dan `bade remove` mengelola arsip yang sama.
+Selain library sistem, build juga meng-embed modul Rupa ke binary: seluruh file `modules/**/*.rp` diarsipkan oleh satria (`mod.archive` pada `Satriafile`) ke `~/.rupa/rupa_modules.tar`, lalu arsip itu di-embed ke library `bade` dan di-link bersama binary — jadi `import ... from rupa` langsung bekerja tanpa file eksternal. Semua modul berada di satu tempat, `~/.rupa` (`%USERPROFILE%/.rupa` di Windows); `bade list`, `bade add`, dan `bade remove` mengelola arsip yang sama.
 
 `modules/` hanya berisi modul yang ikut binary. Registry module terpisah ada di
 [aidomx/rupamod](https://github.com/aidomx/rupamod): isinya bisa bertambah,
@@ -82,7 +82,7 @@ git clone https://github.com/aidomx/rupa.git
 cd rupa
 ```
 
-Build menggunakan satria. Konfigurasi build dibaca dari `WsBuildfile` di root project:
+Build menggunakan satria. Konfigurasi build dibaca dari `Satriafile` di root project:
 
 ```bash
 satria -w -j4

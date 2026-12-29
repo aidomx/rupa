@@ -158,7 +158,7 @@ pub class main {
     return this.page(c, currentUser(), "")
   }
 
-  handlePost() {
+  public handlePost() {
     event = req.form.event
     user = currentUser()
 
@@ -220,7 +220,7 @@ pub class main {
     }
   }
 
-  page(c, user, error) {
+  public page(c, user, error) {
     return renderDocument(r.id.document, {
       title: "Todos",
       content: renderContent(c, user, error)

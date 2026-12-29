@@ -9,7 +9,7 @@ isinya tidak ikut build binary.
 
 ```rupa
 rupa/
-├── WsBuildfile                  # konfigurasi workspace satria
+├── Satriafile                  # konfigurasi workspace satria
 ├── bin/                         # hasil build: rupa, bade
 ├── build/                       # objek antara (.o)
 ├── lib/                         # hasil library: librupa.a/.so, libbade.a/.so
@@ -154,7 +154,7 @@ rupa/
 
 ## Build & verifikasi
 
-`WsBuildfile` mendefinisikan workspace: `modules` dikemas jadi arsip,
+`Satriafile` mendefinisikan workspace: `modules` dikemas jadi arsip,
 lalu `bade` meng-embed arsip itu (`bade.embedded.modules`), dan `core`
 di-link dengan `bade` lewat library.
 

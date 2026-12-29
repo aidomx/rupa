@@ -4,7 +4,7 @@ Dokumen ini menjelaskan cara membangun, menjalankan, memahami proyek, dan berkon
 
 ## 1. Memulai
 
-Clone repository Rupa dan masuk ke root project. Dari sana, jalur utama untuk development adalah `satria` dengan konfigurasi `WsBuildfile` — workspace berisi proyek `core` (compiler + CLI), `bade` (runtime native C), `modules` (modul Rupa yang dikemas ke binary), dan `codegen` (backend native + WASM). Registry module terpisah ada di [aidomx/rupamod](https://github.com/aidomx/rupamod) dan tidak ikut binary.
+Clone repository Rupa dan masuk ke root project. Dari sana, jalur utama untuk development adalah `satria` dengan konfigurasi `Satriafile` — workspace berisi proyek `core` (compiler + CLI), `bade` (runtime native C), `modules` (modul Rupa yang dikemas ke binary), dan `codegen` (backend native + WASM). Registry module terpisah ada di [aidomx/rupamod](https://github.com/aidomx/rupamod) dan tidak ikut binary.
 
 satria wajib terpasang sebelum build:
 
@@ -38,7 +38,7 @@ Untuk melihat command yang tersedia:
 ./bin/rupa --help
 ```
 
-Seluruh konfigurasi build — compiler, flags, header, library, output, hingga embedded modules — dibaca dari `WsBuildfile` di root project.
+Seluruh konfigurasi build — compiler, flags, header, library, output, hingga embedded modules — dibaca dari `Satriafile` di root project.
 
 ## 2. Syarat yang diperlukan
 
@@ -411,7 +411,7 @@ Kemudian pastikan:
 | Mengubah token                 | `core/src/compiler/parser/token/`       |
 | Mengubah runtime               | `core/src/runtime/`                     |
 | Mengubah GC                    | `core/src/runtime/gc/` + `include/runtime/gc/` |
-| Mengubah build                 | `WsBuildfile` (workspace satria)         |
+| Mengubah build                 | `Satriafile` (workspace satria)         |
 | Menambah atau memperbarui test | `tests/`                                |
 
 Jika tidak yakin harus mulai dari mana, mulai dari dokumentasi terlebih dahulu. Pahami apa yang seharusnya dilakukan sistem sebelum mengubah bagaimana sistem melakukannya.

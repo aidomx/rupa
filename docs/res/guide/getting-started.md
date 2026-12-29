@@ -4,7 +4,7 @@ Panduan ini menjelaskan cara meng-install satria, membangun, dan menjalankan Rup
 
 ## Install satria
 
-Rupa dibangun menggunakan [satria](https://github.com/aidomx/satria) — build tool berbasis konfigurasi workspace (`WsBuildfile`). satria wajib terpasang sebelum build:
+Rupa dibangun menggunakan [satria](https://github.com/aidomx/satria) — build tool berbasis konfigurasi workspace (`Satriafile`). satria wajib terpasang sebelum build:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/aidomx/satria/main/install.sh | sh
@@ -60,7 +60,7 @@ lewat apt atau Node resmi.
 
 ## Library yang digunakan
 
-Library sistem yang dipakai proyek (sesuai `WsBuildfile`):
+Library sistem yang dipakai proyek (sesuai `Satriafile`):
 
 | Library | Fungsi |
 |---------|--------|
@@ -73,7 +73,7 @@ Library sistem yang dipakai proyek (sesuai `WsBuildfile`):
 
 `libssl-dev`, `libpq-dev`, dan `libmariadb-dev` wajib terpasang sebelum build; tanpa itu link akan gagal. Contoh di atas sudah menyertakannya.
 
-Selain library sistem, build juga meng-embed modul Rupa ke binary: seluruh file `modules/**/*.rp` diarsipkan oleh satria (`mod.archive` pada `WsBuildfile`) ke `~/.rupa/rupa_modules.tar`, lalu arsip itu di-embed ke library `bade` (`bade.embedded.modules`) dan ikut di-link bersama binary, sehingga `import ... from rupa` bekerja tanpa file eksternal. Semua modul berada di satu tempat, `~/.rupa` (`%USERPROFILE%/.rupa` di Windows); `bade list`, `bade add`, dan `bade remove` mengelola arsip yang sama.
+Selain library sistem, build juga meng-embed modul Rupa ke binary: seluruh file `modules/**/*.rp` diarsipkan oleh satria (`mod.archive` pada `Satriafile`) ke `~/.rupa/rupa_modules.tar`, lalu arsip itu di-embed ke library `bade` (`bade.embedded.modules`) dan ikut di-link bersama binary, sehingga `import ... from rupa` bekerja tanpa file eksternal. Semua modul berada di satu tempat, `~/.rupa` (`%USERPROFILE%/.rupa` di Windows); `bade list`, `bade add`, dan `bade remove` mengelola arsip yang sama.
 
 ## Build dari source
 
@@ -84,7 +84,7 @@ git clone https://github.com/aidomx/rupa.git
 cd rupa
 ```
 
-Build menggunakan satria. Konfigurasi workspace dibaca dari `WsBuildfile` di root project (proyek `bade`, `core`, `modules`, `codegen`):
+Build menggunakan satria. Konfigurasi workspace dibaca dari `Satriafile` di root project (proyek `bade`, `core`, `modules`, `codegen`):
 
 ```bash
 satria -w -j4

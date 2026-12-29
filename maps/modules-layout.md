@@ -16,7 +16,7 @@ modules/**/*.rp ──► satria (proyek `modules`, mod.archive)
               libbade / bin/rupa  ── ► import ... from rupa
 ```
 
-`mod.archive.src = .` dan `projects.modules as mod` di `WsBuildfile`
+`mod.archive.src = .` dan `projects.modules as mod` di `Satriafile`
 membuat arsip berisi `database/`, `dom/`, `fs/`, ... tanpa prefix folder.
 Build ulang arsip terjadi saat `satria -w -j4`.
 
@@ -24,8 +24,8 @@ Build ulang arsip terjadi saat `satria -w -j4`.
 
 | Lokasi | Keputusan |
 | --- | --- |
-| `WsBuildfile` `projects` | Proyek arsip adalah `modules` |
-| `WsBuildfile` `mod.archive.*` | `src = .`, `dir = /home/{user}/.rupa`, `name = rupa_modules` |
+| `Satriafile` `projects` | Proyek arsip adalah `modules` |
+| `Satriafile` `mod.archive.*` | `src = .`, `dir = /home/{user}/.rupa`, `name = rupa_modules` |
 | `bade.embedded.modules` | Sumber embedding satu-satunya |
 | `design/go.md` | `modules/` milik proyek (seperti `node_modules`) beda dari `modules/` root repo |
 
@@ -33,7 +33,7 @@ Build ulang arsip terjadi saat `satria -w -j4`.
 
 | File | Peran |
 | --- | --- |
-| `WsBuildfile` | Definisi proyek `modules` + embedding arsip |
+| `Satriafile` | Definisi proyek `modules` + embedding arsip |
 | `modules/` | Stdlib Rupa yang di-embed (fs, sys, math, database, dom, reactive, view, session, moment) |
 | `bade/manager/embedded.c` | Ekstraksi arsip embedded |
 | `include/compiler/ir/rewrite.h` | Adapter WASM `modules/<pkg>/wasm.rp` |
