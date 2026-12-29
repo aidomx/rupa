@@ -23,12 +23,11 @@ lib
 docs/node_modules
 package-lock.json
 
-# Design, maps, problems, todos for internal usage
+# Design, problems, todos for internal usage
 design/*
 !.gitkeep
 !README.md
 
-maps
 problems
 todos
 
