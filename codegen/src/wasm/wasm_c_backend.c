@@ -914,6 +914,14 @@ static int capSetIndex(const CapSet *cs, const char *name) {
   return -1;
 }
 
+/* Nama fungsi closure dari IR_INTERP: closure_name hasil lowering, fallback
+ * format lama `__closure_<node id>`. */
+static const char *interpClosureName(IRInstruction *i, char *buf, size_t cap) {
+  if (i && i->closure_name && i->closure_name[0]) return i->closure_name;
+  snprintf(buf, cap, "__closure_%d", i ? (int)i->data.call.count : 0);
+  return buf;
+}
+
 /* Daftar capture lokal dari closure yang dibuat fn (layout environment). */
 static CapSet functionCaptureEnvNames(IRModule *ir, IRFunction *fn,
                                       const GlobalNames *gl) {
@@ -923,8 +931,8 @@ static CapSet functionCaptureEnvNames(IRModule *ir, IRFunction *fn,
   for (IRBlock *b = fn->first_block; b; b = b->next) {
     for (IRInstruction *i = b->first; i; i = i->next) {
       if (i->op != IR_INTERP) continue;
-      char cname[32];
-      snprintf(cname, sizeof(cname), "__closure_%d", (int)i->data.call.count);
+      char fallback[32];
+      const char *cname = interpClosureName(i, fallback, sizeof(fallback));
       IRFunction *tf = findFunctionByName(ir, cname);
       if (!tf) continue;
       for (size_t k = 0; k < tf->capture_count; k++) {
@@ -942,15 +950,18 @@ static int closureCaptureEnvIndex(IRModule *ir, IRFunction *closureFn,
                                   const GlobalNames *gl, const char *name) {
   if (!ir || !closureFn || !gl || !name) return -1;
   if (closureFn->name && !strncmp(closureFn->name, "__closure_", 10)) {
-    int id = atoi(closureFn->name + 10);
     for (IRFunction *p = ir->first_function; p; p = p->next) {
       bool parent = false;
       for (IRBlock *b = p->first_block; b && !parent; b = b->next)
-        for (IRInstruction *i = b->first; i; i = i->next)
-          if (i->op == IR_INTERP && (int)i->data.call.count == id) {
+        for (IRInstruction *i = b->first; i; i = i->next) {
+          if (i->op != IR_INTERP) continue;
+          char fallback[32];
+          if (!strcmp(interpClosureName(i, fallback, sizeof(fallback)),
+                      closureFn->name)) {
             parent = true;
             break;
           }
+        }
       if (!parent) continue;
       CapSet cs = functionCaptureEnvNames(ir, p, gl);
       int idx = capSetIndex(&cs, name);
@@ -1643,11 +1654,11 @@ static void emitFunction(CBuf *out, IRModule *ir, IRFunction *fn, int fnIdx,
       }
       case IR_INTERP: {
         /* Closure (tanpa/dengan capture): node arrow/anon yang di-lower
-         * menjadi fungsi `__closure_<id>` menjadi nilai T_FN. Capture
-         * lokal disalin ke environment; variabel top-level tetap lewat
-         * sel global modul. Selain closure ditolak. */
-        char cname[32];
-        snprintf(cname, sizeof(cname), "__closure_%d", (int)i->data.call.count);
+         * menjadi fungsi `__closure_<prefix><id>` menjadi nilai T_FN.
+         * Capture lokal disalin ke environment; variabel top-level tetap
+         * lewat sel global modul. Selain closure ditolak. */
+        char fallback[32];
+        const char *cname = interpClosureName(i, fallback, sizeof(fallback));
         int cidx = -1;
         if (!findFunctionIndex(ir, cname, &cidx)) {
           cErrSet(err,

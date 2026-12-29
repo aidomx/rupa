@@ -142,13 +142,20 @@ int pipeSegments(Node *node, int id, int *segs, int cap) {
   return nseg;
 }
 
-/* Lower arrow anonim ke IRFunction "__closure_<id>" (pendekatan B).
+/* Nama fungsi closure: sertakan prefix modul di-inline agar node id AST
+ * dari pool modul berbeda tidak bertabrakan di IRModule bersama. */
+static void closureFunctionName(IRBuilder *b, int id, char *out, size_t cap) {
+  const char *prefix = (b && b->namePrefix) ? b->namePrefix : "";
+  snprintf(out, cap, "__closure_%s%d", prefix, id);
+}
+
+/* Lower arrow anonim ke IRFunction "__closure_<prefix><id>" (pendekatan B).
  * Body yang membaca variabel scope luar = capture: IRFunction dibuang dan
  * posisi tetap IR_INTERP. Nested closure dilarang (inClosure). */
 static void tryLowerClosure(IRBuilder *b, Node *node, const AstNode *a, int id) {
   if (b->inClosure || a->function.name >= 0) return;
-  char nm[32];
-  snprintf(nm, sizeof(nm), "__closure_%d", id);
+  char nm[256];
+  closureFunctionName(b, id, nm, sizeof(nm));
   for (IRFunction *f = b->module->first_function; f; f = f->next)
     if (f->name && strcmp(f->name, nm) == 0) return; /* sudah dilower */
 
@@ -729,6 +736,11 @@ IRValue *buildNode(IRBuilder *b, int id) {
      * ditangani buildStatementValue sebagai IRFunction module. */
     tryLowerClosure(b, node, a, id);
     IRInstruction *in = irInterp(id, nullType());
+    if (in) {
+      char cn[256];
+      closureFunctionName(b, id, cn, sizeof(cn));
+      in->closure_name = gcstrdup(cn);
+    }
     IRValue *res = in->result;
     irEmit(b->block, in);
     return res;

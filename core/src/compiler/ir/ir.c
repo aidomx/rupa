@@ -421,6 +421,9 @@ void irInstructionFree(IRInstruction *instruction) {
   if (!instruction) return;
 
   switch (instruction->op) {
+  case IR_INTERP:
+    gcfree(instruction->closure_name);
+    break;
   case IR_MEMBER_GET:
     gcfree(instruction->data.member_get.member);
     break;

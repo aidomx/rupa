@@ -137,6 +137,11 @@ struct IRInstruction {
       char *funcName;
     } check;
   } data;
+  /* Nama fungsi closure untuk IR_INTERP hasil lowering arrow/anon
+   * (`__closure_<prefix><id>`). Node id AST tetap di data.call.count
+   * untuk trampoline interpreter; backend memakai nama ini agar closure
+   * dari modul berbeda tidak bertabrakan. NULL untuk IR_INTERP biasa. */
+  char *closure_name;
   /* Peephole optimize.c: operasi biner yang hasilnya langsung di-store
    * menulis ke target store itu (instruksi IR_STORE terpisah dibuang).
    * checkedStore = target non-temp, jadi mesin tetap wajib cek const +

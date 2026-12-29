@@ -131,8 +131,8 @@ void buildFunctionDeclNamed(IRBuilder *b, Node *node, const AstNode *a, const ch
   }
 
   /* Fungsi top-level modul yang di-inline memakai prefix agar tidak
-   * bertabrakan; closure (inClosure) dikecualikan karena backend
-   * mencari nama `__closure_<id>` persis. */
+   * bertabrakan; closure (inClosure) sudah membawa prefix modul dari
+   * tryLowerClosure lewat namanya sendiri. */
   char prefixedName[256];
   const char *fnName = name;
   if (fnName && !b->inClosure && b->namePrefix && b->namePrefix[0]) {
