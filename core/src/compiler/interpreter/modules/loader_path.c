@@ -535,6 +535,14 @@ char *modResolveFullPath(const char *module_path) {
   if (!module_path || !*module_path) return NULL;
   if (module_path[0] == '/') return resolveAbsModulePath(module_path);
 
+  /* Introspection helpers (enum/struct checks) may receive the same source
+   * used by `from rupa.<package>`. Resolve packages through the stdlib
+   * cache; native modules such as `rupa.rpx` intentionally have no file. */
+  if (strncmp(module_path, "rupa.", 5) == 0) {
+    const char *stdlib_path = stdlibFindModule(module_path + 5);
+    return stdlib_path ? strdup(stdlib_path) : NULL;
+  }
+
   char *source_dir = modDirName(g_source_file_path);
   char *full_path = NULL;
   if (hasDotSlash(module_path) || hasAtPrefix(module_path)) {
