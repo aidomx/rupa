@@ -3,7 +3,7 @@
 // Interaksi dan hydrate ada di app/client.rp (dikompilasi ke WASM).
 import datetime from rupa
 import resources as r, renderDocument from rupa.view
-import chess from ../engine
+import chess from @chess
 
 // Papan awal untuk SSR. Client memakai state-nya sendiri setelah hydrate.
 pub page() {

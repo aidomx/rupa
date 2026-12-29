@@ -75,7 +75,8 @@
         </div>
       </div>
 
-      <h3 class="MovesTitle">Langkah</h3>
+      <!-- set hidden to false when debugging -->
+      <h3 class="MovesTitle" hidden="true">Langkah</h3>
       <ol id="@moves" class="Moves">
         <li id="@moveRow" repeat="moves">{{item}}</li>
       </ol>

@@ -4,10 +4,10 @@
 // kotak lewat marker `@sq<index>`, memasang event, dan memperbarui tampilan.
 import dom from rupa.dom
 import chess from ../engine
-import pieceGlyph from ../engine/piece
-import cellClass from ../engine/board
+import pieceGlyph from ../engine.piece
+import cellClass from ../engine.board
 
-const TURN_MS = 300000  // 5 menit per sisi
+const TURN_MS = 300000 // 5 menit per sisi
 const TICK_MS = 1000
 
 game = chess.newGame()
@@ -42,6 +42,7 @@ renderMoves() {
     li = dom.create("li")
     dom.textNode(li, lines[i])
     dom.append("@moves", li)
+    dom.prop("@moves", "hidden", true)
   }
 }
 
@@ -156,7 +157,7 @@ toggleAuto() {
 toggleMusic() {
   ui.music = !ui.music
   if ui.music {
-    audioLoop("/assets/sounds/theme.mp3")
+    audioLoop("./assets/sounds/theme.mp3")
   } else {
     audioStopLoop()
   }
@@ -166,7 +167,7 @@ toggleMusic() {
 /* ==================== Suara ==================== */
 
 sound(name) {
-  audioPlay("/assets/sounds/" + name + ".wav")
+  audioPlay("./assets/sounds/" + name + ".wav")
 }
 
 capturedCount() {
@@ -333,7 +334,7 @@ startGame() {
   dom.prop("@landing", "hidden", true)
   dom.prop("@app", "hidden", false)
   sound("game-start")
-  if ui.music { audioLoop("/assets/sounds/theme.mp3") }
+  if ui.music { audioLoop("./assets/sounds/theme.mp3") }
   resetClock()
   render()
   ui.tickId = timerSet(TICK_MS, tickHandler)
@@ -368,4 +369,4 @@ pcHandler = () => computerTurn()
 loadHandler = () => loadTick()
 
 load.timer = timerSet(120, loadHandler)
-print("catur hydrate siap\n")
+// print("catur hydrate siap\n")

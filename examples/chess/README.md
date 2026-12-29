@@ -5,11 +5,17 @@ interaksi papan diaktifkan oleh client WebAssembly.
 
 ## Menjalankan
 
-Dari root repository:
-
+Unduh `rupa` dengan:
 ```bash
-cd examples/chess
-../../bin/rupa go dev
+git clone https://github.com/aidomx/rupa
+cd rupa
+cat README.md
+```
+Ikuti petunjuk instalasi rupa, setelah selesai unduh repo dengan :
+```bash
+git clone https://github.com/aidomx/chess
+cd chess
+rupa go dev
 ```
 
 Buka alamat yang dicetak oleh server, lalu pilih **Mulai Bermain**. Port
@@ -18,8 +24,8 @@ server diatur melalui `settings.port` pada `spec`.
 Untuk membuat build situs:
 
 ```bash
-cd examples/chess
-../../bin/rupa go build
+cd chess
+rupa go build
 ```
 
 Hasil build berada di `dist/`.
