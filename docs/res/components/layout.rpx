@@ -1,0 +1,55 @@
+<!-- Doctype ditambahkan renderDocument() di app/main.rp. -->
+<html lang="id" id="@document" class="Page {{pageClass}}">
+  {{{meta}}} 
+  <title>{{title}} — Rupa</title>
+  <meta name="description" content="{{description}}">
+  <meta name="robots" content="{{robots}}">
+  {{{seoLinks}}}
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Dokumentasi Rupa">
+  <meta property="og:locale" content="id_ID">
+  <meta property="og:title" content="{{title}} — Rupa">
+  <meta property="og:description" content="{{description}}">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" href="data:,">
+  {{{styles}}}
+  {{{schema}}}
+
+  <!-- Menu mobile: checkbox tanpa JS. Diletakkan sebelum .Layout agar
+       sidebar bisa ditampilkan lewat :checked ~ .Layout .Sidebar. -->
+  <input type="checkbox" id="navToggle" class="NavToggle">
+
+  <a class="SkipLink" href="#@content">Langsung ke konten</a>
+
+  <header class="Nav" aria-label="Kepala situs">
+    <label for="navToggle" class="Burger">
+      <span class="VisuallyHidden">Buka menu navigasi</span>
+      <span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span>
+    </label>
+    <a class="Brand" href="/" aria-label="Rupa dokumentasi — beranda">Rupa <span class="BrandMuted" aria-hidden="true">docs</span></a>
+    <a class="NavLink" href="https://github.com/aidomx/rupa" aria-label="Repositori Rupa di GitHub">GitHub</a>
+  </header>
+
+  <div class="Layout">
+    <nav class="Sidebar" aria-label="Navigasi dokumentasi">
+      <div class="Group" id="@navGroup" repeat="navItems">
+        <p class="GroupTitle" id="@navLabel" if="label">{{label}}</p>
+        <a class="Item {{cls}}" id="@navItem" href="{{href}}" if="!active">{{title}}</a>
+        <a class="Item {{cls}}" id="@navItemActive" href="{{href}}" if="active" aria-current="page">{{title}}</a>
+      </div>
+    </nav>
+
+    <main id="@content" class="Content {{contentClass}}" tabindex="-1">
+      <article class="Doc {{docClass}}" aria-label="{{title}}">{{{body}}}</article>
+      <nav class="Pager" aria-label="Navigasi antarhalaman">
+        <a class="Prev" id="@prevLink" if="prevTitle" href="{{prevHref}}" aria-label="Sebelumnya: {{prevTitle}}"><span>Sebelumnya</span>{{prevTitle}}</a>
+        <a class="Next" id="@nextLink" if="nextTitle" href="{{nextHref}}" aria-label="Berikutnya: {{nextTitle}}"><span>Berikutnya</span>{{nextTitle}}</a>
+      </nav>
+    </main>
+  </div>
+
+  <footer class="Foot" aria-label="Informasi situs">
+    <p>© Dokumentasi Rupa — 2026</p>
+    <p>Dibangun dengan Rupa dan modul markdown.</p>
+  </footer>
+</html>

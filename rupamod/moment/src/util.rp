@@ -1,0 +1,29 @@
+/* Helper integer: floor division dan parsing offset zona waktu (%z). */
+
+pub floorDiv(a, b) {
+  if b == 0 {
+    return null
+  }
+  r = a % b
+  q = (a - r) / b
+  if r != 0 && ((r < 0 && b > 0) || (r > 0 && b < 0)) {
+    q = q - 1
+  }
+  return q
+}
+
+pub parseZoneOffset(zone) {
+  if isNull(zone) || len(zone) < 5 {
+    return 0
+  }
+  sign = 1
+  if zone[0] == "-" {
+    sign = 0 - 1
+  }
+  hh = toNumber(zone.slice(1, 3))
+  mm = toNumber(zone.slice(3, 5))
+  if isNull(hh) || isNull(mm) {
+    return 0
+  }
+  return sign * (hh * 3600 + mm * 60)
+}

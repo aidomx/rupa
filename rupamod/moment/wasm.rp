@@ -1,0 +1,39 @@
+/* Adapter WASM untuk `rupa.moment`.
+ *
+ * Backend WASM hanya bisa menjalankan subset IR murni, jadi modul ini
+ * menyediakan helper `getCountdown` dengan API yang sama memakai jam host
+ * `nowMs()`. `datetime` input harus berupa timestamp milidetik (number)
+ * seperti yang dipakai jam aplikasi; parser string tanggal memakai modul
+ * interpreter biasa.
+ */
+
+floorDiv(a, b) {
+  if b == 0: return null
+  r = a % b
+  q = (a - r) / b
+  if r != 0 && ((r < 0 && b > 0) || (r > 0 && b < 0)) {
+    q = q - 1
+  }
+  return q
+}
+
+pub getCountdown(options) {
+  if isNull(options): return null
+  end = options.datetime
+  if isNull(end): return null
+  start = nowMs()
+  distance = end - start
+
+  dayMs = 86400000
+  hourMs = 3600000
+  minuteMs = 60000
+  secondMs = 1000
+
+  return {
+    day: floorDiv(distance, dayMs),
+    hour: floorDiv(distance % dayMs, hourMs),
+    minute: floorDiv(distance % hourMs, minuteMs),
+    second: floorDiv(distance % minuteMs, secondMs),
+    distance: distance
+  }
+}

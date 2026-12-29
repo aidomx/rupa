@@ -1,0 +1,17 @@
+/* Helper pesan bahasa untuk Moment.
+ * Output kustom dipakai bila diberikan; selain itu label bawaan bahasa
+ * yang dipilih yang dipakai. */
+
+pub unitLabel(point, output, fallback) {
+  if isNull(output) || output == "" {
+    return toString(point) + " " + fallback
+  }
+  return toString(point) + " " + toString(output)
+}
+
+pub justLabel(output, fallback) {
+  if isNull(output) || output == "" {
+    return fallback
+  }
+  return output
+}

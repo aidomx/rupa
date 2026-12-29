@@ -1,0 +1,49 @@
+// Test expired (jalankan: rupa exec tests/expired.rp)
+
+import datetime from rupa
+import Moment from ../index
+
+DAY = 86400000
+HOUR = 3600000
+
+past = new Moment({ datetime: datetime.nowMs() - 5 * DAY, language: "id-ID" })
+future = new Moment({ datetime: datetime.nowMs() + 5 * DAY, language: "id-ID" })
+
+assertEq(past.expired("second"), true)
+assertEq(past.expired("in second"), true)
+assertEq(past.expired("minute"), true)
+assertEq(past.expired("hour"), true)
+assertEq(past.expired("in hour"), true)
+assertEq(past.expired("day"), true)
+assertEq(past.expired("in day"), true)
+
+assertEq(future.expired("second"), false)
+assertEq(future.expired("minute"), false)
+assertEq(future.expired("hour"), false)
+assertEq(future.expired("day"), false)
+assertEq(future.expired("month"), false)
+assertEq(future.expired("year"), false)
+
+// Daftar dipisah pipa: true bila salah satu periode terlewati.
+assertEq(past.expired("year|month|day|hour|minute|second"), true)
+assertEq(future.expired("year|month|day|hour|minute|second"), false)
+
+// Array periode.
+assertEq(past.expired(["second", "minute"]), true)
+assertEq(future.expired(["second", "minute"]), false)
+
+// Periode tidak dikenal / tipe salah.
+assertEq(past.expired("century"), false)
+assertEq(past.expired(123), false)
+
+// Tanpa datetime.
+empty = new Moment()
+assertEq(empty.expired("second"), false)
+
+// Dua jam lalu: menit sudah terlewati walau hari mungkin belum.
+twoHours = new Moment({ datetime: datetime.nowMs() - 2 * HOUR, language: "id-ID" })
+assertEq(twoHours.expired("minute"), true)
+future2h = new Moment({ datetime: datetime.nowMs() + 2 * HOUR, language: "id-ID" })
+assertEq(future2h.expired("minute"), false)
+
+print("expired: all assertions passed")

@@ -1,0 +1,735 @@
+/*
+ * dom.rp — binding DOM dan hydration untuk target browser Rupa.
+ *
+ * Modul ini sengaja tidak menyentuh DOM secara langsung. Semua operasi
+ * lewat "host" yang dipasang runtime browser (atau host palsu di tes),
+ * sehingga kode aplikasi tetap ditulis dengan Rupa dan tidak perlu
+ * mengetahui apakah target-nya JS, WASM, atau lingkungan uji.
+ *
+ * Di server, adapter host sudah terpasang otomatis: teks binding dicatat
+ * per marker dan dibaca lewat `dom.slot("@nama")`, jadi aplikasi tidak
+ * perlu menulis file host sendiri. `install()` tetap tersedia untuk host
+ * kustom atau pengujian.
+ *
+ * Kontrak host (semua fungsi wajib ada kecuali `hydrate`):
+ *
+ *   query(selector)              -> node | null
+ *   text(node, value)            -> apa saja
+ *   attr(node, name, value)      -> apa saja   (value null = hapus atribut)
+ *   on(node, event, handler)     -> apa saja   (handler(event))
+ *   addClass(node, name)         -> apa saja
+ *   removeClass(node, name)      -> apa saja
+ *   toggleClass(node, name, on)  -> apa saja
+ *   alert(message)               -> apa saja
+ *   hydrate()                    -> opsional, dipanggil oleh dom.hydrate()
+ *
+ * Node adalah nilai opaque milik host. Di browser biasanya berupa
+ * elemen DOM asli; di tes cukup objek apa pun yang dikenali host.
+ *
+ * Selector `"@nama"` adalah marker view engine Rupa (`id="@nama"`) dan
+ * diterjemahkan menjadi `[id="@nama"]` sebelum diteruskan ke host.
+ * Selector CSS lain (`"#id"`, `".class"`, tag) diteruskan apa adanya.
+ *
+ * Pemakaian:
+ *
+ *   import dom from rupa.dom
+ *   import signal from rupa.reactive
+ *
+ *   count = signal(0)
+ *   dom.bindText("@count", count)
+ *   dom.on("@clickme", "click", () => count.update((v) => v + 1))
+ *
+ * `bindText`, `bindAttr`, dan `bindClass` mengembalikan fungsi dispose
+ * dari `effect`, jadi binding bisa dilepas saat komponen dibongkar.
+ */
+
+import effect, onCleanup from rupa.reactive
+import strings from rupa
+import json from rupa
+import keyed from ./keyed
+
+/* State adapter server-side bawaan. `alert` hanya sekali pakai: diambil
+ * oleh takeAlert() lalu dikosongkan. */
+serverState = { alert: "" }
+
+/* `[id="@count"]` → `@count`; selector lain dipakai apa adanya. */
+nodeFor(selector) {
+  if type(selector) != "string": return selector
+  if selector.startsWith("[id=\"@") && selector.endsWith("]") {
+    return selector.slice(5, selector.length - 2)
+  }
+  return selector
+}
+
+/* Adapter server-side bawaan rupa.dom. Di server tidak ada DOM, jadi
+ * operasi teks cukup dicatat oleh `text()` (recordText) dan dibaca lewat
+ * `slot()`. Atribut/class/event tidak punya efek; alert disimpan untuk
+ * render berikutnya. Adapter ini terpasang otomatis, jadi aplikasi tidak
+ * perlu menulis host.rp sendiri. */
+serverHost = {
+  query: (selector) => nodeFor(selector),
+  text: (node, value) => null,
+  attr: (node, name, value) => null,
+  on: (node, event, handler) => null,
+  off: (node, event, handler) => null,
+  remove: (node) => null,
+  insertBefore: (parent, node, before) => null,
+  move: (parent, node, before) => null,
+  addClass: (node, name) => null,
+  removeClass: (node, name) => null,
+  toggleClass: (node, name, force) => null,
+  alert: (message) => {
+    serverState.alert = message
+  },
+  hydrate: () => null
+}
+
+/* Host aktif. Disimpan di field object karena assignment variabel di
+ * dalam fungsi membuat local scope (lihat rupamod/reactive/reactive.rp).
+ * `texts` menyimpan tulisan terakhir per marker untuk patch dan slot;
+ * `scripts` antrean script yang diminta handler (mis. alert). */
+runtime = { host: serverHost, texts: [], htmls: [], scripts: [] }
+
+/* Salin array + satu item (array Rupa tidak punya push yang memutasi). */
+append(items, item) {
+  out = []
+  for value in items {
+    out.push(value)
+  }
+  out.push(item)
+  return out
+}
+
+/* Pasang host kustom (mis. host palsu di tes). Adapter server-side sudah
+ * terpasang otomatis saat modul dimuat; `install(null)` melepasnya. */
+pub install(adapter) {
+  runtime.host = adapter
+  return adapter
+}
+
+/* Apakah host sudah terpasang? */
+pub available() {
+  return runtime.host != null
+}
+
+/* Host aktif, atau null. */
+pub host() {
+  return runtime.host
+}
+
+/* `@nama` → `[id="@nama"]`; selector lain tidak diubah. */
+toSelector(target) {
+  if type(target) != "string": return target
+  if target.startsWith("@"): return "[id=\"" + target + "\"]"
+  return target
+}
+
+/* Selector untuk target lama tanpa kutip:
+ *
+ *   abc        -> [id="@abc"]
+ *   abc.class  -> [id="@abc"].class
+ *   @abc       -> [id="@abc"]
+ *
+ * Target yang sudah berbentuk selector CSS (diawali `.`/`#`/`[`) tidak
+ * lewat sini — lihat handlerSelector/targetCandidates. */
+legacySelector(target) {
+  if type(target) != "string": return ""
+  if target == "": return ""
+  if target.startsWith("@"): return "[id=\"" + target + "\"]"
+  dot = target.indexOf(".")
+  if dot > 0 {
+    return "[id=\"@" + target.slice(0, dot) + "\"]" +
+    target.slice(dot, target.length)
+  }
+  return "[id=\"@" + target + "\"]"
+}
+
+/* Selector elemen untuk satu entry `_events()`. Target berkutip
+ * (`@onclick: ".abc"`) adalah selector CSS apa adanya; target lama tetap
+ * dipetakan ke id marker. */
+handlerSelector(item) {
+  if type(item) != "object": return ""
+  target = item.marker
+  if type(target) != "string" || target == "": return ""
+  selector = [".", "#", "[", "*"]
+
+  for s in selector {
+    if item.css == true || target.startsWith(s):
+      return target.startsWith("@") ? "[id=\"{target}\"]" : target
+  }
+  return legacySelector(target)
+}
+
+/* Kandidat selector saat dispatch dipanggil dengan target dari browser
+ * atau route /event. Target lama menerima dua kemungkinan: selector id
+ * dan selector CSS mentah (mis. `abc.class`). */
+targetCandidates(target) {
+  out = []
+  if type(target) != "string" || target == "": return out
+  if target.startsWith("@") {
+    out.push("[id=\"" + target + "\"]")
+    return out
+  }
+  if target.startsWith(".") || target.startsWith("#") || target.startsWith("[") ||
+  target.startsWith("*") || target.contains(" ") || target.contains(">") ||
+  target.contains("+") || target.contains("~") || target.contains(":") ||
+  target.contains(",") {
+    out.push(target)
+    return out
+  }
+  selector = legacySelector(target)
+  if selector != "" { out.push(selector) }
+  if selector != target { out.push(target) }
+  return out
+}
+
+/* Nilai non-string dinormalisasi agar aman dikirim ke host. */
+asText(value) {
+  if value == null: return ""
+  if type(value) == "string": return value
+  return toString(value)
+}
+
+/* Truthiness untuk bindClass — mengikuti aturan bahasa Rupa. */
+truthy(value) {
+  if value == null: return false
+  if value == false: return false
+  t = type(value)
+  if t == "number": return value != 0
+  if t == "string": return value != ""
+  return true
+}
+
+/* Ambil node dari selector/node. Null bila host belum terpasang. */
+resolve(target) {
+  adapter = runtime.host
+  if adapter == null: return null
+  if type(target) == "string":
+    return adapter.query(toSelector(target))
+  return target
+}
+
+/* Cari node. Mengembalikan node apa adanya bila `target` bukan string. */
+pub query(target) {
+  return resolve(target)
+}
+
+/* Catat nilai teks terakhir untuk selector marker `@nama`. Nilai ini
+ * dikirim ke host browser sebagai patch, sehingga node yang sudah ada di
+ * DOM diperbarui tanpa render ulang seluruh halaman. */
+recordText(target, value) {
+  if type(target) != "string": return null
+  if !target.startsWith("@"): return null
+  for item in runtime.texts {
+    if item.marker == target {
+      item.text = value
+      return null
+    }
+  }
+  runtime.texts = append(runtime.texts, { marker: target, text: value })
+  return null
+}
+
+/* Baca slot teks terakhir untuk marker, mis.:
+ *
+ *   dom.text("@count", "3")
+ *   dom.slot("@count")   // "3"
+ *
+ * "count" dan "@count" sama-sama diterima. String kosong dikembalikan bila
+ * slot belum pernah diisi. Di server, slot inilah yang dipakai untuk
+ * merender nilai binding ke template. */
+pub slot(target) {
+  marker = markerOf(target)
+  for item in runtime.texts {
+    if item.marker == marker: return item.text
+  }
+  return ""
+}
+
+/* Set textContent node. Nilai null menjadi string kosong. */
+pub text(target, value) {
+  valueText = asText(value)
+  recordText(target, valueText)
+  adapter = runtime.host
+  if adapter == null: return null
+  node = resolve(target)
+  if node == null: return null
+  adapter.text(node, valueText)
+  return node
+}
+
+/* Set atribut; `value == null` berarti hapus atribut. */
+pub attr(target, name, value) {
+  adapter = runtime.host
+  if adapter == null: return null
+  node = resolve(target)
+  if node == null: return null
+  adapter.attr(node, name, value)
+  return node
+}
+
+/* Pasang event listener. Handler menerima event dari host. */
+pub on(target, event, handler) {
+  adapter = runtime.host
+  if adapter == null: return null
+  node = resolve(target)
+  if node == null: return null
+  adapter.on(node, event, handler)
+  return node
+}
+
+/* Lepas event listener (bila host menyediakan `off`). */
+pub off(target, event, handler) {
+  adapter = runtime.host
+  if adapter == null: return null
+  if adapter.off == null: return null
+  node = resolve(target)
+  if node == null: return null
+  adapter.off(node, event, handler)
+  return node
+}
+
+pub addClass(target, name) {
+  adapter = runtime.host
+  if adapter == null: return null
+  node = resolve(target)
+  if node == null: return null
+  adapter.addClass(node, name)
+  return node
+}
+
+pub removeClass(target, name) {
+  adapter = runtime.host
+  if adapter == null: return null
+  node = resolve(target)
+  if node == null: return null
+  adapter.removeClass(node, name)
+  return node
+}
+
+/* `force` boolean: true menambah, false menghapus, null membalik. */
+pub toggleClass(target, name, force) {
+  adapter = runtime.host
+  if adapter == null: return null
+  node = resolve(target)
+  if node == null: return null
+  adapter.toggleClass(node, name, force)
+  return node
+}
+
+pub alert(message) {
+  adapter = runtime.host
+  if adapter == null: return null
+  adapter.alert(asText(message))
+  return null
+}
+
+/* Alert server-side disimpan sekali pakai. Ambil lalu kosongkan, sehingga
+ * render berikutnya tidak menampilkannya lagi. */
+pub takeAlert() {
+  message = serverState.alert
+  serverState.alert = ""
+  return message
+}
+
+/*
+ * Antrekan script untuk host browser, mis.:
+ *
+ *   dom.script("alert", "Halo dari Rupa")
+ *
+ * Aplikasi tidak perlu menulis tag <script> atau HTML apa pun. Pada render
+ * dokumen penuh script dijalankan lewat renderScripts(); pada respons event
+ * (tanpa reload) script dikirim sebagai JSON lewat takeScripts() dan
+ * dijalankan host browser dengan nama yang sama.
+ */
+pub script(name, message) {
+  if type(name) != "string": return null
+  if name == "": return null
+  runtime.scripts = append(runtime.scripts, { name: name, message: asText(message) })
+  return null
+}
+
+/* Ambil (dan kosongkan) antrean script. Log dari printlog() ikut
+ * dimasukkan sebagai script `log` agar browser menjalankan console.log. */
+pub takeScripts() {
+  for message in _takeLogs() {
+    runtime.scripts = append(runtime.scripts, { name: "log", message: asText(message) })
+  }
+  queued = runtime.scripts
+  runtime.scripts = []
+  return queued
+}
+
+/* String literal JS aman: escape `</` agar tidak menutup tag <script>. */
+jsString(value) {
+  return strings.replaceAll(json.stringify(asText(value)), "</", "<\\/")
+}
+
+/* Tag <script> untuk semua script yang diantrekan, lalu kosongkan antrean. */
+pub renderScripts() {
+  out = ""
+  for item in takeScripts() {
+    if item.name == "alert" {
+      out = out + "<script>alert(" + jsString(item.message) + ")</script>"
+    } else if item.name == "log" {
+      out = out + "<script>console.log(" + jsString(item.message) + ")</script>"
+    } else {
+      out = out + "<script>window.rupaScript(" + jsString(item.name) + ", " +
+      jsString(item.message) + ")</script>"
+    }
+  }
+  return out
+}
+
+/* Simpan HTML pengganti elemen per marker. Dipakai untuk daftar/komponen
+ * yang isinya berubah (mis. tambah/hapus item) tanpa render ulang halaman. */
+pub html(target, value) {
+  if type(target) != "string": return null
+  marker = markerOf(target)
+  valueText = asText(value)
+  for item in runtime.htmls {
+    if item.marker == marker {
+      item.html = valueText
+      return marker
+    }
+  }
+  runtime.htmls = append(runtime.htmls, { marker: marker, html: valueText })
+  return marker
+}
+
+/* Patch HTML terakhir per marker, mis. [{ marker: "@list", html: "<div…" }]. */
+pub patchesHtml() {
+  return runtime.htmls
+}
+
+/* Patch teks terakhir per marker, mis. [{ marker: "@count", text: "1" }]. */
+pub patches() {
+  return runtime.texts
+}
+
+/* Patch sebagai JSON, siap dikirim ke host browser. */
+pub patchesJson() {
+  return json.stringify(runtime.texts)
+}
+
+/*
+ * Respons event untuk host browser: patch teks + script yang diantrekan.
+ *
+ *   {"patches":[{"marker":"@count","text":"1"}],"scripts":[...]}
+ *
+ * Script ikut dikosongkan, jadi alert hanya dikirim sekali per event.
+ */
+pub responseJson() {
+  return "{\"patches\":" + json.stringify(runtime.texts) +
+  ",\"html\":" + json.stringify(runtime.htmls) +
+  ",\"scripts\":" + json.stringify(takeScripts()) + "}"
+}
+
+/* Normalisasi target marker: "abc" dan "@abc" sama-sama menjadi "@abc". */
+markerOf(target) {
+  if type(target) != "string": return ""
+  if target.startsWith("@"): return target
+  return "@" + target
+}
+
+/*
+ * Handler yang dideklarasikan lewat marker `@event:target` di sumber Rupa:
+ *
+ *   @onclick:abc          // marker id lama: id="@abc"
+ *   handleClick(e: Event) { ... }
+ *
+ *   @onclick: ".abc"      // selector CSS bebas
+ *   handleCard(e: Event) { ... }
+ *
+ * Mengembalikan array { marker, event, css, handler }. `marker` adalah
+ * target apa adanya; `css` true berarti marker adalah selector CSS murni.
+ */
+pub handlers() {
+  return _events()
+}
+
+/* Metadata ringan untuk runtime browser:
+ * [{ target, selector, event }] — tanpa function handler, jadi aman
+ * diserialisasi JSON. Browser mencocokkan klik dengan `selector`, lalu
+ * mengirim `target` kembali ke server. */
+pub eventTargets() {
+  out = []
+  for item in _events() {
+    selector = handlerSelector(item)
+    if selector != "" {
+      out.push({ target: item.marker, selector: selector, event: item.event })
+    }
+  }
+  return out
+}
+
+pub eventTargetsJson() {
+  return strings.replaceAll(json.stringify(eventTargets()), "</", "<\\/")
+}
+
+/*
+ * Jalankan handler marker untuk satu event, mis. dari route server:
+ *
+ *   dom.dispatch("@abc", "click", { type: "click" })
+ *   dom.dispatch(".card", "click", { type: "click" })
+ *
+ * Pencocokan memakai selector ternormalisasi, jadi "abc" dan "@abc" sama,
+ * dan target `abc.class` cocok dengan handler `@onclick:abc.class`.
+ * Mengembalikan jumlah handler yang dipanggil.
+ */
+pub dispatch(target, event, payload) {
+  candidates = targetCandidates(target)
+  if len(candidates) == 0: return 0
+  called = 0
+  for item in _events() {
+    if item.event == event {
+      selector = handlerSelector(item)
+      hit = false
+      for candidate in candidates {
+        if candidate == selector {
+          hit = true
+        }
+      }
+      if hit {
+        item.handler(payload)
+        called = called + 1
+      }
+    }
+  }
+  return called
+}
+
+/*
+ * Tandai bahwa HTML dari server siap di-hydrate. Runtime dapat memakai
+ * hook `hydrate` pada host untuk menyiapkan root/event global sebelum
+ * binding dipasang. Handler marker `@event:target` ikut dipasang ke host,
+ * sehingga host browser tinggal meneruskan event ke handler yang sama.
+ * Mengembalikan false bila host belum ada.
+ */
+pub hydrate() {
+  adapter = runtime.host
+  if adapter == null: return false
+  if adapter.hydrate != null {
+    adapter.hydrate()
+  }
+  for item in _events() {
+    selector = handlerSelector(item)
+    if selector != "" {
+      node = adapter.query(selector)
+      if node != null {
+        adapter.on(node, item.event, item.handler)
+      }
+    }
+  }
+  return true
+}
+
+/* Teks node mengikuti signal/computed; mengembalikan dispose(). */
+pub bindText(target, source) {
+  return effect(() => {
+    text(target, source.get())
+  })
+}
+
+/* Atribut node mengikuti signal/computed; nilai null menghapus atribut. */
+pub bindAttr(target, name, source) {
+  return effect(() => {
+    attr(target, name, source.get())
+  })
+}
+
+/* Kehadiran class mengikuti truthiness signal/computed. */
+pub bindClass(target, name, source) {
+  return effect(() => {
+    toggleClass(target, name, truthy(source.get()))
+  })
+}
+
+/* Set properti DOM (value/checked/...); fallback ke attr bila host tidak
+ * menyediakan `prop`. */
+pub prop(target, name, value) {
+  adapter = runtime.host
+  if adapter == null: return null
+  node = resolve(target)
+  if node == null: return null
+  if adapter.prop != null {
+    adapter.prop(node, name, value)
+  } else if adapter.attr != null {
+    adapter.attr(node, name, value)
+  }
+  return node
+}
+
+/* Ambil nilai dari event input/change (event DOM atau objek palsu). */
+eventValue(event) {
+  if type(event) == "object" {
+    if event.target != null && event.target.value != null {
+      return event.target.value
+    }
+    return event.value
+  }
+  return event
+}
+
+eventChecked(event) {
+  if type(event) == "object" {
+    if event.target != null && event.target.checked != null {
+      return truthy(event.target.checked)
+    }
+    return truthy(event.checked)
+  }
+  return truthy(event)
+}
+
+/* Two-way binding input/textarea/select: nilai signal -> properti value,
+ * input pengguna -> signal. Mengembalikan dispose() yang juga melepas
+ * listener host (bila host menyediakan `off`). */
+pub bindValue(target, source) {
+  handler = (event) => {
+    source.set(asText(eventValue(event)))
+  }
+  on(target, "input", handler)
+  stop = effect(() => {
+    prop(target, "value", asText(source.get()))
+  })
+  done = { v: false }
+  dispose = () => {
+    if done.v: return
+    done.v = true
+    stop()
+    off(target, "input", handler)
+  }
+  onCleanup(dispose)
+  return dispose
+}
+
+/* Two-way binding checkbox: checked signal -> boolean, change -> signal.
+ * dispose() ikut melepas listener host bila ada `off`. */
+pub bindChecked(target, source) {
+  handler = (event) => {
+    source.set(eventChecked(event))
+  }
+  on(target, "change", handler)
+  stop = effect(() => {
+    prop(target, "checked", truthy(source.get()))
+  })
+  done = { v: false }
+  dispose = () => {
+    if done.v: return
+    done.v = true
+    stop()
+    off(target, "change", handler)
+  }
+  onCleanup(dispose)
+  return dispose
+}
+
+/* API publik tetap diekspor dari modul ini; algoritmenya di keyed.rp. */
+pub lisMarks(values) {
+  return keyed.lisMarks(values)
+}
+
+pub keyedDiff(prevKeys, nextKeys) {
+  return keyed.keyedDiff(prevKeys, nextKeys)
+}
+
+/* Hapus satu node lewat adapter; no-op bila host tidak punya `remove`. */
+pub removeNode(node) {
+  if node == null: return node
+  adapter = runtime.host
+  if adapter == null: return node
+  if adapter.remove == null: return node
+  adapter.remove(node)
+  return node
+}
+
+/* Sisipkan node baru sebelum node `before`; `before == null` = append. */
+pub insertNode(container, node, before) {
+  if node == null: return node
+  adapter = runtime.host
+  if adapter == null: return node
+  parent = resolve(container)
+  if parent == null: return node
+  if before != null && adapter.insertBefore != null {
+    adapter.insertBefore(parent, node, before)
+  } else if adapter.append != null {
+    adapter.append(parent, node)
+  }
+  return node
+}
+
+/* Pindahkan node yang sudah ada; `before == null` = append. */
+pub moveNode(container, node, before) {
+  if node == null: return node
+  adapter = runtime.host
+  if adapter == null: return node
+  parent = resolve(container)
+  if parent == null: return node
+  if before != null && adapter.move != null {
+    adapter.move(parent, node, before)
+  } else if before != null && adapter.insertBefore != null {
+    adapter.insertBefore(parent, node, before)
+  } else if adapter.append != null {
+    adapter.append(parent, node)
+  }
+  return node
+}
+
+/* Terapkan hasil keyedDiff ke DOM. `prevNodes` sejajar dengan `prevKeys`;
+ * `createNode(key)` membuat node baru untuk key yang belum ada. Hasilnya
+ * array node sejajar dengan `nextKeys`. Node yang bertahan dipakai ulang,
+ * jadi event listener dan state di dalamnya tidak hilang. */
+pub keyedApply(container, prevKeys, nextKeys, prevNodes, createNode) {
+  diff = keyed.keyedDiff(prevKeys, nextKeys)
+
+  i = 0
+  while i < diff.removes.length {
+    at = keyed.keyIndex(prevKeys, diff.removes[i])
+    if at >= 0 && at < prevNodes.length {
+      removeNode(prevNodes[at])
+    }
+    i = i + 1
+  }
+
+  nodes = []
+  i = 0
+  while i < nextKeys.length {
+    at = keyed.keyIndex(prevKeys, nextKeys[i])
+    if at >= 0 && at < prevNodes.length {
+      nodes.push(prevNodes[at])
+    } else {
+      nodes.push(createNode(nextKeys[i]))
+    }
+    i = i + 1
+  }
+
+  /* Tempatkan node dari kanan ke kiri. Anchor selalu node di sebelah
+   * kanannya, dan node itu sudah masuk DOM lebih dulu. Karena itu anchor
+   * untuk insert maupun move selalu child yang sah. */
+  i = nextKeys.length - 1
+  anchor = null
+  while i >= 0 {
+    key = nextKeys[i]
+    at = keyed.keyIndex(prevKeys, key)
+    if at < 0 {
+      insertNode(container, nodes[i], anchor)
+    } else if movedKey(diff.moves, key) {
+      moveNode(container, nodes[i], anchor)
+    }
+    anchor = nodes[i]
+    i = i - 1
+  }
+
+  return nodes
+}
+
+/* True bila `key` ada di daftar move hasil keyedDiff. */
+movedKey(moves, key) {
+  i = 0
+  while i < moves.length {
+    if moves[i].key == key { return true }
+    i = i + 1
+  }
+  return false
+}
+

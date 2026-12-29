@@ -1,0 +1,6 @@
+// index.rp — Public entry point for the Rupa DOM package.
+// `import dom from rupa.dom` binds the `dom` namespace.
+namespace dom {
+  export install, available, host, query, text, slot, takeAlert, attr, prop, on, off, addClass, removeClass, toggleClass, alert, script, takeScripts, renderScripts, html, patchesHtml, patches, patchesJson, responseJson, hydrate, handlers, eventTargets, eventTargetsJson, dispatch, bindText, bindAttr, bindClass, bindValue, bindChecked, keyedDiff, lisMarks, keyedApply, removeNode, insertNode, moveNode from ./dom
+  export browserSource from ./browser
+}

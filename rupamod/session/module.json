@@ -1,0 +1,6 @@
+{
+  "name": "session",
+  "author": "Aidomx",
+  "version": "1.0.0",
+  "description": "Stateless signed-cookie session helpers (HMAC-SHA256)"
+}

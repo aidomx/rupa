@@ -214,7 +214,7 @@ void buildFunctionDeclNamed(IRBuilder *b, Node *node, const AstNode *a, const ch
 
 /* ==================== Assign ==================== */
 
-/* Destructuring (rupadocs/res/syntax/destructuring.md) di-lower ke IR murni untuk
+/* Destructuring (docs/res/syntax/destructuring.md) di-lower ke IR murni untuk
  * pola tanpa `...rest`, `const`, dan `pub`: RHS dievaluasi sekali, tiap entry
  * dibaca dengan index (array) atau key (object) lalu disimpan seperti assignment
  * biasa. Item yang tidak ada jadi null (IR index/member get). Pola lain tetap

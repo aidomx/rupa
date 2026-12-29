@@ -1,6 +1,0 @@
-[submodule "rupadocs"]
-	path = rupadocs
-	url = git@github.com:aidomx/rupadocs.git
-[submodule "rupamod"]
-	path = rupamod
-	url = git@github.com:aidomx/rupamod.git

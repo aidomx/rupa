@@ -1,0 +1,108 @@
+// open.rp — Membuka koneksi database via DSN.
+// Validasi sesuai spec driver, lalu kembalikan object koneksi.
+// `psql`, `mariadb`, dan `mysql` memakai driver native (bade/src/database.c).
+// Koneksi jaringan dibuka saat method pertama dipanggil, jadi `ok: true`
+// hanya berarti DSN valid. `nosql` masih deklaratif (belum ada driver).
+//
+// Format server : scheme://[user[:pass]@]host[:port]/database
+// Format sqlite : sqlite://file.db  atau  sqlite:///abs/path/file.db
+
+import dsn from ./dsn
+import driver from ./driver
+import sqlite from rupa
+import psql from rupa
+import mariadb from rupa
+
+// Nama database dari path: "/shop" -> "shop", "" -> ""
+dbName(path) {
+  if len(path) == 0:
+    return ""
+  out = ""
+  i = 1
+  n = len(path)
+  while i < n {
+    out = out + path[i]
+    i = i + 1
+  }
+  return out
+}
+
+openConn(u, spec) {
+  port = u.port
+  if port == 0:
+    port = spec.port
+
+  conn = {
+    ok: true,
+    driver: u.scheme,
+    host: u.host,
+    port: port,
+    database: dbName(u.path),
+    user: u.user,
+    dsn: u.raw,
+    status: "ready"
+  }
+
+  // Method terikat ke parameter koneksi lewat receiver native:
+  // `c.exec(sql[, params])`, `c.query(sql[, params])`, `c.ping()`.
+  native = null
+  if u.scheme == "psql":
+    native = psql.connect(u.host, port, u.user, u.pass, dbName(u.path))
+  if u.scheme == "mariadb" || u.scheme == "mysql":
+    native = mariadb.connect(u.host, port, u.user, u.pass, dbName(u.path))
+
+  if native != null && native.ok:
+    conn.exec = native.exec
+    conn.query = native.query
+    conn.ping = native.ping
+
+  return conn
+}
+
+openSqlite(u) {
+  // authority + path = lokasi file: "data" + "/app.db" -> "data/app.db"
+  file = u.host + u.path
+  if len(file) == 0:
+    return { ok: false, error: "sqlite requires a file path", dsn: u.raw }
+
+  conn = {
+    ok: true,
+    driver: "sqlite",
+    host: "",
+    port: 0,
+    database: file,
+    user: "",
+    dsn: u.raw,
+    status: "ready"
+  }
+
+  // Method terikat ke file lewat receiver native: `c.exec(sql[, params])`,
+  // `c.query(sql[, params])`, `c.ping()`. Backend: bade/src/sqlite.c.
+  native = sqlite.connect(file)
+  conn.exec = native.exec
+  conn.query = native.query
+  conn.ping = native.ping
+  return conn
+}
+
+open(text) {
+  u = dsn.parse(text)
+  spec = driver.get(u.scheme)
+  if spec == null:
+    return { ok: false, error: "unknown driver: " + u.scheme, dsn: text }
+
+  if len(u.scheme) == 0:
+    return { ok: false, error: "missing scheme", dsn: text }
+
+  if u.scheme == "sqlite":
+    return openSqlite(u)
+
+  if len(u.host) == 0:
+    return { ok: false, error: "host is required", dsn: text }
+  if spec.needsAuth && (len(u.user) == 0 || len(u.pass) == 0):
+    return { ok: false, error: "user and password are required", dsn: text }
+  if len(u.path) == 0:
+    return { ok: false, error: "database name is required", dsn: text }
+
+  return openConn(u, spec)
+}

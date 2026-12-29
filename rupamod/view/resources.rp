@@ -1,0 +1,1306 @@
+import fs, os, strings, json, spec, markdown from rupa
+import parse as parseNative, renderHtml as renderHtmlNative from rupa.rpx
+import * as metaBuilder from ./meta
+import * as styleBuilder from ./style
+
+/**
+ * resources — builtin view engine: marker id="@name" pada HTML murni.
+ *
+ * Bila dijalankan via `rupa go` (spec.root tersedia): SEMUA file .rpx di
+ * folder res/ (rekursif ke subfolder) dipindai OTOMATIS saat modul dimuat.
+ * Consumer cukup pakai r.id.<name> — tidak ada r.load(...) publik.
+ *
+ * Scan menghasilkan tiga lapis akses:
+ *
+ *   r.id.<name>        marker pertama dengan nama itu (global)
+ *   r.find(name)       sama, lewat lookup dinamis
+ *   r.file(path).name  marker milik satu file, jadi nama seperti @root
+ *                      boleh berulang antar file
+ *
+ * `<include src="...">` diperluas (relatif ke res/) sebelum scan, jadi
+ * partial tidak perlu dipindai terpisah.
+ *
+ * `<Layout … />` (self-closing) juga diperluas sebelum scan: tag itu
+ * menjadi dokumen HTML utuh dengan head dari meta/styles dan body dari
+ * components. Lihat blok “Layout shorthand” di bawah.
+ *
+ * Pemindaian berjalan SATU KALI dari kiri ke kanan atas seluruh html
+ * (indexOf dengan offset). Versi lama memanggil split("<") untuk setiap
+ * marker, sehingga satu file 3 KB dengan 5 marker memecah string ribuan
+ * kali — lambat dan membanjiri alokasi.
+ */
+
+/* Path aset/template relatif terhadap file skrip ini (fallback). */
+const localRoot = os.scriptdir() + "/"
+
+/* Root project dari .spec (rupa go) — null di luar go. */
+const projectRoot = spec.root
+
+/* Nilai atribut `name="..."` pada open tag ("" bila bukan atribut utuh).
+ * Semua atribut didahului whitespace, jadi prefiks spasi/newline cukup
+ * tanpa membaca karakter (string tidak mendukung s[i]). */
+attrValue(tag, name) {
+  pair = name + "=\""
+  k = tag.indexOf(" " + pair)
+  if k < 0 {
+    k = tag.indexOf("\n" + pair)
+  }
+  if k < 0 {
+    return ""
+  }
+  start = tag.indexOf(pair, k) + pair.length
+  q = tag.indexOf("\"", start)
+  if q < 0 {
+    return ""
+  }
+  return tag.slice(start, q)
+}
+
+/* Nama tag dari open tag. */
+tagNameIn(tag) {
+  sp = tag.indexOf(" ")
+  if sp < 0 {
+    return tag.slice(1, tag.length)
+  }
+  return tag.slice(1, sp)
+}
+
+/* Ambil nama dari id="@name" (tanpa '@'); "" bila bukan marker. */
+markerName(tag) {
+  raw = attrValue(tag, "id")
+  if raw.startsWith("@") {
+    return raw.slice(1, raw.length)
+  }
+  return ""
+}
+
+/* Path file include: relatif ke res/ project (atau folder engine). */
+includePath(src) {
+  p = src
+  if p.startsWith("/") {
+    p = p.slice(1, p.length)
+  }
+  if type(projectRoot) == "string" {
+    return projectRoot + "/res/" + p
+  }
+  return localRoot + p
+}
+
+/* Referensi gambar: @image#nama → /images/nama.
+ * Selalu dari res/images/ (dipasang server pada prefix /images), tidak
+ * relatif terhadap file .rpx yang memuatnya. Hanya nilai atribut `src`
+ * yang ditulis ulang; teks dan blok kode yang menyebut @image# dibiarkan
+ * apa adanya (dokumentasi menampilkannya sebagai contoh). */
+resolveImages(html) {
+  out = strings.replaceAll(html, "src=\"@image#", "src=\"/images/")
+  return strings.replaceAll(out, "src='@image#", "src='/images/")
+}
+
+/* --- markdown: halaman dari berkas .md di res/ (view.engine = markdown) --- */
+
+/* Buang frontmatter `--- ... ---` di awal dokumen. */
+stripFrontmatter(source) {
+  if source.startsWith("---\n") {
+    end = source.indexOf("\n---", 4)
+    if end >= 0 {
+      rest = source.slice(end + 4, source.length)
+      if rest.startsWith("\n") {
+        rest = rest.slice(1, rest.length)
+      }
+      return rest
+    }
+  }
+  return source
+}
+
+/* Judul halaman: heading `# ...` pertama, fallback "Rupa". */
+pageTitle(md) {
+  lines = md.split("\n")
+  i = 0
+  while i < lines.length {
+    line = lines[i].trim()
+    if line.startsWith("# ") {
+      return line.slice(2, line.length).trim()
+    }
+    i = i + 1
+  }
+  return "Rupa"
+}
+
+/* Link markdown `.md` → URL bersih: `x.md` → `x`, `x.md#id` → `x#id`. */
+cleanLinks(html) {
+  out = strings.replaceAll(html, ".md\"", "\"")
+  out = strings.replaceAll(out, ".md#", "#")
+  return out
+}
+
+/* Path relatif res/ → key halaman: res/syntax/index.md → syntax. */
+pageKey(rpath) {
+  key = rpath
+  if key.startsWith("res/") {
+    key = key.slice(4, key.length)
+  }
+  if key.endsWith(".md") {
+    key = key.slice(0, key.length - 3)
+  }
+  if key != "index" && key.endsWith("/index") {
+    key = key.slice(0, key.length - 6)
+  }
+  return key
+}
+
+/* Perluas <include src="..."> secara rekursif (maks 8 tingkat). */
+expandIncludes(html, depth) {
+  if depth > 8 {
+    return html
+  }
+  out = ""
+  rest = html
+  while true {
+    k = rest.indexOf("<include")
+    if k < 0 {
+      return out + rest
+    }
+    gt = rest.indexOf(">", k)
+    if gt < 0 {
+      return out + rest
+    }
+    tag = rest.slice(k, gt + 1)
+    src = attrValue(tag, "src")
+    out += rest.slice(0, k)
+    if src != "" {
+      full = includePath(src)
+      if fs.exists(full) {
+        out += expandIncludes(fs.read(full), depth + 1)
+      } else {
+        print("resources: include tidak ditemukan: " + src)
+      }
+    }
+    rest = rest.slice(gt + 1)
+  }
+}
+
+/* Susun relasi children dari daftar elemen satu file (urut posisi).
+ * Elemen yang berada di dalam html elemen lain menjadi child LANGSUNG
+ * induk terdekat; elemen top-level tetap tanpa parent. */
+buildChildren(list) {
+  stack = []
+  lastSource = ""
+  i = 0
+  while i < list.length {
+    el = list[i]
+    if el.source != lastSource {
+      stack = []
+      lastSource = el.source
+    }
+    while stack.length > 0 {
+      top = stack[stack.length - 1]
+      if top.pos < el.pos && el.end <= top.end {
+        break
+      }
+      stack.pop()
+    }
+    if stack.length > 0 {
+      parent = stack[stack.length - 1]
+      /* Array bersifat value: push pada `parent.children` hanya
+       * mengubah salinan — simpan kembali ke object-nya. */
+      kids = parent.children
+      kids.push(el)
+      parent.set("children", kids)
+    }
+    stack.push(el)
+    i = i + 1
+  }
+}
+
+/* Posisi close tag yang benar-benar menutup elemen ini.
+ *
+ * `indexOf(close)` pertama salah untuk HTML bersarang dengan tag senama:
+ * <div id="@page"><div class="inner">…</div></div> membuat @page
+ * terpotong di </div> dalam, sehingga body/html-nya hanya sebagian dan
+ * anak-anak di luar potongan hilang dari pohon. Di sini kedalaman tag
+ * senama dihitung, jadi close yang diambil adalah pasangan sebenarnya. */
+matchClose(html, tagName, from) {
+  close = "</" + tagName + ">"
+  open = "<" + tagName
+  depth = 1
+  pos = from
+  while true {
+    c = html.indexOf(close, pos)
+    if c < 0 {
+      return -1
+    }
+    scan = html.indexOf(open, pos)
+    while scan >= 0 && scan < c {
+      nxt = html.slice(scan + open.length, scan + open.length + 1)
+      /* <div> / <div class=… / <div/> menambah kedalaman; <divx> bukan. */
+      if nxt == " " || nxt == ">" || nxt == "/" || nxt == "\n" || nxt == "\t" {
+        depth += 1
+      }
+      scan = html.indexOf(open, scan + open.length)
+    }
+    depth -= 1
+    if depth == 0 {
+      return c
+    }
+    pos = c + close.length
+  }
+}
+
+/* Scan satu html → tambah marker ke ids (global) dan local (file).
+ * Nama ganda tidak fatal: kemunculan pertama yang disimpan. */
+scanHtml(html, ids, local, source) {
+  found = []
+  pos = html.indexOf("<", 0)
+  markerAt = html.indexOf("id=\"@", 0)
+  while pos >= 0 {
+    gt = html.indexOf(">", pos)
+    if gt < 0 {
+      break
+    }
+    /* Hanya tag yang memuat id="@ (dan pseudo-tag <layout>) yang perlu
+     * di-slice dan diparse; tag biasa dilewati (mayoritas), jadi biaya per
+     * tag tinggal dua indexOf. */
+    isLayout = false
+    if pos + 7 <= html.length && html.slice(pos, pos + 7) == "<layout" {
+      nxt = html.slice(pos + 7, pos + 8)
+      if nxt == ">" || nxt == " " || nxt == "/" || nxt == "\n" || nxt == "\t" {
+        isLayout = true
+      }
+    }
+
+    if markerAt >= 0 && markerAt < gt {
+      tag = html.slice(pos, gt + 1)
+      name = markerName(tag)
+      markerAt = html.indexOf("id=\"@", markerAt + 5)
+    } else if isLayout {
+      /* Akar <layout></layout> terdaftar implisit sebagai marker
+       * `layout`; renderer memetakannya ke <html>. */
+      tag = html.slice(pos, gt + 1)
+      name = "layout"
+    } else {
+      name = ""
+    }
+
+    if name != "" {
+      if tag.endsWith("/>") {
+        tagName = tag.slice(1, tag.length - 2)
+        end = gt + 1
+        body = ""
+      } else {
+        tagName = tagNameIn(tag)
+        close = "</" + tagName + ">"
+        cl = matchClose(html, tagName, gt + 1)
+        if cl < 0 {
+          end = gt + 1
+          body = ""
+        } else {
+          end = cl + close.length
+          body = html.slice(gt + 1, cl)
+        }
+      }
+
+      el = new Object()
+      el.set("name", name)
+      el.set("tag", tagName)
+      el.set("open", tag)
+      el.set("body", body)
+      el.set("html", html.slice(pos, end))
+      el.set("pos", pos)
+      el.set("end", end)
+      el.set("source", source)
+      el.set("children", [])
+      if !ids.has(name) {
+        ids.set(name, el)
+      }
+      if !local.has(name) {
+        local.set(name, el)
+      }
+      found.push(el)
+    }
+
+    pos = html.indexOf("<", gt + 1)
+  }
+  return found
+}
+
+/* --- Layout shorthand: <Layout ... /> → dokumen HTML utuh -------------
+ *
+ * Bentuk:
+ *
+ *   <Layout id="@root" lang="id_ID"
+ *     components=["button"]
+ *     styles="@import#global"
+ *     meta="@import#meta" />
+ *
+ * diperluas SEBELUM scan marker menjadi:
+ *
+ *   <!doctype html>
+ *   <html id="@root" lang="id_ID">
+ *   <head>…meta/link…</head>
+ *   <body>…komponen… {{{content}}} {{{scripts}}}</body>
+ *   </html>
+ *
+ * Slot `content`/`scripts` selalu disediakan (kecuali sudah ditulis di
+ * components) supaya shorthand tetap bisa dipakai sebagai layout dan
+ * diisi lewat renderDocument(el, { content: ..., scripts: ... }).
+ */
+
+isLayoutSpace(c) {
+  return c == " " || c == "\n" || c == "\t" || c == "\r"
+}
+
+isLayoutAttrStop(c) {
+  return isLayoutSpace(c) || c == "=" || c == "/" || c == ">"
+}
+
+isLayoutValueStop(tag, i) {
+  c = tag[i]
+  if isLayoutSpace(c) || c == ">" { return true }
+  if c == "/" && i + 1 < tag.length && tag[i + 1] == ">" { return true }
+  return false
+}
+
+/* Posisi '>' penutup tag di luar string. */
+findLayoutTagEnd(html, from) {
+  quote = ""
+  i = from
+  while i < html.length {
+    c = html[i]
+    if quote != "" {
+      if c == quote { quote = "" }
+    } else if c == "\"" || c == "'" {
+      quote = c
+    } else if c == ">" {
+      return i
+    }
+    i = i + 1
+  }
+  return -1
+}
+
+/* Baca satu nilai atribut: kutip, array/object seimbang, atau token. */
+readLayoutValue(tag, from) {
+  i = from
+  if i >= tag.length { return ["", i] }
+  c = tag[i]
+  if c == "\"" || c == "'" {
+    q = c
+    i = i + 1
+    start = i
+    while i < tag.length {
+      if tag[i] == q {
+        return [tag.slice(start, i), i + 1]
+      }
+      i = i + 1
+    }
+    return [tag.slice(start, tag.length), tag.length]
+  }
+  if c == "[" || c == "{" {
+    open = c
+    close = "]"
+    if c == "{" { close = "}" }
+    depth = 0
+    quote = ""
+    start = i
+    while i < tag.length {
+      ch = tag[i]
+      if quote != "" {
+        if ch == quote { quote = "" }
+      } else if ch == "\"" || ch == "'" {
+        quote = ch
+      } else if ch == open {
+        depth = depth + 1
+      } else if ch == close {
+        depth = depth - 1
+        if depth == 0 {
+          return [tag.slice(start, i + 1), i + 1]
+        }
+      }
+      i = i + 1
+    }
+    return [tag.slice(start, tag.length), tag.length]
+  }
+  start = i
+  while i < tag.length && !isLayoutValueStop(tag, i) {
+    i = i + 1
+  }
+  return [tag.slice(start, i), i]
+}
+
+/* Atribut <Layout … /> → object nama → nilai mentah. */
+parseLayoutAttrs(tag) {
+  attrs = new Object()
+  i = 1
+  while i < tag.length && !isLayoutAttrStop(tag[i]) {
+    i = i + 1
+  }
+  while i < tag.length {
+    while i < tag.length && (isLayoutSpace(tag[i]) || tag[i] == ",") {
+      i = i + 1
+    }
+    if i >= tag.length { break }
+    if tag[i] == "/" || tag[i] == ">" { break }
+    start = i
+    while i < tag.length && !isLayoutAttrStop(tag[i]) {
+      i = i + 1
+    }
+    name = tag.slice(start, i)
+    while i < tag.length && isLayoutSpace(tag[i]) {
+      i = i + 1
+    }
+    if i < tag.length && tag[i] == "=" {
+      i = i + 1
+      while i < tag.length && isLayoutSpace(tag[i]) {
+        i = i + 1
+      }
+      pair = readLayoutValue(tag, i)
+      attrs.set(name, pair[0])
+      i = pair[1]
+    } else {
+      attrs.set(name, "")
+    }
+  }
+  return attrs
+}
+
+/* Pecah pada `sep` di kedalaman bracket 0, di luar string. */
+splitLayoutTop(text, sep) {
+  out = []
+  acc = ""
+  depth = 0
+  quote = ""
+  i = 0
+  while i < text.length {
+    c = text[i]
+    if quote != "" {
+      acc = acc + c
+      if c == quote { quote = "" }
+    } else if c == "\"" || c == "'" {
+      quote = c
+      acc = acc + c
+    } else if c == "[" || c == "{" || c == "(" {
+      depth = depth + 1
+      acc = acc + c
+    } else if c == "]" || c == "}" || c == ")" {
+      depth = depth - 1
+      acc = acc + c
+    } else if c == sep && depth == 0 {
+      out.push(acc)
+      acc = ""
+    } else {
+      acc = acc + c
+    }
+    i = i + 1
+  }
+  out.push(acc)
+  return out
+}
+
+/* Pecah `key: value` di titik dua top-level. */
+splitLayoutPair(text) {
+  depth = 0
+  quote = ""
+  i = 0
+  while i < text.length {
+    c = text[i]
+    if quote != "" {
+      if c == quote { quote = "" }
+    } else if c == "\"" || c == "'" {
+      quote = c
+    } else if c == "[" || c == "{" || c == "(" {
+      depth = depth + 1
+    } else if c == "]" || c == "}" || c == ")" {
+      depth = depth - 1
+    } else if c == ":" && depth == 0 {
+      return [text.slice(0, i), text.slice(i + 1, text.length)]
+    }
+    i = i + 1
+  }
+  return ["", text]
+}
+
+/* Key internal Rupa (`__object`) tidak boleh ikut jadi atribut/props. */
+layoutKeys(obj) {
+  all = json.keys(obj)
+  out = []
+  i = 0
+  while i < all.length {
+    k = all[i]
+    if !k.startsWith("__") {
+      out.push(k)
+    }
+    i = i + 1
+  }
+  return out
+}
+
+unquoteLayout(text) {
+  t = text.trim()
+  if t.length >= 2 {
+    first = t[0]
+    last = t[t.length - 1]
+    if (first == "\"" && last == "\"") || (first == "'" && last == "'") {
+      return t.slice(1, t.length - 1)
+    }
+  }
+  return t
+}
+
+layoutPairs(body) {
+  pairs = []
+  parts = splitLayoutTop(body, ",")
+  i = 0
+  while i < parts.length {
+    part = parts[i].trim()
+    if part != "" {
+      kv = splitLayoutPair(part)
+      key = unquoteLayout(kv[0])
+      if key != "" {
+        pairs.push({ key: key, value: kv[1] })
+      }
+    }
+    i = i + 1
+  }
+  return pairs
+}
+
+/* Nilai atribut list → array potongan mentah ("a", {…}, …). */
+layoutList(raw) {
+  text = raw.trim()
+  if text == "" { return [] }
+  if text.startsWith("[") && text.endsWith("]") {
+    body = text.slice(1, text.length - 1)
+    parts = splitLayoutTop(body, ",")
+    out = []
+    i = 0
+    while i < parts.length {
+      p = parts[i].trim()
+      if p != "" { out.push(p) }
+      i = i + 1
+    }
+    return out
+  }
+  return [text]
+}
+
+/* `@import#nama` → `nama`; nilai lain dibiarkan. */
+layoutImportName(value) {
+  v = unquoteLayout(value)
+  if v.startsWith("@import#") {
+    return v.slice(8, v.length)
+  }
+  return v
+}
+
+/* Cari file import relatif ke root project. `kind` memilih prioritas
+ * folder/ekstensi: style (styles/ lalu .css), meta (res/ lalu .rpx). */
+resolveLayoutImport(name, base, kind) {
+  if name == "" { return "" }
+  if name.startsWith("/") || name.startsWith("http://") || name.startsWith("https://") {
+    return ""
+  }
+  prefixes = ["", "styles/", "res/styles/", "res/", "res/meta/", "res/components/"]
+  exts = ["", ".css", ".rpx", ".html"]
+  if kind == "style" {
+    prefixes = ["styles/", "res/styles/", "res/", "", "res/components/"]
+    exts = [".css", ".rpx", ".html", ""]
+  } else if kind == "meta" {
+    prefixes = ["res/", "res/meta/", "", "styles/"]
+    exts = [".rpx", ".html", ".css", ""]
+  }
+  if name.indexOf("/") >= 0 {
+    prefixes = [""]
+  }
+  if name.indexOf(".") >= 0 {
+    exts = [""]
+  }
+  ci = 0
+  while ci < prefixes.length {
+    ei = 0
+    while ei < exts.length {
+      cand = base + "/" + prefixes[ci] + name + exts[ei]
+      if fs.exists(cand) {
+        return cand
+      }
+      ei = ei + 1
+    }
+    ci = ci + 1
+  }
+  return ""
+}
+
+/* URL publik untuk file gaya di bawah styles/ atau res/. */
+layoutStyleHref(path, base) {
+  bp = base
+  if bp == "." { bp = "" }
+  if bp.endsWith("/") { bp = bp.slice(0, bp.length - 1) }
+  p = path
+  if bp != "" && p.startsWith(bp + "/") {
+    p = p.slice(bp.length + 1, p.length)
+  } else if p.startsWith("./") {
+    p = p.slice(2, p.length)
+  }
+  return "/" + p
+}
+
+layoutMetaImport(value, base) {
+  text = unquoteLayout(value)
+  if text == "" { return "" }
+  if text.startsWith("<") { return text + "\n" }
+  name = layoutImportName(text)
+  path = resolveLayoutImport(name, base, "meta")
+  if path == "" {
+    print("view: meta import tidak ditemukan: " + name)
+    return ""
+  }
+  src = fs.read(path)
+  if src.trim().startsWith("<") {
+    return src + "\n"
+  }
+  return metaBuilder.build(src)
+}
+
+layoutStyleImport(value, base) {
+  text = unquoteLayout(value)
+  if text == "" { return "" }
+  if text.startsWith("<") { return text + "\n" }
+  name = layoutImportName(text)
+  if name.startsWith("/") || name.startsWith("http://") || name.startsWith("https://") {
+    return "<link rel=\"stylesheet\" href=\"" + name + "\">\n"
+  }
+  path = resolveLayoutImport(name, base, "style")
+  if path == "" {
+    if name.indexOf(".") >= 0 {
+      return "<link rel=\"stylesheet\" href=\"/" + name + "\">\n"
+    }
+    print("view: style import tidak ditemukan: " + name)
+    return ""
+  }
+  low = strings.lower(path)
+  if low.endsWith(".css") {
+    return "<link rel=\"stylesheet\" href=\"" + layoutStyleHref(path, base) + "\">\n"
+  }
+  if low.endsWith(".rpx") {
+    src = fs.read(path)
+    css = styleBuilder.buildCss(src)
+    if css == "" { css = src }
+    return "<style>\n" + css + "</style>\n"
+  }
+  if low.endsWith(".html") {
+    return fs.read(path) + "\n"
+  }
+  return "<link rel=\"stylesheet\" href=\"" + layoutStyleHref(path, base) + "\">\n"
+}
+
+layoutImportList(raw, base, kind) {
+  items = layoutList(raw)
+  out = ""
+  i = 0
+  while i < items.length {
+    if kind == "meta" {
+      out = out + layoutMetaImport(items[i], base)
+    } else {
+      out = out + layoutStyleImport(items[i], base)
+    }
+    i = i + 1
+  }
+  return out
+}
+
+/* Awal elemen pertama (lewati doctype, komentar, dan close tag). */
+findLayoutElementStart(html) {
+  i = 0
+  while i < html.length {
+    k = html.indexOf("<", i)
+    if k < 0 { return -1 }
+    nxt = html.slice(k + 1, k + 2)
+    if nxt != "!" && nxt != "?" && nxt != "/" {
+      return k
+    }
+    i = k + 1
+  }
+  return -1
+}
+
+layoutTagName(openTag) {
+  i = 1
+  while i < openTag.length {
+    c = openTag[i]
+    if isLayoutSpace(c) || c == "/" || c == ">" {
+      break
+    }
+    i = i + 1
+  }
+  return openTag.slice(1, i)
+}
+
+/* Set/ganti atribut pada open tag komponen. */
+setLayoutAttr(openTag, name, value) {
+  pair = " " + name + "=\""
+  k = openTag.indexOf(pair)
+  if k >= 0 {
+    start = k + pair.length
+    end = openTag.indexOf("\"", start)
+    if end >= 0 {
+      return openTag.slice(0, start) + value + openTag.slice(end, openTag.length)
+    }
+  }
+  pair = " " + name + "='"
+  k = openTag.indexOf(pair)
+  if k >= 0 {
+    start = k + pair.length
+    end = openTag.indexOf("'", start)
+    if end >= 0 {
+      return openTag.slice(0, start) + value + openTag.slice(end, openTag.length)
+    }
+  }
+  close = ">"
+  if openTag.endsWith("/>") { close = "/>" }
+  k = openTag.length - close.length
+  return openTag.slice(0, k) + " " + name + "=\"" + value + "\"" +
+    openTag.slice(k, openTag.length)
+}
+
+/* Terapkan props object ke elemen akar komponen: `value`/`text`/
+ * `content`/`label` mengganti isi, key lain menjadi atribut. `id` yang
+ * tidak diawali '@' dianggap marker (ditambah '@'). */
+applyLayoutProps(html, props) {
+  keys = layoutKeys(props)
+  if keys.length == 0 { return html }
+  start = findLayoutElementStart(html)
+  if start < 0 { return html }
+  end = findLayoutTagEnd(html, start)
+  if end < 0 { return html }
+
+  openTag = html.slice(start, end + 1)
+  textValue = ""
+  hasText = false
+  i = 0
+  while i < keys.length {
+    key = keys[i]
+    value = props.get(key)
+    if key == "id" {
+      if value != "" && !value.startsWith("@") {
+        value = "@" + value
+      }
+      openTag = setLayoutAttr(openTag, "id", value)
+    } else if key == "value" || key == "text" ||
+              key == "content" || key == "label" {
+      textValue = value
+      hasText = true
+    } else {
+      openTag = setLayoutAttr(openTag, key, value)
+    }
+    i = i + 1
+  }
+
+  if !hasText || openTag.trim().endsWith("/>") {
+    return html.slice(0, start) + openTag + html.slice(end + 1, html.length)
+  }
+
+  tagName = layoutTagName(openTag)
+  close = matchClose(html, tagName, end + 1)
+  if close < 0 {
+    return html.slice(0, start) + openTag + html.slice(end + 1, html.length)
+  }
+  return html.slice(0, start) + openTag + textValue + html.slice(close, html.length)
+}
+
+layoutComponentPath(name, base) {
+  n = name
+  if n == "" { return "" }
+  low = strings.lower(n)
+  candidates = []
+  if low.endsWith(".rpx") || low.endsWith(".html") {
+    candidates.push(n)
+  } else {
+    candidates.push("res/components/" + n + ".rpx")
+    candidates.push("res/" + n + ".rpx")
+    candidates.push(n + ".rpx")
+    candidates.push("res/components/" + n + ".html")
+    candidates.push("res/" + n + ".html")
+  }
+  i = 0
+  while i < candidates.length {
+    cand = base + "/" + candidates[i]
+    if fs.exists(cand) {
+      return cand
+    }
+    i = i + 1
+  }
+  return ""
+}
+
+/* `button` → file res/components/button.rpx; `button#abc` adalah sugar
+ * untuk `{ button: { id: "@abc" } }`. Object props dirender sebagai slot
+ * template lalu diterapkan ke elemen akar (id/atribut/teks). */
+layoutComponentHtml(spec, props, base) {
+  name = spec
+  idSuffix = ""
+  hash = name.indexOf("#")
+  if hash >= 0 {
+    idSuffix = name.slice(hash + 1, name.length)
+    name = name.slice(0, hash)
+  }
+  if idSuffix != "" && !props.has("id") {
+    if idSuffix.startsWith("@") {
+      props.set("id", idSuffix)
+    } else {
+      props.set("id", "@" + idSuffix)
+    }
+  }
+
+  path = layoutComponentPath(name, base)
+  html = ""
+  if path == "" {
+    if id.has(name) {
+      el = id.get(name)
+      if type(el.html) == "string" {
+        html = el.html
+      }
+    }
+    if html == "" {
+      print("view: komponen tidak ditemukan: " + name)
+      return ""
+    }
+  } else {
+    html = resolveImages(expandIncludes(fs.read(path), 0))
+  }
+
+  if layoutKeys(props).length > 0 {
+    html = renderHtmlNative(html, props)
+    html = applyLayoutProps(html, props)
+  }
+  return html
+}
+
+layoutProps(raw) {
+  props = new Object()
+  v = raw.trim()
+  if v.startsWith("{") && v.endsWith("}") {
+    pairs = layoutPairs(v.slice(1, v.length - 1))
+    i = 0
+    while i < pairs.length {
+      props.set(pairs[i].key, unquoteLayout(pairs[i].value))
+      i = i + 1
+    }
+  }
+  return props
+}
+
+layoutComponentList(raw, base) {
+  items = layoutList(raw)
+  out = ""
+  i = 0
+  while i < items.length {
+    p = items[i].trim()
+    if p.startsWith("{") && p.endsWith("}") {
+      pairs = layoutPairs(p.slice(1, p.length - 1))
+      j = 0
+      while j < pairs.length {
+        out = out + layoutComponentHtml(pairs[j].key, layoutProps(pairs[j].value), base) + "\n"
+        j = j + 1
+      }
+    } else {
+      out = out + layoutComponentHtml(unquoteLayout(p), new Object(), base) + "\n"
+    }
+    i = i + 1
+  }
+  return out
+}
+
+/* Posisi [awal, akhir] tag shorthand yang benar-benar self-closing. */
+findLayoutShorthand(text) {
+  pos = 0
+  while pos < text.length {
+    a = text.indexOf("<Layout", pos)
+    b = text.indexOf("<layout", pos)
+    start = -1
+    if a >= 0 && (b < 0 || a < b) {
+      start = a
+    } else if b >= 0 {
+      start = b
+    }
+    if start < 0 { return [-1, -1] }
+    nxt = text.slice(start + 7, start + 8)
+    if nxt == " " || nxt == "\n" || nxt == "\t" || nxt == "\r" ||
+       nxt == "/" || nxt == ">" {
+      end = findLayoutTagEnd(text, start)
+      if end < 0 { return [-1, -1] }
+      tag = text.slice(start, end + 1)
+      if tag.trim().endsWith("/>") {
+        return [start, end]
+      }
+      pos = end + 1
+    } else {
+      pos = start + 7
+    }
+  }
+  return [-1, -1]
+}
+
+/* --- favicon="…" pada <Layout/> ---------------------------------------
+ *
+ * Nilai favicon boleh berupa URL biasa, data URI, atau pasangan atribut
+ * `key:value` dipisah koma:
+ *
+ *   favicon="/favicon.ico"
+ *   favicon="data:,"                              // favicon kosong
+ *   favicon="data:image/svg+xml,…"
+ *   favicon="href:data:image/svg+xml,…,"          // koma data URI utuh
+ *   favicon="rel:icon, type:image/png, href:/icon.png"
+ *
+ * Hasilnya satu tag <link> di <head>. Koma di dalam data URI BUKAN
+ * pemisah: pemisah hanya koma yang diikuti `nama-atribut:` yang dikenal.
+ */
+
+faviconAttrName(name) {
+  n = strings.lower(name.trim())
+  return n == "rel" || n == "href" || n == "type" || n == "sizes" ||
+    n == "media" || n == "as" || n == "hreflang" || n == "crossorigin" ||
+    n == "color" || n == "title"
+}
+
+faviconEscape(value) {
+  out = strings.replaceAll(value, "&", "&amp;")
+  out = strings.replaceAll(out, "\"", "&quot;")
+  out = strings.replaceAll(out, "<", "&lt;")
+  out = strings.replaceAll(out, ">", "&gt;")
+  return out
+}
+
+faviconPairEnd(text, from) {
+  i = from
+  while i < text.length {
+    if text[i] == "," {
+      j = i + 1
+      while j < text.length && isLayoutSpace(text[j]) { j = j + 1 }
+      k = j
+      while k < text.length && text[k] != ":" && text[k] != "," &&
+            !isLayoutSpace(text[k]) {
+        k = k + 1
+      }
+      if k > j && k < text.length && text[k] == ":" &&
+         faviconAttrName(text.slice(j, k)) {
+        return i
+      }
+    }
+    i = i + 1
+  }
+  return -1
+}
+
+faviconLink(raw) {
+  text = unquoteLayout(raw).trim()
+  if text == "" { return "" }
+  if text.startsWith("<") { return text + "\n" }
+
+  lower = strings.lower(text)
+  plain = lower.startsWith("http://") || lower.startsWith("https://") ||
+    lower.startsWith("data:") || text.startsWith("/") || text.startsWith("./") ||
+    text.startsWith("../") || text.indexOf(":") < 0
+  if plain {
+    return "<link rel=\"icon\" href=\"" + faviconEscape(text) + "\">\n"
+  }
+
+  attrs = ""
+  hasRel = false
+  count = 0
+  rest = text
+  while rest.length > 0 {
+    colon = rest.indexOf(":")
+    if colon <= 0 { break }
+    key = rest.slice(0, colon).trim()
+    if !faviconAttrName(key) { break }
+    end = faviconPairEnd(rest, colon + 1)
+    value = ""
+    if end < 0 {
+      value = rest.slice(colon + 1, rest.length).trim()
+      rest = ""
+    } else {
+      value = rest.slice(colon + 1, end).trim()
+      rest = rest.slice(end + 1, rest.length)
+    }
+    if key == "rel" { hasRel = true }
+    attrs = attrs + " " + strings.lower(key) + "=\"" + faviconEscape(value) + "\""
+    count = count + 1
+  }
+  if count == 0 {
+    return "<link rel=\"icon\" href=\"" + faviconEscape(text) + "\">\n"
+  }
+  if !hasRel { attrs = " rel=\"icon\"" + attrs }
+  return "<link" + attrs + ">\n"
+}
+
+expandLayoutTag(tag, base) {
+  attrs = parseLayoutAttrs(tag)
+  keys = layoutKeys(attrs)
+  htmlAttrs = ""
+  idValue = ""
+  i = 0
+  while i < keys.length {
+    key = keys[i]
+    value = attrs.get(key)
+    if key == "id" {
+      idValue = value
+    } else if key != "components" && key != "styles" && key != "meta" &&
+              key != "title" && key != "favicon" {
+      htmlAttrs = htmlAttrs + " " + key + "=\"" + value + "\""
+    }
+    i = i + 1
+  }
+  if idValue == "" {
+    idValue = "@layout"
+  } else if !idValue.startsWith("@") {
+    idValue = "@" + idValue
+  }
+  htmlAttrs = " id=\"" + idValue + "\"" + htmlAttrs
+
+  head = ""
+  if attrs.has("meta") {
+    head = head + layoutImportList(attrs.get("meta"), base, "meta")
+  }
+  if attrs.has("styles") {
+    head = head + layoutImportList(attrs.get("styles"), base, "style")
+  }
+  if attrs.has("favicon") {
+    head = head + faviconLink(attrs.get("favicon"))
+  }
+  if attrs.has("title") {
+    head = head + "<title>" + attrs.get("title") + "</title>\n"
+  }
+
+  /* Rupa menginterpolasi `{…}` di string literal, jadi brace slot
+   * dirakit dari potongan satu karakter. */
+  open3 = "{" + "{" + "{"
+  close3 = "}" + "}" + "}"
+  contentSlot = open3 + "content" + close3
+  scriptsSlot = open3 + "scripts" + close3
+
+  body = ""
+  if attrs.has("components") {
+    body = body + layoutComponentList(attrs.get("components"), base)
+  }
+  if body.indexOf(contentSlot) < 0 {
+    body = body + contentSlot + "\n"
+  }
+  if body.indexOf(scriptsSlot) < 0 {
+    body = body + scriptsSlot + "\n"
+  }
+
+  return "<!doctype html>\n<html" + htmlAttrs + ">\n<head>\n" + head +
+    "</head>\n<body>\n" + body + "</body>\n</html>"
+}
+
+/* Perluas semua <Layout … />. `base` = folder project (berisi res/ dan
+ * styles/); null → spec.root atau direktori kerja. */
+expandLayouts(html, base) {
+  if html.indexOf("<Layout") < 0 && html.indexOf("<layout") < 0 {
+    return html
+  }
+  root = base
+  if type(root) != "string" || root == "" {
+    if type(projectRoot) == "string" && projectRoot != "" {
+      root = projectRoot
+    } else {
+      root = "."
+    }
+  }
+  out = ""
+  rest = html
+  while true {
+    span = findLayoutShorthand(rest)
+    start = span[0]
+    if start < 0 {
+      return out + rest
+    }
+    end = span[1]
+    out = out + rest.slice(0, start)
+    out = out + expandLayoutTag(rest.slice(start, end + 1), root)
+    rest = rest.slice(end + 1, rest.length)
+  }
+}
+
+/* API untuk test/pemakaian langsung. */
+pub expandLayout(source, base) {
+  return expandLayouts(source, base)
+}
+
+/* Scan folder secara rekursif: semua *.rpx dipindai ke ids, dan saat
+ * engine = markdown, semua *.md dirender ke `pages`.
+ * `files` menyimpan peta marker per path (r.file). */
+scanDir(dir, rel, ids, files, pages, engine) {
+  all = []
+  list = os.listdir(dir)
+  fi = 0
+  while fi < list.length {
+    fname = list[fi]
+    full = dir + "/" + fname
+    rpath = rel + "/" + fname
+    if fs.isDir(full) {
+      sub = scanDir(full, rpath, ids, files, pages, engine)
+      k = 0
+      while k < sub.length {
+        all.push(sub[k])
+        k = k + 1
+      }
+    } else {
+      if fname.endsWith(".rpx") {
+        html = expandLayouts(resolveImages(expandIncludes(fs.read(full), 0)), projectRoot)
+        local = new Object()
+        found = scanHtml(html, ids, local, rpath)
+        files.set(rpath, local)
+        k = 0
+        while k < found.length {
+          all.push(found[k])
+          k = k + 1
+        }
+      } else if engine == "markdown" && fname.endsWith(".md") {
+        md = stripFrontmatter(fs.read(full))
+        html = cleanLinks(resolveImages(markdown.render(md)))
+        local = new Object()
+        found = scanHtml(html, ids, local, rpath)
+        files.set(rpath, local)
+        page = new Object()
+        page.set("source", rpath)
+        page.set("title", pageTitle(md))
+        page.set("body", html)
+        page.set("html", html)
+        pages.set(pageKey(rpath), page)
+        k = 0
+        while k < found.length {
+          all.push(found[k])
+          k = k + 1
+        }
+      }
+    }
+    fi = fi + 1
+  }
+  return all
+}
+
+/* Internal (di luar rupa go): muat satu file relatif ke engine. */
+load(relative) {
+  full = localRoot + relative
+  if !fs.exists(full) {
+    return { ok: false, error: "template not found: " + full }
+  }
+  html = expandLayouts(resolveImages(expandIncludes(fs.read(full), 0)), projectRoot)
+  ids = new Object()
+  local = new Object()
+  found = scanHtml(html, ids, local, relative)
+  buildChildren(found)
+  return { ok: true, ids: ids, file: local }
+}
+
+/* Scan potongan HTML langsung (dipakai renderHtml dan test).
+ * Hot path ini didelegasikan ke native supaya tidak menumpuk alokasi
+ * arena GC saat dipanggil berulang. */
+pub parse(html) {
+  src = expandLayouts(resolveImages(html), projectRoot)
+  return parseNative(src)
+}
+
+/* --- engine view dari .spec: default "rpx", markdown bila ditulis --- */
+viewEngine = "rpx"
+if type(spec.view) == "object" {
+  ve = spec.view.engine
+  if type(ve) == "string" && ve != "" {
+    viewEngine = ve
+  }
+} else if type(spec.viewEngine) == "string" && spec.viewEngine != "" {
+  viewEngine = spec.viewEngine
+}
+
+/* --- auto-scan: .rpx selalu; .md saat view.engine = markdown --- */
+id = new Object()
+byFile = new Object()
+pub pages = new Object()
+if type(projectRoot) == "string" {
+  resDir = projectRoot + "/res"
+  if fs.exists(resDir) {
+    order = scanDir(resDir, "res", id, byFile, pages, viewEngine)
+    buildChildren(order)
+  }
+}
+
+/* --- meta.rpx: definisi meta global yang otomatis diterjemahkan --- */
+metaSource = ""
+if type(projectRoot) == "string" {
+  metaPath = projectRoot + "/res/meta.rpx"
+  if fs.exists(metaPath) {
+    metaSource = fs.read(metaPath)
+  }
+}
+pub meta = metaBuilder.build(metaSource)
+
+/* Marker milik satu file: r.file("res/pages/landing.rpx"). */
+pub file(path) {
+  key = path
+  if key.startsWith("/") {
+    key = key.slice(1, key.length)
+  }
+  if !key.startsWith("res/") {
+    key = "res/" + key
+  }
+  if !byFile.has(key) {
+    return new Object()
+  }
+  return byFile.get(key)
+}
+
+/* Lookup marker berdasarkan nama (dinamis). */
+pub find(name) {
+  return id.get(name)
+}
+
+/* Lookup halaman markdown (view.engine = markdown).
+ *
+ *   page("/")                    -> res/index.md
+ *   page("/guide/getting-started") -> res/guide/getting-started.md
+ *   page("/syntax/")             -> res/syntax/index.md
+ *   page("/syntax/import.md")    -> res/syntax/import.md
+ *
+ * Object hasil: { source, title, body, html }. Object kosong bila tidak
+ * ada — pemanggil bisa cek `type(p.body) == "string"`. */
+pub page(name) {
+  key = name
+  if type(key) != "string" {
+    return new Object()
+  }
+  q = key.indexOf("?")
+  if q >= 0 {
+    key = key.slice(0, q)
+  }
+  if key.startsWith("/") {
+    key = key.slice(1, key.length)
+  }
+  if key.startsWith("res/") {
+    key = key.slice(4, key.length)
+  }
+  if key.endsWith(".md") {
+    key = key.slice(0, key.length - 3)
+  }
+  if key == "" {
+    key = "index"
+  }
+  if key.endsWith("/") {
+    key = key + "index"
+  }
+
+  if pages.has(key) {
+    return pages.get(key)
+  }
+  idx = key + "/index"
+  if pages.has(idx) {
+    return pages.get(idx)
+  }
+  if key.endsWith("/index") {
+    base = key.slice(0, key.length - 6)
+    if pages.has(base) {
+      return pages.get(base)
+    }
+  }
+  return new Object()
+}

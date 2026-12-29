@@ -20,7 +20,7 @@ lib
 .env.local
 
 # Node modules
-rupadocs/node_modules
+docs/node_modules
 package-lock.json
 
 # Design, maps, problems, todos for internal usage

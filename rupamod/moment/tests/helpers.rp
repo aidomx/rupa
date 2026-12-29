@@ -1,0 +1,50 @@
+// Test helper package index.rp (jalankan: rupa exec tests/helpers.rp)
+
+import datetime from rupa
+import Moment, ref, create, getMoment, getTimeAgo, getBirthday, getExpired, getSchedule, getCountdown from ../index
+
+HOUR = 3600000
+DAY = 86400000
+YEAR = 31536000000
+
+past2h = datetime.nowMs() - 2 * HOUR
+past5d = datetime.nowMs() - 5 * DAY
+past10y = datetime.nowMs() - 10 * YEAR
+future5d = datetime.nowMs() + 5 * DAY
+future30m = datetime.nowMs() + 30 * 60000
+past5s = datetime.nowMs() - 5000
+
+// ref / create.
+r = ref({ datetime: past2h, language: "id-ID" }, true)
+assertEq(r.isDebug, true)
+assertEq(r.timeAgo(""), "2 jam yang lalu")
+assertEq(create({ datetime: past2h, language: "en-US" }).timeAgo(""), "2 hour ago")
+
+// Class tetap tersedia dari package index.
+cls = new Moment({ datetime: past2h, language: "en-US" })
+assertEq(cls.timeAgo("timeAgo"), "2 hour ago")
+
+// getMoment / getTimeAgo / getBirthday.
+optsId = { datetime: past2h, language: "id-ID" }
+optsEn = { datetime: past2h, language: "en-US" }
+assertEq(getMoment(optsId, "timeAgo"), "2 jam yang lalu")
+assertEq(getMoment(optsId, ""), "2 jam yang lalu")
+assertEq(getMoment(optsEn, "timeAgo"), "2 hour ago")
+assertEq(getTimeAgo(optsId), "2 jam yang lalu")
+assertEq(getBirthday({ datetime: past10y, language: "id-ID" }), "10 tahun")
+
+// getExpired / getSchedule.
+assertEq(getExpired({ datetime: past5d, language: "id-ID" }), true)
+assertEq(getExpired({ datetime: future5d, language: "id-ID" }), false)
+assertEq(getSchedule({ datetime: past5s, language: "id-ID" }), true)
+assertEq(getSchedule({ datetime: future30m, language: "id-ID" }), false)
+
+// getCountdown.
+target = datetime.nowMs() + 65000
+cd = getCountdown({ datetime: target, language: "id-ID" })
+assert(cd.distance > 0)
+assertEq(cd.day, 0)
+assertEq(cd.minute, 1)
+assert(cd.second >= 0 && cd.second < 60)
+
+print("helpers: all assertions passed")

@@ -1,0 +1,601 @@
+import json, strings from rupa
+import fs, spec from rupa
+import resources as r, renderAll, renderDocument from rupa.view
+
+/**
+ * app/main.rp — halaman dokumentasi Rupa (view.engine = markdown).
+ *
+ * File ini hanya menyediakan DATA dan ALUR: daftar halaman untuk sidebar,
+ * judul, pager, dan status HTTP. Markup ada di res/components/, style di
+ * styles/global.css.
+ *
+ * Isi dokumen sudah dirender modul markdown oleh resources (res/**.md),
+ * jadi page() tinggal memasukkan HTML itu ke slot `body`.
+ */
+
+/* --- Navigasi: grup tetap + halaman terurut dari resources.pages --- */
+
+const GROUP_ORDER = ["", "guide", "syntax", "grammar", "modules"]
+
+/* Label grup di sidebar. */
+groupLabel(grp) {
+  if grp == "" { return "Umum" }
+  if grp == "guide" { return "Panduan" }
+  if grp == "syntax" { return "Syntax" }
+  if grp == "grammar" { return "Grammar" }
+  if grp == "modules" { return "Modules" }
+  return grp
+}
+
+/* Grup sebuah key: "modules/syntax/fs" → "modules", "about" → "".
+ * Halaman index folder (res/syntax/index.md → "syntax") tetap masuk
+ * grupnya sendiri, bukan grup Umum. */
+groupOf(key) {
+  i = key.indexOf("/")
+  if i < 0 {
+    if key == "guide" { return key }
+    if key == "syntax" { return key }
+    if key == "grammar" { return key }
+    if key == "modules" { return key }
+    return ""
+  }
+  return key.slice(0, i)
+}
+
+/* Judul halaman dari pages (fallback: key itu sendiri). */
+titleOf(key) {
+  if !r.pages.has(key) {
+    return key
+  }
+  return r.pages.get(key).title
+}
+
+/* key → URL bersih. Halaman index berakhir "/" agar link relatif di
+ * dalam dokumen tetap di folder yang benar. `rupa go build` meng-crawl
+ * URL ini dari serve.rp, jadi URL dev dan hasil build tidak berbeda. */
+pub hrefFor(key) {
+  if key == "index" {
+    return "/"
+  }
+  if r.pages.has(key) && r.pages.get(key).source.endsWith("/index.md") {
+    return "/" + key + "/"
+  }
+  if key.endsWith("/index") {
+    return "/" + key.slice(0, key.length - 6) + "/"
+  }
+  return "/" + key
+}
+
+/* Susun sidebar sekali: [{ group, label, items: [{ key, title }] }]. */
+buildNav() {
+  keys = json.keys(r.pages).sort()
+  out = []
+  g = 0
+  while g < GROUP_ORDER.length {
+    grp = GROUP_ORDER[g]
+    items = []
+    if grp == "" && r.pages.has("index") {
+      items.push({ key: "index", title: titleOf("index") })
+    }
+    i = 0
+    while i < keys.length {
+      key = keys[i]
+      if !key.startsWith("__") && key != "index" && groupOf(key) == grp {
+        items.push({ key: key, title: titleOf(key) })
+      }
+      i = i + 1
+    }
+    if items.length > 0 {
+      out.push({ group: grp, label: groupLabel(grp), items: items })
+    }
+    g = g + 1
+  }
+  return out
+}
+
+const NAV = buildNav()
+
+/* Datar untuk `repeat="navItems"`: label hanya di item pertama tiap grup,
+ * `cls` berisi "active" untuk halaman yang sedang dibuka. */
+navItems(activeKey) {
+  out = []
+  g = 0
+  while g < NAV.length {
+    grp = NAV[g]
+    i = 0
+    while i < grp.items.length {
+      it = grp.items[i]
+      lbl = ""
+      if i == 0 {
+        lbl = grp.label
+      }
+      cls = ""
+      active = false
+      if it.key == activeKey {
+        cls = "active"
+        active = true
+      }
+      out.push({
+        label: lbl,
+        href: hrefFor(it.key),
+        title: it.title,
+        cls: cls,
+        active: active
+      })
+      i = i + 1
+    }
+    g = g + 1
+  }
+  return out
+}
+
+/* Posisi { group, index } key di NAV; {-1,-1} bila tidak ada. */
+navPos(key) {
+  i = 0
+  while i < NAV.length {
+    items = NAV[i].items
+    j = 0
+    while j < items.length {
+      if items[j].key == key {
+        return { group: i, index: j }
+      }
+      j = j + 1
+    }
+    i = i + 1
+  }
+  return { group: -1, index: -1 }
+}
+
+/* Halaman tetangga (delta -1 / +1), pindah grup bila perlu. */
+neighborOf(key, delta) {
+  pos = navPos(key)
+  if pos.group < 0 {
+    return null
+  }
+  g = pos.group
+  i = pos.index + delta
+  while g >= 0 && g < NAV.length {
+    items = NAV[g].items
+    if i >= 0 && i < items.length {
+      return items[i]
+    }
+    g = g + delta
+    if g < 0 {
+      return null
+    }
+    if g >= NAV.length {
+      return null
+    }
+    if delta > 0 {
+      i = 0
+    } else {
+      i = NAV[g].items.length - 1
+    }
+  }
+  return null
+}
+
+/* Key sidebar dari path sumber halaman: res/syntax/index.md → "syntax". */
+activeKeyOf(source) {
+  key = source
+  if key.startsWith("res/") {
+    key = key.slice(4, key.length)
+  }
+  if key.endsWith(".md") {
+    key = key.slice(0, key.length - 3)
+  }
+  if key != "index" && key.endsWith("/index") {
+    key = key.slice(0, key.length - 6)
+  }
+  return key
+}
+
+/* --- Schema.org JSON-LD -------------------------------------------------
+ * Situs ini juga dibaca agen AI, jadi setiap halaman membawa graf yang
+ * sama (Organization, WebSite, SoftwareSourceCode, BreadcrumbList, dan
+ * ItemList semua halaman) plus satu node halaman (TechArticle untuk
+ * dokumen, CollectionPage untuk index). URL selalu absolut ke situs
+ * produksi supaya @id stabil antara build lokal dan GitHub Pages.
+ */
+
+const SITE_ROOT = "https://aidomx.github.io/rupadocs"
+const REPO_URL = "https://github.com/aidomx/rupa"
+const ORG_ID = SITE_ROOT + "/#organization"
+const SITE_ID = SITE_ROOT + "/#website"
+const SOFTWARE_ID = SITE_ROOT + "/#software"
+const DOC_LIST_ID = SITE_ROOT + "/#documentation"
+const LICENSE_URL = REPO_URL + "/blob/dev/LICENSE"
+
+const SITE_DESCRIPTION = "Dokumentasi bahasa pemrograman Rupa: syntax, grammar, modul bawaan, dan struktur proyek."
+
+/* URL absolut untuk key halaman. Selalu memakai origin produksi, bukan
+ * base build, karena @id/URL schema tidak boleh berubah antar-lingkungan.
+ * GitHub Pages melayani setiap halaman sebagai direktori, jadi URL final
+ * selalu berakhiran "/" (tanpa slash akan 301). */
+pub absUrl(key) {
+  href = hrefFor(key)
+  url = SITE_ROOT + href
+  if !url.endsWith("/") {
+    url = url + "/"
+  }
+  return url
+}
+
+/* Index halaman = beranda atau `.../index.md`. */
+isIndexPage(key) {
+  if key == "index" {
+    return true
+  }
+  if !r.pages.has(key) {
+    return false
+  }
+  return r.pages.get(key).source.endsWith("/index.md")
+}
+
+/* Halaman index sebuah grup (untuk BreadcrumbList). `modules` memakai
+ * `modules/syntax` karena `modules/index.md` tidak ada. */
+groupIndexKey(grp) {
+  if grp == "" {
+    return ""
+  }
+  if grp == "modules" {
+    if r.pages.has("modules/syntax") {
+      return "modules/syntax"
+    }
+    return ""
+  }
+  if r.pages.has(grp) {
+    return grp
+  }
+  return ""
+}
+
+/* Teks polos dari HTML: buang tag, rapikan entitas dan spasi. */
+plainText(html) {
+  out = ""
+  skip = false
+  i = 0
+  while i < html.length {
+    c = html[i]
+    if c == "<" {
+      skip = true
+    } else if c == ">" {
+      skip = false
+    } else if !skip {
+      out = out + c
+    }
+    i = i + 1
+  }
+  out = strings.replaceAll(out, "&amp;", "&")
+  out = strings.replaceAll(out, "&quot;", "\"")
+  out = strings.replaceAll(out, "&#39;", "'")
+  out = strings.replaceAll(out, "&lt;", "<")
+  out = strings.replaceAll(out, "&gt;", ">")
+  out = strings.replaceAll(out, "\n", " ")
+  return out.trim()
+}
+
+/* Ringkasan halaman dari paragraf pertama markdown (maks ~200 huruf). */
+summaryOf(html) {
+  start = html.indexOf("<p>")
+  if start < 0 {
+    return SITE_DESCRIPTION
+  }
+  end = html.indexOf("</p>", start)
+  if end < 0 {
+    return SITE_DESCRIPTION
+  }
+  text = plainText(html.slice(start + 3, end))
+  if text.length > 200 {
+    cut = text.slice(0, 200)
+    i = cut.length - 1
+    while i > 120 && cut[i] != " " {
+      i = i - 1
+    }
+    if i > 120 {
+      cut = cut.slice(0, i)
+    }
+    text = cut + "…"
+  }
+  if text == "" {
+    return SITE_DESCRIPTION
+  }
+  return text
+}
+
+/* ItemList seluruh halaman — peta navigasi untuk agen AI. */
+docsItemList() {
+  items = []
+  g = 0
+  while g < NAV.length {
+    i = 0
+    while i < NAV[g].items.length {
+      it = NAV[g].items[i]
+      items.push({
+        "@type": "ListItem",
+        position: items.length + 1,
+        name: it.title,
+        url: absUrl(it.key)
+      })
+      i = i + 1
+    }
+    g = g + 1
+  }
+  return items
+}
+
+/* Daftar dokumen tetap selama proses hidup — susun sekali. */
+const DOC_ITEMS = docsItemList()
+
+/* robots.txt — crawler boleh menyisir seluruh situs dan menemukan
+ * sitemap. Catatan: Google membaca robots.txt di akar origin
+ * (aidomx.github.io), tetapi file ini tetap berguna untuk crawler yang
+ * mengikuti konvensi subpath / sebagai dokumentasi. */
+pub robots() {
+  return "User-agent: *\nAllow: /\n\nSitemap: " + SITE_ROOT + "/sitemap.xml\n"
+}
+
+/* sitemap.xml — semua halaman di NAV dengan URL kanonik absolut. */
+pub sitemap() {
+  out = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+  out = out + "<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n"
+  g = 0
+  while g < NAV.length {
+    i = 0
+    while i < NAV[g].items.length {
+      it = NAV[g].items[i]
+      out = out + "  <url><loc>" + absUrl(it.key) + "</loc></url>\n"
+      i = i + 1
+    }
+    g = g + 1
+  }
+  out = out + "</urlset>\n"
+  return out
+}
+
+breadcrumbOf(title, key) {
+  items = [{
+    "@type": "ListItem",
+    position: 1,
+    name: "Beranda",
+    item: SITE_ROOT + "/"
+  }]
+  if key == "index" {
+    return items
+  }
+  grp = groupOf(key)
+  grpKey = groupIndexKey(grp)
+  if grpKey != "" && grpKey != key {
+    items.push({
+      "@type": "ListItem",
+      position: items.length + 1,
+      name: groupLabel(grp),
+      item: absUrl(grpKey)
+    })
+  }
+  items.push({
+    "@type": "ListItem",
+    position: items.length + 1,
+    name: title,
+    item: absUrl(key)
+  })
+  return items
+}
+
+/* Graf lengkap untuk satu halaman; key "" (404) tidak diberi schema. */
+schemaFor(title, key, html) {
+  if key == "" {
+    return ""
+  }
+
+  pageUrl = absUrl(key)
+  grp = groupOf(key)
+  description = summaryOf(html)
+  isIndex = isIndexPage(key)
+
+  pageNode = {
+    "@type": isIndex ? "CollectionPage" : "WebPage",
+    "@id": pageUrl + "#webpage",
+    "url": pageUrl,
+    "name": title,
+    "description": description,
+    "inLanguage": "id",
+    "isPartOf": { "@id": SITE_ID },
+    "breadcrumb": { "@id": pageUrl + "#breadcrumb" },
+    "publisher": { "@id": ORG_ID },
+    "about": { "@id": SOFTWARE_ID }
+  }
+  if isIndex {
+    pageNode.set("mainEntity", { "@id": DOC_LIST_ID })
+  }
+
+  graph = [
+    {
+      "@type": "Organization",
+      "@id": ORG_ID,
+      "name": "Rupa",
+      "url": REPO_URL,
+      "sameAs": [REPO_URL]
+    },
+    {
+      "@type": "WebSite",
+      "@id": SITE_ID,
+      "url": SITE_ROOT + "/",
+      "name": "Dokumentasi Rupa",
+      "alternateName": "Rupa Docs",
+      "description": SITE_DESCRIPTION,
+      "inLanguage": "id",
+      "publisher": { "@id": ORG_ID },
+      "about": { "@id": SOFTWARE_ID }
+    },
+    {
+      "@type": "SoftwareSourceCode",
+      "@id": SOFTWARE_ID,
+      "name": "Rupa",
+      "alternateName": "Rupa Programming Language",
+      "codeRepository": REPO_URL,
+      "license": LICENSE_URL,
+      "programmingLanguage": { "@type": "ComputerLanguage", "name": "Rupa" },
+      "runtimePlatform": "Linux, macOS, Windows",
+      "keywords": ["Rupa", "bahasa pemrograman", "pemrograman"]
+    },
+    pageNode,
+    {
+      "@type": "BreadcrumbList",
+      "@id": pageUrl + "#breadcrumb",
+      "itemListElement": breadcrumbOf(title, key)
+    },
+    {
+      "@type": "ItemList",
+      "@id": DOC_LIST_ID,
+      "name": "Indeks dokumentasi Rupa",
+      "numberOfItems": DOC_ITEMS.length,
+      "itemListOrder": "https://schema.org/ItemListOrderAscending",
+      "itemListElement": DOC_ITEMS
+    }
+  ]
+
+  if !isIndex {
+    graph.push({
+      "@type": "TechArticle",
+      "@id": pageUrl + "#article",
+      "headline": title,
+      "name": title,
+      "description": description,
+      "url": pageUrl,
+      "mainEntityOfPage": { "@id": pageUrl + "#webpage" },
+      "isPartOf": { "@id": SITE_ID },
+      "publisher": { "@id": ORG_ID },
+      "author": { "@id": ORG_ID },
+      "inLanguage": "id",
+      "about": { "@id": SOFTWARE_ID },
+      "articleSection": groupLabel(grp),
+      "keywords": ["Rupa", "dokumentasi", "bahasa pemrograman", groupLabel(grp)]
+    })
+  }
+
+  payload = { "@context": "https://schema.org", "@graph": graph }
+  encoded = json.stringify(payload)
+  /* `</script>` di dalam JSON akan menutup tag; amankan semua `</`. */
+  encoded = strings.replaceAll(encoded, "</", "<\\/")
+  return "<script type=\"application/ld+json\">" + encoded + "</script>"
+}
+
+/* --- CSS inline ---------------------------------------------------------
+ * Stylesheet di-inline agar FCP tidak menunggu request aset CSS terpisah.
+ * Dibaca per request supaya perubahan CSS langsung terlihat di dev.
+ */
+stylesheet() {
+  rootDir = spec.root
+  if rootDir == null || rootDir == "" {
+    rootDir = "."
+  }
+  path = rootDir + "/styles/global.css"
+  if fs.exists(path) {
+    return "<style>" + fs.read(path) + "</style>"
+  }
+  /* Fallback bila file hilang: tetap pakai stylesheet eksternal. */
+  return "<link rel=\"stylesheet\" href=\"/styles/global.css\">"
+}
+
+/* Slot layout: judul, isi markdown, sidebar, pager, schema, dan CSS. */
+pageSlots(title, body, key) {
+  prev = neighborOf(key, -1)
+  next = neighborOf(key, 1)
+  prevTitle = ""
+  prevHref = ""
+  nextTitle = ""
+  nextHref = ""
+  if type(prev) == "object" {
+    prevTitle = prev.title
+    prevHref = hrefFor(prev.key)
+  }
+  if type(next) == "object" {
+    nextTitle = next.title
+    nextHref = hrefFor(next.key)
+  }
+  description = SITE_DESCRIPTION
+  seoLinks = ""
+  if key != "" {
+    description = summaryOf(body)
+    url = absUrl(key)
+    seoLinks = "<link rel=\"canonical\" href=\"" + url + "\">\n" +
+      "  <meta property=\"og:url\" content=\"" + url + "\">"
+  }
+  contentClass = ""
+  docClass = ""
+  pageClass = ""
+  if key == "index" {
+    contentClass = "LandingContent"
+    docClass = "LandingDoc"
+    pageClass = "LandingPage"
+  }
+  return {
+    title: title,
+    body: body,
+    description: description,
+    seoLinks: seoLinks,
+    robots: key == "" ? "noindex" : "index,follow",
+    navItems: navItems(key),
+    contentClass: contentClass,
+    docClass: docClass,
+    pageClass: pageClass,
+    prevTitle: prevTitle,
+    prevHref: prevHref,
+    nextTitle: nextTitle,
+    nextHref: nextHref,
+    schema: schemaFor(title, key, body),
+    styles: stylesheet()
+  }
+}
+
+/* Hasil satu request: { status, location, body }. Dikembalikan sebagai
+ * object karena server yang menerapkannya ke response. */
+pub page(path) {
+  q = path.indexOf("?")
+  if q >= 0 {
+    path = path.slice(0, q)
+  }
+
+  /* Path pencarian: boleh berekstensi, boleh berslash penutup. */
+  lookup = path
+  if lookup.endsWith(".html") {
+    lookup = lookup.slice(0, lookup.length - 5)
+  } else if lookup.endsWith(".md") {
+    lookup = lookup.slice(0, lookup.length - 3)
+  }
+  while lookup.length > 1 && lookup.endsWith("/") {
+    lookup = lookup.slice(0, lookup.length - 1)
+  }
+
+  doc = r.page(lookup)
+  if type(doc.body) != "string" {
+    missing = renderAll(r.id.notfound, { path: path })
+    /* renderDocument menambahkan <!doctype html> — layout.rpx hanya
+     * mendefinisikan elemen <html>, jadi renderAll tidak cukup. */
+    body = renderDocument(r.id.document, pageSlots("Halaman tidak ditemukan", missing, ""))
+    return { status: 404, location: "", body: body }
+  }
+
+  key = activeKeyOf(doc.source)
+
+  /* Satu URL kanonik per halaman: direktori berakhir "/" (link relatif
+   * di dalam dokumen butuh itu), halaman biasa tanpa ekstensi. */
+  canonical = hrefFor(key)
+  if path != canonical {
+    return { status: 301, location: canonical, body: "" }
+  }
+
+  title = doc.title
+  body = doc.body
+  if key == "index" {
+    title = "Dokumentasi"
+    body = renderAll(r.id.landing, {})
+  }
+  return {
+    status: 200,
+    location: "",
+    body: renderDocument(r.id.document, pageSlots(title, body, key))
+  }
+}
+

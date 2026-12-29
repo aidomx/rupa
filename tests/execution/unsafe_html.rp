@@ -1,6 +1,6 @@
 // Pragma @unsafe:html: literal HTML mentah + render() berisi HTML.
 // File tanpa pragma ditolak dengan UnsafeHtmlError (lihat
-// rupadocs/res/syntax/view.md); kasus itu tidak diuji di sini karena
+// docs/res/syntax/view.md); kasus itu tidak diuji di sini karena
 // helper test belum punya assert error.
 @unsafe:html
 import resources as r, render from rupa.view

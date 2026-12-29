@@ -1,0 +1,433 @@
+// Adapter WASM untuk `rupa.dom`.
+//
+// Compiler WASM memilih file ini saat melihat `import dom from rupa.dom`
+// (atau named import dari rupa.dom). Isinya hanya memanggil builtin host
+// `dom*` yang sudah ada di bridge (runtime/web/host.js.template), jadi
+// modul tetap IR murni dan tidak menarik stdlib interpreter ke WASM.
+//
+// Target adalah DOM hasil SSR (elemen sudah ada). Selector `@nama`
+// diterjemahkan bridge menjadi `[id="@nama"]`.
+
+import * as reactive from ../reactive/wasm
+
+/* String/truthiness mengikuti rupamod/dom/dom.rp. */
+asText(value) {
+  if value == null: return ""
+  return toString(value)
+}
+
+truthy(value) {
+  if value == null: return false
+  if value == false: return false
+  if value == 0: return false
+  if value == "": return false
+  return true
+}
+
+/* Selector string -> node; node handle (angka) diteruskan apa adanya.
+ * `type()` belum didukung backend WASM, jadi string dikenali lewat
+ * kesamaan dengan toString(dirinya). */
+resolve(target) {
+  if target == null: return 0
+  if target == toString(target):
+    return domQuery(target)
+  return target
+}
+
+/* Cari elemen. Menerima selector CSS, marker `@nama`, atau node handle. */
+pub query(target) {
+  return resolve(target)
+}
+
+/* Set teks elemen. */
+pub text(target, value) {
+  node = resolve(target)
+  domSetText(node, value)
+  return node
+}
+
+/* Set teks node yang sudah dipegang (hasil create/append). */
+pub textNode(node, value) {
+  domSetText(node, value)
+  return node
+}
+
+/* Set atau hapus (value null) atribut lewat selector. */
+pub attr(target, name, value) {
+  node = resolve(target)
+  domSetAttr(node, name, value)
+  return node
+}
+
+/* Set atau hapus atribut pada node handle. */
+pub attrNode(node, name, value) {
+  domSetAttr(node, name, value)
+  return node
+}
+
+/* Set properti DOM (value/checked/disabled/hidden) lewat selector. */
+pub prop(target, name, value) {
+  node = resolve(target)
+  domSetProp(node, name, value)
+  return node
+}
+
+/* Set properti DOM pada node handle. */
+pub propNode(node, name, value) {
+  domSetProp(node, name, value)
+  return node
+}
+
+/* Pasang listener event pada elemen yang dicari lewat selector. */
+pub on(target, event, handler) {
+  node = resolve(target)
+  domOn(node, event, handler)
+  return node
+}
+
+/* Pasang listener event pada node handle (elemen hasil create). */
+pub onNode(node, event, handler) {
+  domOn(node, event, handler)
+  return node
+}
+
+/* Lepas listener event pada elemen yang dicari lewat selector. */
+pub off(target, event) {
+  node = resolve(target)
+  domOff(node, event)
+  return node
+}
+
+/* Baca properti value input/select; null bila node tidak punya value. */
+pub value(target) {
+  return domValue(resolve(target))
+}
+
+/* Buat elemen baru (belum ditempel). */
+pub create(tag) {
+  return domCreate(tag)
+}
+
+/* Buat text node baru. */
+pub createText(value) {
+  return domText(value)
+}
+
+/* Tambah child ke elemen yang dicari lewat selector. */
+pub append(target, child) {
+  parent = resolve(target)
+  domAppend(parent, child)
+  return parent
+}
+
+/* Tambah child ke node handle. */
+pub appendNode(parent, child) {
+  domAppend(parent, child)
+  return parent
+}
+
+/* Hapus node handle dari DOM. */
+pub remove(node) {
+  domRemove(node)
+  return node
+}
+
+/* Kosongkan isi elemen (textContent = ""), termasuk child-nya. */
+pub clear(target) {
+  node = resolve(target)
+  domSetText(node, "")
+  return node
+}
+
+/* Fokus ke elemen. */
+pub focus(target) {
+  node = resolve(target)
+  domFocus(node)
+  return node
+}
+
+/* Hapus node handle dari DOM. */
+pub removeNode(node) {
+  domRemove(node)
+  return node
+}
+
+/* Sisipkan node baru sebelum node `before`; `before` 0 = append. */
+pub insertNode(container, node, before) {
+  parent = resolve(container)
+  domInsertBefore(parent, node, before)
+  return node
+}
+
+/* Pindahkan node yang sudah ada; `before` 0 = append. */
+pub moveNode(container, node, before) {
+  parent = resolve(container)
+  domMove(parent, node, before)
+  return node
+}
+
+/* Kehadiran class: true menambah, false melepas. */
+pub toggleClass(target, name, on) {
+  node = resolve(target)
+  domToggleClass(node, name, on)
+  return node
+}
+
+pub addClass(target, name) {
+  node = resolve(target)
+  domToggleClass(node, name, true)
+  return node
+}
+
+pub removeClass(target, name) {
+  node = resolve(target)
+  domToggleClass(node, name, false)
+  return node
+}
+
+/* Binding reaktif: teks/atribut/class mengikuti signal atau computed.
+ * Mengembalikan dispose() dari effect (lihat rupamod/reactive/wasm.rp). */
+pub bindText(target, source) {
+  return reactive.effect(() => {
+    text(target, source.get())
+  })
+}
+
+pub bindAttr(target, name, source) {
+  return reactive.effect(() => {
+    attr(target, name, source.get())
+  })
+}
+
+pub bindClass(target, name, source) {
+  return reactive.effect(() => {
+    node = resolve(target)
+    domToggleClass(node, name, truthy(source.get()))
+  })
+}
+
+/* Two-way input/textarea/select: signal -> value, input -> signal.
+ * Handler membaca domValue(node) karena event payload belum diteruskan ke
+ * handler WASM; dispose() melepas effect dan listener. */
+pub bindValue(target, source) {
+  node = resolve(target)
+  handler = () => {
+    value = domValue(node)
+    if value != null {
+      source.set(asText(value))
+    }
+  }
+  domOn(node, "input", handler)
+  stop = reactive.effect(() => {
+    domSetProp(node, "value", asText(source.get()))
+  })
+  done = { v: false }
+  dispose = () => {
+    if done.v { return }
+    done.v = true
+    stop()
+    domOff(node, "input")
+  }
+  reactive.onCleanup(dispose)
+  return dispose
+}
+
+/* Two-way checkbox: signal -> checked, change -> signal. */
+pub bindChecked(target, source) {
+  node = resolve(target)
+  handler = () => {
+    source.set(domChecked(node))
+  }
+  domOn(node, "change", handler)
+  stop = reactive.effect(() => {
+    domSetProp(node, "checked", truthy(source.get()))
+  })
+  done = { v: false }
+  dispose = () => {
+    if done.v { return }
+    done.v = true
+    stop()
+    domOff(node, "change")
+  }
+  reactive.onCleanup(dispose)
+  return dispose
+}
+
+/* Keyed diff + LIS. Disalin dari keyed.rp agar adapter WASM tetap mandiri
+ * dari modul keyed server. */
+keyIndex(keys, key) {
+  i = 0
+  while i < keys.length {
+    if keys[i] == key { return i }
+    i = i + 1
+  }
+  return -1
+}
+
+pub lisMarks(values) {
+  n = values.length
+  marks = []
+  i = 0
+  while i < n {
+    marks.push(false)
+    i = i + 1
+  }
+  if n == 0: return marks
+  tails = []
+  tailAt = []
+  prev = []
+  i = 0
+  while i < n {
+    x = values[i]
+    lo = 0
+    hi = tails.length
+    while lo < hi {
+      span = hi - lo
+      mid = lo + (span - span % 2) / 2
+      if tails[mid] < x {
+        lo = mid + 1
+      } else {
+        hi = mid
+      }
+    }
+    if lo > 0 {
+      prev.push(tailAt[lo - 1])
+    } else {
+      prev.push(-1)
+    }
+    if lo == tails.length {
+      tails.push(x)
+      tailAt.push(i)
+    } else {
+      tails[lo] = x
+      tailAt[lo] = i
+    }
+    i = i + 1
+  }
+  pos = tailAt[tails.length - 1]
+  while pos >= 0 {
+    marks[pos] = true
+    pos = prev[pos]
+  }
+  return marks
+}
+
+reverseList(items) {
+  out = []
+  rev i = items.length - 1; i >= 0; i -= 1: out.push(items[i])
+  return out
+}
+
+pub keyedDiff(prevKeys, nextKeys) {
+  removes = []
+  i = 0
+  while i < prevKeys.length {
+    if keyIndex(nextKeys, prevKeys[i]) < 0 {
+      removes.push(prevKeys[i])
+    }
+    i = i + 1
+  }
+
+  oldPositions = []
+  survivors = []
+  i = 0
+  while i < nextKeys.length {
+    at = keyIndex(prevKeys, nextKeys[i])
+    if at >= 0 {
+      oldPositions.push(at)
+      survivors.push(nextKeys[i])
+    }
+    i = i + 1
+  }
+  marks = lisMarks(oldPositions)
+  stableKeys = []
+  i = 0
+  while i < survivors.length {
+    if marks[i] { stableKeys.push(survivors[i]) }
+    i = i + 1
+  }
+
+  inserts = []
+  moves = []
+  before = null
+  i = nextKeys.length - 1
+  while i >= 0 {
+    key = nextKeys[i]
+    if keyIndex(prevKeys, key) < 0 {
+      inserts.push({ key: key, before: before })
+    } else if keyIndex(stableKeys, key) < 0 {
+      moves.push({ key: key, before: before })
+    }
+    before = key
+    i = i - 1
+  }
+  return {
+    removes: removes,
+    inserts: reverseList(inserts),
+    moves: reverseList(moves)
+  }
+}
+
+/* Terapkan keyed diff langsung ke DOM: node bertahan dipakai ulang,
+ * node baru dibuat lewat createNode(key), sisanya dihapus/dipindah. */
+pub keyedApply(container, prevKeys, nextKeys, prevNodes, createNode) {
+  diff = keyedDiff(prevKeys, nextKeys)
+
+  i = 0
+  while i < diff.removes.length {
+    at = keyIndex(prevKeys, diff.removes[i])
+    if at >= 0 && at < prevNodes.length {
+      domRemove(prevNodes[at])
+    }
+    i = i + 1
+  }
+
+  nodes = []
+  i = 0
+  while i < nextKeys.length {
+    at = keyIndex(prevKeys, nextKeys[i])
+    if at >= 0 && at < prevNodes.length {
+      nodes.push(prevNodes[at])
+    } else {
+      nodes.push(createNode(nextKeys[i]))
+    }
+    i = i + 1
+  }
+
+  parent = resolve(container)
+
+  /* Tempatkan node dari kanan ke kiri. Anchor (0 = append) selalu node
+   * di sebelah kanan yang sudah masuk DOM lebih dulu. */
+  i = nextKeys.length - 1
+  anchor = 0
+  while i >= 0 {
+    key = nextKeys[i]
+    at = keyIndex(prevKeys, key)
+    if at < 0 {
+      domInsertBefore(parent, nodes[i], anchor)
+    } else if movedKey(diff.moves, key) {
+      domMove(parent, nodes[i], anchor)
+    }
+    anchor = nodes[i]
+    i = i - 1
+  }
+
+  return nodes
+}
+
+/* True bila `key` ada di daftar move hasil keyedDiff. */
+movedKey(moves, key) {
+  i = 0
+  while i < moves.length {
+    if moves[i].key == key { return true }
+    i = i + 1
+  }
+  return false
+}
+
+/* Tidak ada langkah hydrate khusus: DOM sudah dirender server dan
+ * elemen dicari lewat id marker. Disediakan agar API sama dengan
+ * rupamod/dom/dom.rp. */
+pub hydrate() {
+  return true
+}

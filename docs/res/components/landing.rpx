@@ -1,0 +1,99 @@
+<div id="@landing" class="Landing">
+  <section class="Hero">
+    <div class="HeroCopy">
+      <p class="Badge">Rupa · bahasa pemrograman open source</p>
+      <h1>Satu Bahasa, <span class="Gradient">Banyak Cara Bicara.</span></h1>
+      <p class="Lede">Bahasa serbaguna dengan sintaks ringkas, standard library bawaan, dan backend native maupun WebAssembly.</p>
+      <div class="Actions">
+        <a class="Button Primary" href="/guide/getting-started">Mulai dari sini</a>
+        <a class="Button Ghost" href="#features">Jelajahi fitur</a>
+      </div>
+      <ul class="Meta">
+        <li>Interpreter dan C backend</li>
+        <li>Standard library bawaan</li>
+        <li>WebAssembly dalam pengembangan</li>
+      </ul>
+    </div>
+    <div class="Terminal">
+      <div class="TerminalBar"><span></span><span></span><span></span><em>hello.rp</em></div>
+      <pre><code><span class="TerminalComment">// program pertama</span>
+main() {
+  print("Halo, Rupa!")
+}
+
+<span class="TerminalComment">// jalankan</span>
+bin/rupa hello.rp
+<span class="TerminalOutput">Halo, Rupa!</span></code></pre>
+    </div>
+  </section>
+
+  <section class="LandingSection" id="features">
+    <div class="SectionHead">
+      <p class="Eyebrow">Kenapa Rupa?</p>
+      <h2>Mulai sederhana, berkembang dengan kebutuhanmu</h2>
+      <p>Bahasa, compiler, dan modul bawaan dirancang sebagai satu ekosistem.</p>
+    </div>
+    <div class="FeatureGrid">
+      <article class="FeatureCard">
+        <span class="FeatureNo">01</span>
+        <h3>Sintaks ringkas</h3>
+        <p>Tulis fungsi, kondisi, dan loop dengan bentuk yang mudah dibaca tanpa banyak boilerplate.</p>
+      </article>
+      <article class="FeatureCard">
+        <span class="FeatureNo">02</span>
+        <h3>Modul bawaan</h3>
+        <p>Filesystem, HTTP, JSON, collections, crypto, dan kebutuhan umum lain tersedia lewat stdlib.</p>
+      </article>
+      <article class="FeatureCard">
+        <span class="FeatureNo">03</span>
+        <h3>Beberapa jalur eksekusi</h3>
+        <p>Jalankan lewat interpreter atau hasilkan binary native dengan backend C.</p>
+      </article>
+      <article class="FeatureCard">
+        <span class="FeatureNo">04</span>
+        <h3>Web dengan Rupa</h3>
+        <p>Bangun server dan halaman dengan router, template, dan modul view bawaan.</p>
+      </article>
+      <article class="FeatureCard">
+        <span class="FeatureNo">05</span>
+        <h3>WebAssembly</h3>
+        <p>Backend WASM membuka jalan untuk menjalankan logika Rupa di browser.</p>
+      </article>
+      <article class="FeatureCard">
+        <span class="FeatureNo">06</span>
+        <h3>Build terintegrasi</h3>
+        <p>Toolchain satria mengatur kompilasi dan linking proyek dalam satu alur.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="LandingSection CodeLayout" id="first-program">
+    <div>
+      <p class="Eyebrow">Contoh</p>
+      <h2>Mulai dari satu file</h2>
+      <p>Buat file Rupa, jalankan langsung, lalu jelajahi sintaks dan modul saat proyek tumbuh.</p>
+      <ul class="Checklist">
+        <li>Baca panduan memulai dan siapkan toolchain.</li>
+        <li>Lihat referensi sintaks dan builtin.</li>
+        <li>Jelajahi modul yang tersedia di standard library.</li>
+      </ul>
+    </div>
+    <pre class="CodePanel"><code>// hello.rp
+main() {
+  name = "Rupa"
+  print("Halo, " + name + "!")
+}
+
+// terminal
+bin/rupa hello.rp</code></pre>
+  </section>
+
+  <section class="LandingCta">
+    <h2>Siap mulai menulis Rupa?</h2>
+    <p>Panduan, referensi sintaks, dan dokumentasi modul ada di sini.</p>
+    <div class="Actions Center">
+      <a class="Button Primary" href="/guide/getting-started">Buka panduan</a>
+      <a class="Button Ghost" href="/syntax/">Lihat referensi</a>
+    </div>
+  </section>
+</div>

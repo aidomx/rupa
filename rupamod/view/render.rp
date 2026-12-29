@@ -1,0 +1,239 @@
+import strings from rupa
+import resources from ./resources
+import dom from rupa.dom
+import render as renderNative, renderAll as renderAllNative, renderDocument as renderDocumentNative, renderHtml as renderHtmlNative from rupa.rpx
+
+/* Render engine — sekarang diimplementasikan native (C) di rupa.rpx.
+ *
+ * Alasan pindah ke native bukan sekadar kecepatan: arena GC Rupa tidak
+ * mengembalikan memori selama proses hidup, jadi render berulang dengan
+ * `parts.push` + object scope per item menumpuk alokasi sampai proses
+ * dibunuh. Implementasi native memakai malloc/realloc/free untuk semua
+ * buffer antara; hanya string hasil akhir yang masuk arena GC.
+ *
+ * Semantik tetap sama:
+ *
+ *   {{path}}        teks di-escape otomatis
+ *   {{{path}}}      HTML mentah (tanpa escape)
+ *   repeat="slot"   elemen digandakan untuk tiap item array `slot`
+ *   if="path"       elemen dihapus bila nilainya falsy; if="!path" negasi
+ *
+ * Di dalam repeat, scope = item (plus @index, @first, @last). Path yang
+ * tidak ada di item dicari ke scope induk, jadi slot halaman tetap bisa
+ * dipakai di dalam list.
+ */
+
+/* Slot `meta` diisi otomatis dari res/meta.rpx (resources.meta), kecuali
+ * pemanggil sudah menyediakannya sendiri. Nilai cadangan diberikan ke
+ * native sebagai argumen ketiga: engine hanya membacanya bila slot utama
+ * tidak punya nilai, jadi tidak ada `json.merge`/salin objek per render.
+ * Objek ini dibuat sekali saat modul dimuat. */
+metaSlots = { meta: resources.meta }
+
+/* Ganti body elemen dengan konten baru → html penuh siap pakai. */
+pub render(el, content) {
+  return renderNative(el, content)
+}
+
+/* Render beberapa slot sekaligus. Contoh layout:
+ *
+ *   <html id="@document">
+ *     <title id="@title">Rupa</title>
+ *     <main id="@page"></main>
+ *   </html>
+ *
+ *   renderAll(r.id.document, { title: "Halo", page: isi })
+ *
+ * Mengembalikan elemen `<html>` saja — pakai renderDocument() untuk
+ * dokumen lengkap dengan doctype.
+ */
+pub renderAll(el, slots) {
+  return renderAllNative(el, slots, metaSlots)
+}
+
+/* Script jembatan DOM disisipkan otomatis ke dokumen yang punya handler
+ * marker (`@onclick:abc` / `@onclick: ".abc"`), jadi aplikasi tidak perlu
+ * menulis tag <script> atau menyajikan /dom.js sendiri. Cukup render
+ * dokumennya.
+ *
+ * Yang disisipkan adalah metadata target + seluruh runtime browser
+ * (`dom.browserSource()`): listener klik mencocokkan selector target,
+ * mengirim event ke server, lalu menerapkan patch teks. Guard `RupaDOM`
+ * mencegah sisip ganda saat dokumen dibangun dari beberapa render.
+ */
+/* Cache tag <script> hasil rakitan (metadata target + runtime JS).
+ * Handler dan browserSource tidak berubah antar-render, jadi string besar
+ * cukup dibuat sekali; yang dicek hanya apakah daftar target berubah
+ * (mis. saat hot reload menambah/menghapus handler). */
+scriptCache = { targets: "", script: "" }
+
+withRuntime(html) {
+  if type(html) != "string": return html
+  if html.contains("window.RupaDOM") { return html }
+  if len(dom.handlers()) == 0 { return html }
+
+  targets = dom.eventTargetsJson()
+  script = scriptCache.script
+  if script == "" || scriptCache.targets != targets {
+    /* Runtime JS dilayani terpisah di /__rupa/dom.js dengan URL berversi
+     * hash + Cache-Control immutable, jadi browser tidak mengunduhnya ulang
+     * tiap halaman. Hanya metadata target yang tetap inline. */
+    version = _runtimeScript(dom.browserSource())
+    script = "<script>window.__rupaTargets=" + targets + ";</script>" +
+      "<script src=\"/__rupa/dom.js?v=" + version + "\" defer></script>"
+    scriptCache.targets = targets
+    scriptCache.script = script
+  }
+  k = html.indexOf("</body>")
+  if k >= 0 {
+    return html.slice(0, k) + script + html.slice(k, html.length)
+  }
+  return html + script
+}
+
+/* Sisipkan tag <script> sisa antrean (log printlog(), dom.script) sebelum
+ * </body> bila aplikasi belum menaruhnya di template. */
+appendScripts(html, scripts) {
+  if scripts == "" { return html }
+  k = html.indexOf("</body>")
+  if k >= 0 {
+    return html.slice(0, k) + scripts + html.slice(k, html.length)
+  }
+  return html + scripts
+}
+
+/* Seperti renderAll, tetapi menambahkan doctype HTML5 di depan. Runtime
+ * event marker ikut disisipkan bila dokumen memuat marker tersebut. */
+pub renderDocument(el, slots) {
+  html = withRuntime(renderDocumentNative(el, slots, metaSlots))
+  return appendScripts(html, dom.renderScripts())
+}
+
+isLetter(c) {
+  if c.length == 0: return false
+  return "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ".contains(c)
+}
+
+/* Akhir tag (posisi '>') mulai dari `<`, menghormati kutip atribut. */
+tagEnd(html, start) {
+  i = start + 1
+  quote = ""
+  n = html.length
+  while i < n {
+    c = html.slice(i, i + 1)
+    if quote != "" {
+      if c == quote { quote = "" }
+    } else if c == "\"" || c == "'" {
+      quote = c
+    } else if c == ">" {
+      return i
+    }
+    i = i + 1
+  }
+  return n - 1
+}
+
+/* Akhir tag penutup `</name...>` mulai dari posisi setelah tag buka. */
+closingTagEnd(html, start, name) {
+  target = "</" + name
+  n = html.length
+  i = start
+  while i + target.length <= n {
+    if html.slice(i, i + target.length) == target {
+      return tagEnd(html, i)
+    }
+    i = i + 1
+  }
+  return n - 1
+}
+
+/* Tambahkan data-rid stabil ("r1", "r2", ...) ke setiap elemen pembuka.
+ * Urutan penelusuran deterministik, jadi template + data yang sama selalu
+ * menghasilkan rid yang sama di server dan client. Isi <script>/<style>
+ * dan komentar tidak disentuh. */
+pub addRids(html) {
+  if type(html) != "string": return html
+  out = ""
+  n = html.length
+  i = 0
+  rid = 0
+  while i < n {
+    c = html.slice(i, i + 1)
+    if c != "<" {
+      out = out + c
+      i = i + 1
+    } else if html.slice(i, i + 4) == "<!--" {
+      j = i + 4
+      while j + 2 < n && html.slice(j, j + 3) != "-->" { j = j + 1 }
+      if j + 2 < n {
+        out = out + html.slice(i, j + 3)
+        i = j + 3
+      } else {
+        out = out + html.slice(i, n)
+        i = n
+      }
+    } else if html.slice(i, i + 2) == "</" ||
+              html.slice(i, i + 2) == "<!" ||
+              html.slice(i, i + 2) == "<?" {
+      end = tagEnd(html, i)
+      out = out + html.slice(i, end + 1)
+      i = end + 1
+    } else if !isLetter(html.slice(i + 1, i + 2)) {
+      out = out + c
+      i = i + 1
+    } else {
+      end = tagEnd(html, i)
+      tag = html.slice(i, end + 1)
+      j = i + 1
+      while j < end {
+        ch = html.slice(j, j + 1)
+        if ch == " " || ch == "\t" || ch == "\n" || ch == "\r" ||
+           ch == "/" || ch == ">" {
+          break
+        }
+        j = j + 1
+      }
+      name = html.slice(i + 1, j)
+      if name != "script" && name != "style" && !tag.contains("data-rid=") {
+        rid = rid + 1
+        attr = " data-rid=\"r" + toString(rid) + "\""
+        if tag.length >= 2 && tag.slice(tag.length - 2, tag.length) == "/>" {
+          tag = tag.slice(0, tag.length - 2) + attr + "/>"
+        } else {
+          tag = tag.slice(0, tag.length - 1) + attr + ">"
+        }
+      }
+      out = out + tag
+      i = end + 1
+      if name == "script" || name == "style" {
+        closeEnd = closingTagEnd(html, i, name)
+        if closeEnd >= i {
+          out = out + html.slice(i, closeEnd + 1)
+          i = closeEnd + 1
+        }
+      }
+    }
+  }
+  return out
+}
+
+/* Seperti renderDocument, tetapi menempelkan data-rid stabil ke setiap
+ * elemen agar client bisa hydrate tanpa membuat ulang DOM. */
+pub renderHydratable(el, slots) {
+  return addRids(renderDocument(el, slots))
+}
+
+/* Render potongan HTML langsung (tanpa file .rpx) — satu jalur sintaks
+ * yang sama dengan renderAll; berguna untuk komponen string dan test.
+ * `@image#nama` pada atribut src ikut diterjemahkan ke /images/nama. */
+pub renderHtml(source, slots) {
+  /* Mayoritas template tidak memuat @image#; satu `contains` (tanpa
+   * alokasi) menghindari dua `replaceAll` yang menyalin seluruh sumber
+   * pada setiap render. */
+  src = source
+  if strings.contains(src, "@image#") {
+    src = strings.replaceAll(src, "src=\"@image#", "src=\"/images/")
+    src = strings.replaceAll(src, "src='@image#", "src='/images/")
+  }
+  return renderHtmlNative(src, slots, metaSlots)
+}

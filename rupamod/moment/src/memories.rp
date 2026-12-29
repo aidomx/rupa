@@ -1,0 +1,303 @@
+/* Moment — modul waktu dalam bahasa Rupa.
+ *
+ * Port dari @wadahkode/moment (JavaScript) ke Rupa. API utama tetap
+ * berupa class Moment dengan metode set/get/delta/timeAgo/countdown/
+ * expired/schedule/timeListAgo.
+ */
+
+import datetime from rupa
+import parseDate from ./dateParser
+import detect from ./languages
+import floorDiv from ./util
+
+pub class Moment: void {
+  construct(args: unknown[]) {
+    this.isDebug = false
+    this.prop = null
+    this.datetime = null
+    this.language = "id-ID"
+    this.locale = null
+    this.message = detect("id-ID")
+
+    if args.length > 0 && type(args[0]) == "object" {
+      prop = args[0]
+      this.prop = prop
+      if !isNull(prop.datetime) {
+        this.datetime = prop.datetime
+      }
+      if !isNull(prop.language) {
+        this.language = prop.language
+      }
+      if !isNull(prop.locale) {
+        this.locale = prop.locale
+      }
+      if !isNull(prop.isDebug) {
+        this.isDebug = prop.isDebug
+      }
+    }
+    if args.length > 1 && !isNull(args[1]) {
+      this.isDebug = args[1]
+    }
+    this.message = detect(this.language)
+  }
+
+  execute(isDebug, message) {
+    if isDebug {
+      println("[x] Warning: " + message)
+    }
+    return null
+  }
+
+  set(name, value) {
+    this[name] = value
+    if name == "language" {
+      this.message = detect(value)
+    }
+    return value
+  }
+
+  get(name) {
+    return this[name]
+  }
+
+  timeListAgo(name) {
+    if name == "second" || name == "in second" {
+      return 1000
+    }
+    if name == "minute" || name == "in minute" {
+      return 60000
+    }
+    if name == "hour" || name == "in hour" {
+      return 3600000
+    }
+    if name == "day" || name == "in day" {
+      return 86400000
+    }
+    if name == "week" || name == "in week" {
+      return 604800000
+    }
+    if name == "month" || name == "in month" {
+      return 2592000000
+    }
+    if name == "year" || name == "in year" {
+      return 31536000000
+    }
+    return null
+  }
+
+  /* Selisih ms dari datetime ke sekarang, atau dalam unit tertentu. */
+  delta(kind) {
+    if isNull(this.datetime) {
+      return this.execute(this.isDebug, "Parameter [datetime] diperlukan.")
+    }
+    target = parseDate(this.datetime, this)
+    if isNull(target) {
+      return null
+    }
+    diff = datetime.nowMs() - target
+    if isNull(kind) || kind == "" {
+      return diff
+    }
+    if kind == "second" {
+      return floorDiv(diff, 1000)
+    }
+    if kind == "minute" {
+      return floorDiv(diff, 60000)
+    }
+    if kind == "hour" {
+      return floorDiv(diff, 3600000)
+    }
+    if kind == "day" {
+      return floorDiv(diff, 86400000)
+    }
+    if kind == "month" {
+      return floorDiv(diff, 2592000000)
+    }
+    if kind == "year" {
+      return floorDiv(diff, 31104000000)
+    }
+    return null
+  }
+
+  /* Hitung mundur sampai datetime. */
+  countdown() {
+    if isNull(this.datetime) {
+      return this.execute(this.isDebug, "Parameter [datetime] diperlukan.")
+    }
+    end = parseDate(this.datetime, this)
+    if isNull(end) {
+      return null
+    }
+    start = datetime.nowMs()
+    distance = end - start
+
+    dayMs = this.timeListAgo("day")
+    hourMs = this.timeListAgo("hour")
+    minuteMs = this.timeListAgo("minute")
+    secondMs = this.timeListAgo("second")
+
+    return {
+      day: floorDiv(distance, dayMs),
+      hour: floorDiv(distance % dayMs, hourMs),
+      minute: floorDiv(distance % hourMs, minuteMs),
+      second: floorDiv(distance % minuteMs, secondMs),
+      distance: distance
+    }
+  }
+
+  /* True bila waktu sekarang sudah melewati batas unit yang diberikan.
+   * Parameter boleh satu unit atau daftar dipisah `|`. */
+  expired(period) {
+    if isNull(this.datetime) {
+      return false
+    }
+    target = parseDate(this.datetime, this)
+    if isNull(target) {
+      return false
+    }
+    now = datetime.nowMs()
+
+    list = []
+    if type(period) == "array" {
+      list = period
+    } else if type(period) == "string" {
+      if period.contains("|") {
+        list = period.split("|")
+      } else {
+        list.push(period)
+      }
+    } else {
+      return false
+    }
+
+    result = false
+    for raw in list {
+      name = raw.trim()
+      unit = this.timeListAgo(name)
+      if !isNull(unit) {
+        if floorDiv(now, unit) > floorDiv(target, unit) {
+          result = true
+        }
+      }
+    }
+    return result
+  }
+
+  /* True bila jadwal sudah masuk jendela unit sebelum datetime. */
+  schedule(period) {
+    if isNull(this.datetime) {
+      return false
+    }
+    target = parseDate(this.datetime, this)
+    if isNull(target) {
+      return false
+    }
+    now = datetime.nowMs()
+
+    list = []
+    if type(period) == "array" {
+      list = period
+    } else if type(period) == "string" {
+      if period.contains("|") {
+        list = period.split("|")
+      } else {
+        list.push(period)
+      }
+    } else {
+      return false
+    }
+
+    result = false
+    for raw in list {
+      name = raw.trim()
+      unit = this.timeListAgo(name)
+      if !isNull(unit) {
+        result = now > target - unit
+      }
+    }
+    return result
+  }
+
+  /* `prefix` kosong/null berarti "timeAgo"; "birthday" untuk umur. */
+  timeAgo(prefix) {
+    return this.renderTimeAgo(prefix, null)
+  }
+
+  /* Versi dengan label kustom per komponen, mis. { h: "jam lalu" }. */
+  timeAgoWithSuffix(prefix, suffix) {
+    return this.renderTimeAgo(prefix, suffix)
+  }
+
+  renderTimeAgo(prefix, suffix) {
+    if isNull(this.datetime) {
+      return this.execute(this.isDebug, "Parameter [datetime] diperlukan.")
+    }
+    target = parseDate(this.datetime, this)
+    if isNull(target) {
+      return null
+    }
+
+    mode = prefix
+    if isNull(mode) || mode == "" || mode == "timeAgo" {
+      mode = "timeAgo"
+    } else if mode == "birthday" {
+      mode = "birthday"
+    } else {
+      return null
+    }
+
+    elapsed = datetime.nowMs() - target
+    if elapsed < 0 {
+      elapsed = 0
+    }
+
+    code = "n"
+    point = 0
+    if elapsed <= 1500 {
+      code = "n"
+    } else if elapsed < 60000 {
+      code = "s"
+      point = floorDiv(elapsed, 1000)
+    } else if elapsed < 3600000 {
+      code = "i"
+      point = floorDiv(elapsed, 60000)
+    } else if elapsed < 86400000 {
+      code = "h"
+      point = floorDiv(elapsed, 3600000)
+    } else if elapsed < 604800000 {
+      code = "d"
+      point = floorDiv(elapsed, 86400000)
+    } else if elapsed < 2592000000 {
+      code = "w"
+      point = floorDiv(elapsed, 604800000)
+    } else if elapsed < 31536000000 {
+      code = "m"
+      point = floorDiv(elapsed, 2592000000)
+    } else {
+      code = "y"
+      point = floorDiv(elapsed, 31536000000)
+    }
+
+    message = this.message
+    if isNull(message) {
+      message = detect(this.language)
+      this.message = message
+    }
+
+    output = null
+    if !isNull(suffix) && type(suffix) == "object" {
+      output = suffix[code]
+    }
+
+    table = null
+    if mode == "birthday" {
+      table = message.birthday(point, output)
+    } else {
+      table = message.timeAgo(point, output)
+    }
+    if isNull(table) {
+      return null
+    }
+    return table[code]
+  }
+}

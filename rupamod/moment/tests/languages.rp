@@ -1,0 +1,37 @@
+// Test modul bahasa id_ID / en_US (jalankan: rupa exec tests/languages.rp)
+
+import detect from ../src/languages
+
+id = detect("id-ID")
+en = detect("en-US")
+enShort = detect("en")
+fallback = detect("fr-FR")
+defaultLang = detect(null)
+
+assertEq(id.birthday(10, null).y, "10 tahun")
+assertEq(id.birthday(0, "").n, "baru saja lahir")
+assertEq(id.timeAgo(2, null).h, "2 jam yang lalu")
+assertEq(id.timeAgo(0, null).n, "baru saja")
+assertEq(id.timeAgo(3, "detik lalu").s, "3 detik lalu")
+
+assertEq(en.birthday(10, null).y, "10 year")
+assertEq(en.birthday(0, null).n, "just born")
+assertEq(en.timeAgo(2, null).h, "2 hour ago")
+assertEq(en.timeAgo(0, null).n, "just now")
+assertEq(en.timeAgo(1, "minute left").i, "1 minute left")
+
+assertEq(enShort.timeAgo(5, null).d, "5 day ago")
+assertEq(fallback.birthday(2, null).w, "2 minggu")
+assertEq(defaultLang.timeAgo(4, null).m, "4 bulan yang lalu")
+
+// Semua kunci komponen tersedia.
+keys = ["y", "m", "d", "w", "h", "i", "s"]
+i = 0
+while i < len(keys) {
+  k = keys[i]
+  assertEq(id.timeAgo(1, null)[k] != null, true)
+  assertEq(en.birthday(1, null)[k] != null, true)
+  i += 1
+}
+
+print("languages: all assertions passed")

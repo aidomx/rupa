@@ -1,0 +1,9 @@
+# Meta global docs. Diterjemahkan otomatis ke tag <meta> lewat
+# slot {{{meta}}} di res/components/layout.rpx.
+# charset -> <meta charset>, viewport -> <meta name="viewport">.
+charset = "UTF-8"
+viewport = {
+  width: "device-width",
+  initialScale: 1
+}
+themeColor = "#2563eb"

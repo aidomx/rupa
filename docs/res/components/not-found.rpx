@@ -1,0 +1,5 @@
+<div id="@notfound" class="Missing">
+  <h1>Halaman tidak ditemukan</h1>
+  <p>Dokumen <code>{{path}}</code> belum ada di <code>res/</code>.</p>
+  <p><a href="/">Kembali ke beranda</a></p>
+</div>

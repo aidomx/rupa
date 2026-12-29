@@ -1,0 +1,1037 @@
+/* Global CSS docs — ditulis tangan, tanpa build step.
+ *
+ * Sumber tunggal tampilan situs: landing page, navbar, layout sidebar +
+ * konten dokumentasi, tipografi markdown, tabel, code block, dan pager.
+ */
+
+:root {
+  --bg: #ffffff;
+  --fg: #1f2328;
+  --muted: #656d76;
+  --line: #e5e7eb;
+  --accent: #2563eb;
+  --soft: #f6f8fa;
+  --code-bg: #0d1117;
+  --code-fg: #e6edf3;
+  --page-bg: #f8fafc;
+  --ink: #0f172a;
+  --surface-line: #e2e8f0;
+  --accent-dark: #1d4ed8;
+  --violet: #7c3aed;
+  --radius: 16px;
+  --card-shadow: 0 20px 40px -30px rgba(15, 23, 42, 0.3);
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  color-scheme: light;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--page-bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 16px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+
+/* Teks untuk pembaca layar tanpa tampil secara visual. Dipakai label
+ * burger: `<label>` tidak boleh memakai aria-label, jadi nama aksesibel
+ * berasal dari teks tersembunyi di dalamnya. */
+
+.VisuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* --- Skip link ---
+ * Tersembunyi sampai menerima fokus keyboard; tautan pertama di halaman.
+ */
+
+.SkipLink {
+  position: absolute;
+  left: 16px;
+  top: -64px;
+  z-index: 100;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #ffffff;
+  font-weight: 600;
+  transition: top 0.15s ease;
+}
+
+.SkipLink:focus {
+  top: 12px;
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+  text-decoration: none;
+}
+
+/* --- Header --- */
+
+.Nav {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 56px;
+  padding: 0 24px;
+  border-bottom: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(6px);
+}
+
+.Brand {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--fg);
+}
+
+.BrandMuted {
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.NavLink {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+/* --- Menu hamburger (hanya tampil di layar sempit) ---
+ * Checkbox tersembunyi menyimpan status buka/tutup, jadi tidak perlu JS.
+ */
+
+.NavToggle {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.Burger {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 36px;
+  height: 36px;
+  margin-left: -8px;
+  padding: 0 9px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.Burger span {
+  display: block;
+  width: 18px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--fg);
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+
+.Burger:hover {
+  background: var(--soft);
+}
+
+/* --- Layout --- */
+
+.Layout {
+  display: flex;
+  align-items: flex-start;
+  max-width: 1240px;
+  margin: 0 auto;
+}
+
+.Sidebar {
+  position: sticky;
+  top: 80px;
+  bottom: 0px;
+  flex: 0 0 260px;
+  max-height: auto;
+  height: calc(100vh - 104px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  margin: 0 24px;
+  padding: 20px 16px 28px;
+  border: 1px solid var(--surface-line);
+  border-radius: var(--radius);
+  background: var(--bg);
+  box-shadow: var(--card-shadow);
+  font-size: 14px;
+  
+  /* Opsional: Styling scrollbar agar lebih rapi & tipis */
+  scrollbar-width: thin;
+  scrollbar-color: var(--surface-line) transparent;
+}
+
+/* Styling scrollbar untuk Webkit (Chrome/Safari/Edge) */
+.Sidebar::-webkit-scrollbar {
+  width: 6px;
+}
+.Sidebar::-webkit-scrollbar-thumb {
+  background-color: var(--surface-line);
+  border-radius: 10px;
+}
+
+.Group {
+  margin: 0;
+}
+
+.GroupTitle {
+  margin: 18px 0 7px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.Group:first-child .GroupTitle {
+  margin-top: 0;
+}
+
+.Item {
+  display: block;
+  padding: 7px 10px;
+  border-radius: 9px;
+  color: #424a53;
+  line-height: 1.4;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.Item:hover {
+  background: #eef2ff;
+  color: var(--accent-dark);
+  text-decoration: none;
+}
+
+.Item.active {
+  background: linear-gradient(100deg, #eff6ff, #f5f3ff);
+  color: var(--accent-dark);
+  font-weight: 600;
+}
+
+.Content {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 32px 32px 64px;
+}
+
+.Content:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -4px;
+}
+
+/* --- Markdown --- */
+
+.Doc {
+  max-width: 780px;
+  padding: 40px 44px;
+  border: 1px solid var(--surface-line);
+  border-radius: var(--radius);
+  background: var(--bg);
+  box-shadow: var(--card-shadow);
+  overflow-wrap: break-word;
+}
+
+.Doc h1,
+.Doc h2,
+.Doc h3,
+.Doc h4 {
+  margin: 1.8em 0 0.6em;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.Doc h1 {
+  margin-top: 0;
+  font-size: clamp(2rem, 4vw, 2.7rem);
+  letter-spacing: -0.045em;
+  background: linear-gradient(100deg, var(--accent) 10%, var(--violet) 90%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.Doc h2 {
+  margin-top: 2.1em;
+  padding-bottom: 0.45em;
+  border-bottom: 1px solid var(--surface-line);
+  font-size: 1.4rem;
+  letter-spacing: -0.025em;
+}
+
+.Doc h3 {
+  font-size: 1.15rem;
+}
+
+.Doc p,
+.Doc ul,
+.Doc ol,
+.Doc blockquote,
+.Doc pre,
+.Doc table {
+  margin: 0 0 1em;
+}
+
+.Doc ul,
+.Doc ol {
+  padding-left: 1.4em;
+}
+
+.Doc li {
+  margin: 0.25em 0;
+}
+
+.Doc code {
+  padding: 0.15em 0.42em;
+  border: 1px solid #e0e7ff;
+  border-radius: 5px;
+  background: #eef2ff;
+  color: var(--accent-dark);
+  font-family: var(--mono);
+  font-size: 0.88em;
+}
+
+.Doc pre {
+  overflow-x: auto;
+  padding: 22px;
+  border: 1px solid #1e293b;
+  border-radius: 14px;
+  background: #0b1220;
+  color: var(--code-fg);
+  line-height: 1.65;
+  box-shadow: 0 20px 40px -28px rgba(15, 23, 42, 0.5);
+}
+
+.Doc pre code {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 0.86em;
+}
+
+.Doc blockquote {
+  margin-left: 0;
+  padding: 0.8em 1.1em;
+  border-left: 3px solid #818cf8;
+  border-radius: 0 10px 10px 0;
+  background: #f8faff;
+  color: var(--muted);
+}
+
+.Doc table {
+  display: block;
+  width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 0.94em;
+}
+
+.Doc th,
+.Doc td {
+  padding: 9px 12px;
+  border: 1px solid var(--surface-line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.Doc th {
+  background: #eef2ff;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.Doc hr {
+  margin: 2em 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.Doc img {
+  max-width: 100%;
+}
+
+/* --- Landing page: adaptasi visual examples/web ----------------------- */
+
+.LandingContent {
+  padding-top: 0;
+}
+
+.LandingPage .NavToggle,
+.LandingPage .Burger,
+.LandingPage .Sidebar,
+.LandingPage .Pager {
+  display: none;
+}
+
+.LandingPage .Layout {
+  display: block;
+}
+
+.Doc.LandingDoc {
+  max-width: none;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.Landing {
+  max-width: 1120px;
+  margin: 0 auto;
+}
+
+.Hero {
+  display: grid;
+  grid-template-columns: 1.05fr 0.95fr;
+  align-items: center;
+  gap: 56px;
+  padding: 72px 24px 64px;
+}
+
+.Hero h1 {
+  margin: 0 0 20px;
+  background: none;
+  color: var(--ink);
+  font-size: clamp(2.4rem, 5.4vw, 4rem);
+  line-height: 1.06;
+  letter-spacing: -0.045em;
+}
+
+.Hero h1 .Gradient {
+  background: linear-gradient(100deg, var(--accent) 10%, var(--violet) 90%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.Badge {
+  display: inline-block;
+  margin: 0 0 18px !important;
+  padding: 5px 12px;
+  border: 1px solid #c7d2fe;
+  border-radius: 999px;
+  background: #eef2ff;
+  color: var(--accent-dark);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.Lede {
+  max-width: 33rem;
+  margin: 0 0 28px !important;
+  color: var(--muted);
+  font-size: 1.08rem;
+}
+
+.Actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.Actions.Center {
+  justify-content: center;
+}
+
+.Button {
+  display: inline-block;
+  padding: 11px 22px;
+  border-radius: 10px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  transition: background 0.16s ease, transform 0.16s ease;
+}
+
+.Button:hover {
+  transform: translateY(-2px);
+  text-decoration: none;
+}
+
+.Button.Primary {
+  background: var(--accent);
+  color: #ffffff;
+  box-shadow: 0 8px 18px -8px rgba(37, 99, 235, 0.75);
+}
+
+.Button.Primary:hover {
+  background: var(--accent-dark);
+}
+
+.Button.Ghost {
+  border: 1px solid var(--surface-line);
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.Meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+  margin: 30px 0 0 !important;
+  padding: 0 !important;
+  list-style: none;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.Meta li {
+  position: relative;
+  margin: 0;
+  padding-left: 16px;
+}
+
+.Meta li::before {
+  position: absolute;
+  top: 0.62em;
+  left: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #a5b4fc;
+  content: "";
+}
+
+.Terminal {
+  overflow: hidden;
+  border: 1px solid #1e293b;
+  border-radius: var(--radius);
+  background: #0b1220;
+  box-shadow: 0 30px 60px -30px rgba(15, 23, 42, 0.55);
+}
+
+.TerminalBar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 11px 14px;
+  border-bottom: 1px solid #1e293b;
+  background: #111a2e;
+}
+
+.TerminalBar span {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #334155;
+}
+
+.TerminalBar span:nth-child(1) { background: #f87171; }
+.TerminalBar span:nth-child(2) { background: #fbbf24; }
+.TerminalBar span:nth-child(3) { background: #34d399; }
+
+.TerminalBar em {
+  margin-left: 8px;
+  color: #64748b;
+  font-family: var(--mono);
+  font-size: 0.74rem;
+  font-style: normal;
+}
+
+.Doc .Terminal pre {
+  margin: 0;
+  padding: 22px;
+  overflow-x: auto;
+  border: 0;
+  border-radius: 0;
+  background: #0b1220;
+  color: #e2e8f0;
+  font-size: 0.84rem;
+  line-height: 1.75;
+  box-shadow: none;
+}
+
+.Terminal .TerminalComment { color: #64748b; }
+.Terminal .TerminalOutput { color: #4ade80; }
+
+.LandingSection {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 64px 24px;
+}
+
+.SectionHead {
+  max-width: 38rem;
+  margin-bottom: 38px;
+}
+
+.Eyebrow {
+  margin: 0 0 10px !important;
+  color: var(--accent);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.LandingDoc .SectionHead h2,
+.LandingDoc .CodeLayout h2,
+.LandingDoc .LandingCta h2 {
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+  font-size: clamp(1.7rem, 3.2vw, 2.4rem);
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+}
+
+.SectionHead > p:last-child {
+  margin: 0;
+  color: var(--muted);
+}
+
+.FeatureGrid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+}
+
+.FeatureCard {
+  padding: 24px;
+  border: 1px solid var(--surface-line);
+  border-radius: var(--radius);
+  background: var(--bg);
+  transition: transform 0.18s ease, box-shadow 0.18s ease,
+    border-color 0.18s ease;
+}
+
+.FeatureCard:hover {
+  transform: translateY(-3px);
+  border-color: #c7d2fe;
+  box-shadow: 0 20px 40px -28px rgba(15, 23, 42, 0.4);
+}
+
+.FeatureNo {
+  display: inline-block;
+  margin-bottom: 14px;
+  color: #a5b4fc;
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.FeatureCard h3 {
+  margin: 0 0 8px;
+  font-size: 1.06rem;
+  letter-spacing: -0.01em;
+}
+
+.FeatureCard p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.93rem;
+}
+
+.CodeLayout {
+  display: grid;
+  grid-template-columns: 0.9fr 1.1fr;
+  align-items: center;
+  gap: 48px;
+}
+
+.CodeLayout > div > p:not(.Eyebrow) {
+  color: var(--muted);
+}
+
+.Checklist {
+  margin: 22px 0 0 !important;
+  padding: 0 !important;
+  list-style: none;
+}
+
+.Checklist li {
+  position: relative;
+  margin: 0 0 9px;
+  padding-left: 28px;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.Checklist li::before {
+  position: absolute;
+  top: -1px;
+  left: 0;
+  color: var(--accent);
+  content: "✓";
+  font-weight: 700;
+}
+
+.Doc pre.CodePanel {
+  margin: 0;
+  padding: 24px;
+  border: 1px solid var(--surface-line);
+  border-radius: var(--radius);
+  background: #0b1220;
+  color: #e2e8f0;
+  font-size: 0.84rem;
+  line-height: 1.75;
+  box-shadow: 0 24px 48px -32px rgba(15, 23, 42, 0.5);
+}
+
+.LandingCta {
+  max-width: 1120px;
+  margin: 24px auto 72px;
+  padding: 64px 28px;
+  border-radius: 24px;
+  background: radial-gradient(120% 160% at 50% 0%, #1e3a8a 0%, #0b1220 72%);
+  color: #ffffff;
+  text-align: center;
+}
+
+.LandingDoc .LandingCta h2 {
+  color: #ffffff;
+}
+
+.LandingCta p {
+  max-width: 34rem;
+  margin: 0 auto 28px;
+  color: #c7d2fe;
+}
+
+.LandingCta .Button.Ghost {
+  border-color: #334155;
+  background: transparent;
+  color: #e2e8f0;
+}
+
+/* --- Pager --- */
+
+.Pager {
+  display: flex;
+  gap: 16px;
+  max-width: 780px;
+  margin-top: 20px;
+}
+
+.Pager a {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 2px;
+  padding: 16px 18px;
+  border: 1px solid var(--surface-line);
+  border-radius: 12px;
+  background: var(--bg);
+  box-shadow: var(--card-shadow);
+  color: var(--fg);
+  font-weight: 600;
+  transition: border-color 0.16s ease, transform 0.16s ease;
+}
+
+.Pager a:hover {
+  border-color: var(--accent);
+  transform: translateY(-2px);
+  text-decoration: none;
+}
+
+.Pager a.Next {
+  text-align: right;
+}
+
+.Pager span {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* --- Footer --- */
+
+.Foot {
+  background: #ffffff;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 20px 24px 40px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+  display: flex;
+  gap: 2px;
+  justify-content: center;
+  align-items: center;
+}
+
+.Foot p {
+  margin: 0;
+  padding: 0;
+}
+
+/* --- Responsif ---
+ * 1024: sidebar menyempit, padding konten turun.
+ * 860: sidebar tidak menempel (sticky), jadi daftar dua kolom yang
+ *      tingginya dibatasi — konten tidak terdorong jauh ke bawah.
+ * 560: satu kolom, pager bertumpuk, sentuhan lebih lega.
+ */
+
+@media (max-width: 1024px) {
+  .Sidebar {
+    top: 0;
+    flex: 0 0 220px;
+    padding: 20px 12px 48px 20px;
+    margin-left: 0;
+    border-radius: 0 0;
+    height: auto;
+  }
+
+  .Content {
+    padding: 32px 32px 64px;
+  }
+}
+
+@media (max-width: 860px) {
+  .Layout {
+    display: block;
+  }
+
+  .Nav {
+    gap: 4px;
+  }
+
+  .Burger {
+    display: flex;
+  }
+
+  /* Seluruh daftar memakai satu area scroll vertikal di dalam panel. */
+  .Sidebar {
+    position: fixed;
+    top: 56px;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 20;
+    width: 100%;
+    height: calc(100vh - 104px);
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    margin: 0;
+    padding: 16px 16px 32px;
+    border-top: 0;
+    border-right: 0;
+    border-bottom: 0;
+    border-radius: 0;
+    background: var(--page-bg);
+    column-count: 1;
+    font-size: 13px;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translateY(calc(100% + 56px));
+    transition: transform 0.22s ease, visibility 0s linear 0.22s;
+  }
+
+  .NavToggle:checked ~ .Layout .Sidebar {
+    visibility: visible;
+    pointer-events: auto;
+    transform: translateY(0);
+    transition: transform 0.22s ease;
+  }
+
+  /* Panel terbuka menutup layar: kunci scroll halaman di belakangnya. */
+  html:has(.NavToggle:checked) {
+    overflow: hidden;
+  }
+
+  /* Ikon berubah jadi X saat panel terbuka. */
+  .NavToggle:checked ~ .Nav .Burger span:nth-child(1) {
+    transform: translateY(6px) rotate(45deg);
+  }
+
+  .NavToggle:checked ~ .Nav .Burger span:nth-child(2) {
+    opacity: 0;
+  }
+
+  .NavToggle:checked ~ .Nav .Burger span:nth-child(3) {
+    transform: translateY(-6px) rotate(-45deg);
+  }
+
+  .NavToggle:focus-visible ~ .Nav .Burger {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .GroupTitle {
+    margin: 8px 0 2px;
+  }
+
+  .Item {
+    padding: 7px 8px;
+  }
+
+  .Nav {
+    padding: 0 16px;
+  }
+
+  .Content {
+    padding: 24px 16px 48px;
+  }
+
+  .Doc h1 {
+    font-size: 1.6rem;
+  }
+
+  .Doc {
+    padding: 30px 32px;
+  }
+
+  .Doc h2 {
+    font-size: 1.25rem;
+  }
+
+  .Hero {
+    grid-template-columns: 1fr;
+    gap: 36px;
+    padding-top: 52px;
+  }
+
+  .LandingDoc .Hero h1 {
+    font-size: clamp(2rem, 7vw, 3rem);
+  }
+
+  .LandingSection {
+    padding-top: 48px;
+    padding-bottom: 48px;
+  }
+
+  .FeatureGrid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .CodeLayout {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+
+  .Foot {
+    padding: 16px 16px 32px;
+  }
+}
+
+@media (max-width: 560px) {
+  .Sidebar {
+    background: #ffffff;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    bottom: 0;
+    margin-bottom: 0;
+    padding-bottom: 10px;
+  }
+
+  .Group {
+    column-count: 1;
+  }
+
+  .Pager {
+    flex-direction: column;
+    gap: 12px;
+    margin-top: 16px;
+  }
+
+  .Doc {
+    padding: 24px 20px;
+  }
+
+  .LandingContent {
+    padding: 0;
+  }
+
+  .Hero {
+    gap: 28px;
+    padding: 36px 20px 32px;
+  }
+
+  .LandingDoc .Hero h1 {
+    font-size: clamp(1.9rem, 8vw, 2.4rem);
+  }
+
+  .LandingSection {
+    padding: 40px 20px;
+  }
+
+  .SectionHead {
+    margin-bottom: 24px;
+  }
+
+  .FeatureGrid {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .FeatureCard {
+    padding: 20px;
+  }
+
+  .LandingCta {
+    margin: 8px 20px 40px;
+    padding: 36px 20px;
+  }
+
+  .Pager a.Next {
+    text-align: left;
+  }
+
+  .Doc pre {
+    padding: 12px 14px;
+    border-radius: 10px;
+  }
+
+  .LandingDoc .Terminal pre,
+  .LandingDoc pre.CodePanel {
+    padding: 16px;
+    font-size: 0.8rem;
+    line-height: 1.65;
+  }
+
+  .Doc th,
+  .Doc td {
+    padding: 6px 8px;
+  } 
+
+  .Foot {
+    padding: 20px 20px;
+    display: flex;
+    align-items: center;
+    flex-direction: column;
+  }
+}

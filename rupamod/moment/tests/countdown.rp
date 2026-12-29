@@ -1,0 +1,42 @@
+// Test countdown (jalankan: rupa exec tests/countdown.rp)
+
+import datetime from rupa
+import Moment from ../index
+import floorDiv from ../src/util
+
+DAY = 86400000
+HOUR = 3600000
+MINUTE = 60000
+
+base = DAY + 2 * HOUR + 3 * MINUTE + 4000
+target = datetime.nowMs() + base + 5000
+m = new Moment({ datetime: target, language: "id-ID" })
+cd = m.countdown()
+
+assertEq(cd.day, 1)
+assertEq(cd.hour, 2)
+assertEq(cd.minute, 3)
+assert(cd.second >= 0 && cd.second < 60)
+assert(cd.distance > 0 && cd.distance <= base + 5000)
+assertEq(cd.second, floorDiv(cd.distance % MINUTE, 1000))
+assertEq(cd.hour, floorDiv(cd.distance % DAY, HOUR))
+assertEq(cd.minute, floorDiv(cd.distance % HOUR, MINUTE))
+
+// Sudah lewat -> distance negatif.
+pastObj = new Moment({ datetime: datetime.nowMs() - base, language: "id-ID" })
+past = pastObj.countdown()
+assert(past.distance < 0)
+
+// Tanpa datetime.
+empty = new Moment()
+assertEq(empty.countdown(), null)
+
+// Batas unit.
+nearObj = new Moment({ datetime: datetime.nowMs() + 59000, language: "id-ID" })
+near = nearObj.countdown()
+assertEq(near.day, 0)
+assertEq(near.hour, 0)
+assertEq(near.minute, 0)
+assert(near.second >= 58 && near.second < 60)
+
+print("countdown: all assertions passed")

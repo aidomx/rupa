@@ -1,0 +1,14 @@
+/* Default formater: menjaga peran modul lama untuk mengubah timestamp
+ * numerik menjadi string tanggal lokal. Input string diteruskan apa adanya
+ * karena dateParser sudah menerima beberapa format tanggal. */
+
+import datetime from rupa
+import floorDiv from ./util
+
+pub formatDate(value, language, locale) {
+  t = type(value)
+  if t == "number" || t == "decimal" {
+    return datetime.format(floorDiv(value, 1000), "%m/%d/%Y, %H:%M:%S")
+  }
+  return value
+}

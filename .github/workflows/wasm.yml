@@ -10,12 +10,7 @@ jobs:
   wasm:
     runs-on: ubuntu-latest
     steps:
-      - name: Rewrite public submodule URLs to HTTPS
-        run: git config --global url."https://github.com/".insteadOf "git@github.com:"
-
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
       - uses: actions/setup-node@v4
         with:
