@@ -1,0 +1,23 @@
+arr = [
+  { x: 1 },
+  { y: 2 }
+]
+
+matrix = [
+  [
+    1,
+    2
+  ],
+  [3, 4]
+]
+
+if true:
+  list = [
+    1,
+    2
+  ]
+
+combined = [{
+  // object multiline di dalam array tetap satu level
+  a: 1
+}]

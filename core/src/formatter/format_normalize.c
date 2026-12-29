@@ -21,6 +21,42 @@
  */
 
 /* ========================================================================== */
+/* Delimiter indentation state                                                */
+/* ========================================================================== */
+
+#define FMT_DELIM_MAX 1024
+
+/*
+ * Multi-delimiter lines (`[{`, `} else {`) hanya menambah SATU level
+ * indentasi. Setiap delimiter mencatat baris pembukanya; level dihitung dari
+ * kelompok baris pembuka yang masih aktif, bukan dari jumlah delimiter.
+ */
+typedef struct {
+  char kind[FMT_DELIM_MAX];
+  int line[FMT_DELIM_MAX];
+  int count;
+  int level;
+  int brackets;
+} FmtIndentState;
+
+static void fmtIndentOpen(FmtIndentState *s, char kind, int line) {
+  if (s->count >= FMT_DELIM_MAX) return;
+  if (s->count == 0 || s->line[s->count - 1] != line) s->level++;
+  s->kind[s->count] = kind;
+  s->line[s->count] = line;
+  s->count++;
+  if (kind == '[') s->brackets++;
+}
+
+static void fmtIndentClose(FmtIndentState *s, char kind) {
+  char openKind = kind == '}' ? '{' : '[';
+  if (s->count == 0 || s->kind[s->count - 1] != openKind) return;
+  int openLine = s->line[--s->count];
+  if (s->count == 0 || s->line[s->count - 1] != openLine) s->level--;
+  if (kind == ']' && s->brackets > 0) s->brackets--;
+}
+
+/* ========================================================================== */
 /* Source compliance                                                          */
 /* ========================================================================== */
 
@@ -70,8 +106,8 @@ static bool fmtLineEndsWithColon(const char *s, size_t start, size_t end) {
 bool fmtSourceConfigCompliant(const char *src, size_t len, const FormatterConfig *c) {
   if (!src || !c) return true;
 
-  int depth = 0;
-  int lineDepth = 0;
+  FmtIndentState indent = {0};
+  int lineNo = 0;
   int colonDepth = 0;
   int emptyRun = 0;
   bool inString = false;
@@ -151,52 +187,29 @@ bool fmtSourceConfigCompliant(const char *src, size_t len, const FormatterConfig
       } else {
         emptyRun = 0;
 
-        int expectedDepth = lineDepth + colonDepth;
+        int expectedDepth = indent.level + colonDepth;
 
-        if (src[p] == '}') {
-          expectedDepth = lineDepth > 0 ? lineDepth - 1 : 0;
+        if (src[p] == '}' || src[p] == ']') {
+          expectedDepth = expectedDepth > 0 ? expectedDepth - 1 : 0;
         }
 
         int spaces = p - lineStart;
 
-        /*
-         * Continuation lines inside [] are not governed by block indentation.
-         */
-        if (spaces != expectedDepth * c->indentWidth) {
-          bool inBracket = false;
-          int bracketDepth = 0;
-
-          for (int k = lineStart - 1; k >= 0; k--) {
-            char z = src[k];
-
-            if (z == '\n') break;
-
-            if (z == ']') {
-              bracketDepth++;
-            } else if (z == '[') {
-              if (bracketDepth > 0) {
-                bracketDepth--;
-              } else {
-                inBracket = true;
-                break;
-              }
-            }
-          }
-
-          if (!inBracket) return false;
-        }
+        if (spaces != expectedDepth * c->indentWidth) return false;
       }
 
-      colonDepth = fmtLineEndsWithColon(src, (size_t)lineStart, i) ? colonDepth + 1 : 0;
+      if (indent.brackets == 0) {
+        colonDepth = fmtLineEndsWithColon(src, (size_t)lineStart, i) ? colonDepth + 1 : 0;
+      }
       lineStart = (int)i + 1;
-      lineDepth = depth;
+      lineNo++;
       continue;
     }
 
-    if (ch == '{') {
-      depth++;
-    } else if (ch == '}') {
-      if (depth > 0) depth--;
+    if (ch == '{' || ch == '[') {
+      fmtIndentOpen(&indent, ch, lineNo);
+    } else if (ch == '}' || ch == ']') {
+      fmtIndentClose(&indent, ch);
     }
   }
 
@@ -314,9 +327,9 @@ char *fmtNormalizeSource(const char *src, size_t len, const FormatterConfig *c, 
 
   size_t w = 0;
 
-  int depth = 0;
+  FmtIndentState indent = {0};
+  int lineNo = 0;
   int emptyRun = 0;
-  int bracket = 0;
 
   bool str = false;
   bool esc = false;
@@ -361,6 +374,7 @@ char *fmtNormalizeSource(const char *src, size_t len, const FormatterConfig *c, 
       }
 
       line = end + (end < normalizedLen ? 1 : 0);
+      lineNo++;
       continue;
     }
 
@@ -369,19 +383,15 @@ char *fmtNormalizeSource(const char *src, size_t len, const FormatterConfig *c, 
     /*
      * Body colon-form (`for x < 3:` / `if x:`) mengindentasi SATU
      * statement berikutnya; rantai header bersarang menambah satu level
-     * per baris (`for i < 3:` lalu `for j < 2:` → 2 level).
+     * per baris (`for i < 3:` lalu `for j < 2:` → 2 level). Bracket
+     * multi-baris (`[...]`) ikut menambah satu level indentasi; beberapa
+     * delimiter pada baris yang sama hanya dihitung satu level.
      */
-    int expected = depth + colonDepth;
+    int expected = indent.level + colonDepth;
 
-    if (work[p] == '}') expected = depth > 0 ? depth - 1 : 0;
+    if (work[p] == '}' || work[p] == ']') expected = expected > 0 ? expected - 1 : 0;
 
     if (lineInsideBlockComment) expected = -1;
-
-    /*
-     * Array continuation indentation is intentionally outside the configured
-     * block indentation policy.
-     */
-    if (bracket > 0) expected = -1;
 
     if (expected >= 0) {
       size_t count = (size_t)expected * (size_t)c->indentWidth;
@@ -502,14 +512,10 @@ char *fmtNormalizeSource(const char *src, size_t len, const FormatterConfig *c, 
         continue;
       }
 
-      if (ch == '{') {
-        depth++;
-      } else if (ch == '}') {
-        if (depth > 0) depth--;
-      } else if (ch == '[') {
-        bracket++;
-      } else if (ch == ']') {
-        if (bracket > 0) bracket--;
+      if (ch == '{' || ch == '[') {
+        fmtIndentOpen(&indent, ch, lineNo);
+      } else if (ch == '}' || ch == ']') {
+        fmtIndentClose(&indent, ch);
       }
     }
 
@@ -519,11 +525,12 @@ char *fmtNormalizeSource(const char *src, size_t len, const FormatterConfig *c, 
      * Deteksi header colon-form untuk baris berikutnya. Baris continuation
      * di dalam `[...]` dan isi blok komentar tidak dihitung.
      */
-    if (bracket == 0 && !lineInsideBlockComment) {
+    if (indent.brackets == 0 && !lineInsideBlockComment) {
       colonDepth = fmtLineEndsWithColon(work, line, end) ? colonDepth + 1 : 0;
     }
 
     line = end + (end < normalizedLen ? 1 : 0);
+    lineNo++;
   }
 
   free(work);
