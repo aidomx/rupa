@@ -6,8 +6,24 @@ int grammarParseFunction(Request *r, int a, int b, int limit, int *pos) {
   /* Modifier deklarasi: `pub` (publik) dan `async` (fungsi promise),
    * boleh dalam urutan mana pun: `pub async f()`, `async pub f()`. */
   bool isPub = false;
+  bool isPublic = false;
   bool isAsyncDecl = false;
   for (;;) {
+    /* `public f() {}` / `private f() {}` (design class §2.2): visibility
+     * member class. Kontekstual — bukan keyword, supaya `public` tetap
+     * sah sebagai identifier di posisi lain (modul view memakainya
+     * sebagai nilai object). Hanya dikonsumsi bila bentuknya benar
+     * deklarasi fungsi: <modifier> <name> ( . */
+    if (a + 2 < b &&
+        (t->data[a].type == IDENTIFIER || t->data[a].type == LITERAL_ID) &&
+        t->data[a].value &&
+        (!strcmp(t->data[a].value, "public") || !strcmp(t->data[a].value, "private")) &&
+        (t->data[a + 1].type == IDENTIFIER || t->data[a + 1].type == LITERAL_ID) &&
+        t->data[a + 2].type == LPAREN) {
+      isPublic = !strcmp(t->data[a].value, "public");
+      a++;
+      continue;
+    }
     if (a < b && t->data[a].type == KEYWORD && t->data[a].value) {
       if (!isPub && !strcmp(t->data[a].value, "pub")) {
         isPub = true;
@@ -165,7 +181,10 @@ int grammarParseFunction(Request *r, int a, int b, int limit, int *pos) {
     int close = grammarMatchClose(t, head, limit, LBRACE, RBRACE);
     int body = close >= 0 ? grammarParseBlock(r, head, close) : -1;
     int id = createFunctionDeclFull(r->node, name, ps, pcs, n, body, returnType, isPub);
-    if (id >= 0) r->node->ast[id].function.hasYield = grammarNodeHasYield(r->node, body);
+    if (id >= 0) {
+      r->node->ast[id].function.hasYield = grammarNodeHasYield(r->node, body);
+      r->node->ast[id].function.isPublic = isPublic;
+    }
     *pos = close >= 0 ? close + 1 : b;
     return id;
   }
@@ -174,6 +193,7 @@ int grammarParseFunction(Request *r, int a, int b, int limit, int *pos) {
    * dengan return type saja (tanpa body) — bukan call. */
   if (returnType >= 0) {
     int id = createFunctionDeclFull(r->node, name, ps, pcs, n, -1, returnType, isPub);
+    if (id >= 0) r->node->ast[id].function.isPublic = isPublic;
     *pos = head;
     return id;
   }

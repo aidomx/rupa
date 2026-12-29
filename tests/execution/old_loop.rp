@@ -62,3 +62,23 @@ for z=0; z < 5 {
   skipped = skipped + z
 }
 assertEq(skipped, 9)
+
+// Header bersemi di dalam body loop lain: `;` milik header dalam
+// tidak boleh dibaca sebagai header `while`/`for` luar.
+pairs = 0
+w = 0
+while w < 3 {
+  for s=w; s < 3 {
+    pairs = pairs + 1
+  }
+  w++
+}
+assertEq(pairs, 6)
+
+outer = 0
+for o < 2 {
+  for q=0; q < 3 {
+    outer = outer + 1
+  }
+}
+assertEq(outer, 6)

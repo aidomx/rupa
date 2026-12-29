@@ -8,13 +8,14 @@ CounterType {
 }
 
 Counter: CounterType {
+  public value: number
   // args optional: `args: unknown[]` — tipe unknown menerima value apa pun;
   // args.length untuk cek ada tidaknya argumen.
   construct(args: unknown[]) {
     if args.length > 0: this.set(args[0])
     else: this.set({value: 0})
   }
-  increment() {
+  public increment() {
     this.value = this.value + 1
     return this.value
   }

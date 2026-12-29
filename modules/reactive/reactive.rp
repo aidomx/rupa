@@ -1,0 +1,333 @@
+/*
+ * reactive.rp — primitif reaktif sinkron untuk `rupa.reactive`.
+ *
+ * Model:
+ *   signal   : sumber nilai + daftar subscriber
+ *   computed : turunan lazy; dependency dicatat ulang tiap evaluasi
+ *   effect   : fungsi yang dijalankan ulang saat dependency berubah
+ *
+ * Perubahan nilai diproses dua fase agar tidak ada nilai basi:
+ *   1. invalidasi — semua computed hilir ditandai `dirty`;
+ *   2. flush      — effect yang terdampak dijalankan sekali.
+ *
+ * Catatan bahasa: assignment ke variabel di dalam fungsi membuat local
+ * scope (lihat tests/execution/function_scope.rp), jadi state bersama
+ * disimpan sebagai field object yang di-capture closure — bukan variabel
+ * luar yang di-assign. Node diberikan `id` numerik karena `==` pada
+ * object bersifat struktural (graf node bersiklus, tidak boleh
+ * dibandingkan dengan `==`) dan array tidak punya `indexOf`.
+ *
+ * Batas versi awal:
+ *   - sinkron: flush terjadi di akhir `set`, bukan dijadwalkan ke frame;
+ *   - perbandingan nilai memakai `==` (tidak ada deep equality);
+ *   - tidak ada dispose untuk computed, hanya untuk effect.
+ */
+
+/* Node yang sedang mencatat dependency; null saat di luar pelacakan. */
+tracker = { current: null }
+
+/* Antrean effect yang menunggu dijalankan. */
+pending = { effects: [], running: false, depth: 0 }
+
+/* Pemilik scope aktif (effect yang dibuat di dalamnya akan dibersihkan). */
+owner = { current: null }
+
+/* Penomoran node untuk perbandingan identitas. */
+ids = { next: 1 }
+
+newId() {
+  id = ids.next
+  ids.next = ids.next + 1
+  return id
+}
+
+/* Posisi node dalam array berdasarkan id, -1 bila tidak ada. */
+indexOfNode(items, node) {
+  at = 0
+  for item in items {
+    if item.id == node.id: return at
+    at = at + 1
+  }
+  return -1
+}
+
+/* Salin array + satu item di akhir. Dipakai karena `obj.arr.push(x)`
+ * hanya memutasi salinan array yang dikembalikan member get. */
+append(items, item) {
+  out = []
+  for value in items {
+    out.push(value)
+  }
+  out.push(item)
+  return out
+}
+
+/* Hapus item array tanpa mengubah isi aslinya. */
+withoutAt(items, index) {
+  out = []
+  for i = 0; i < items.length; i++ {
+    if i != index { out.push(items[i]) }
+  }
+  return out
+}
+
+/* Catat bahwa `node` bergantung pada `source` (sekali saja). */
+track(node, source) {
+  if node == null: return
+  if indexOfNode(node.sources, source) >= 0: return
+  node.sources = append(node.sources, source)
+  source.subscribers = append(source.subscribers, node)
+}
+
+/* Lepas semua dependency node sebelum evaluasi/penjadwalan berikutnya. */
+unsubscribe(node) {
+  for source in node.sources {
+    at = indexOfNode(source.subscribers, node)
+    if at >= 0 {
+      source.subscribers = withoutAt(source.subscribers, at)
+    }
+  }
+  node.sources = []
+}
+
+/* Tandai computed dirty dan teruskan ke subscriber-nya. */
+invalidateNode(node) {
+  if node.dirty: return
+  node.dirty = true
+  for child in node.subscribers {
+    if child.invalidate != null {
+      invalidateNode(child)
+    } else if child.run != null {
+      enqueue(child)
+    }
+  }
+}
+
+/* Masukkan effect ke antrean flush (tanpa duplikat). */
+enqueue(node) {
+  if node.disposed: return
+  if indexOfNode(pending.effects, node) >= 0: return
+  pending.effects = append(pending.effects, node)
+}
+
+/*
+ * Jalankan effect yang tertunda. `running` mencegah flush bersarang:
+ * bila sebuah effect mengubah signal lain, efeknya ikut antrean ini dan
+ * diproses oleh loop yang sedang berjalan.
+ */
+flush() {
+  if pending.running: return
+  pending.running = true
+  while pending.effects.length > 0 {
+    node = pending.effects[0]
+    pending.effects = withoutAt(pending.effects, 0)
+    node.run()
+  }
+  pending.running = false
+}
+
+/* Invalidasi + jadwalkan effect untuk sumber yang berubah.
+ * Saat berada di dalam `batch`, flush ditunda sampai batch selesai. */
+notify(source) {
+  for child in source.subscribers {
+    if child.invalidate != null {
+      invalidateNode(child)
+    } else if child.run != null {
+      enqueue(child)
+    }
+  }
+  if pending.depth == 0 { flush() }
+}
+
+/*
+ * batch(fn) → hasil fn
+ *
+ * Kumpulkan semua perubahan signal di dalam `fn`, lalu flush effect
+ * sekali di akhir. Batch bersarang didukung: flush hanya saat depth 0.
+ */
+pub batch(fn) {
+  pending.depth = pending.depth + 1
+  result = fn()
+  pending.depth = pending.depth - 1
+  if pending.depth == 0 { flush() }
+  return result
+}
+
+/*
+ * signal(initial) → { get(), set(next), update(fn) }
+ *
+ *   count = signal(0)
+ *   count.get()          // 0
+ *   count.set(1)
+ *   count.update((v) => v + 1)
+ */
+pub signal(initial) {
+  source = { id: newId(), value: initial, subscribers: [] }
+
+  handle = {
+    get: () => {
+      track(tracker.current, source)
+      return source.value
+    },
+    set: (next) => {
+      if next == source.value: return next
+      source.value = next
+      notify(source)
+      return next
+    },
+    update: (fn) => handle.set(fn(source.value))
+  }
+
+  return handle
+}
+
+/*
+ * computed(fn) → { get() }
+ *
+ * Nilai dihitung ulang hanya saat ada pembacaan setelah dependency
+ * berubah (lazy). Saat dihitung, dependency lama dilepas lalu dicatat
+ * ulang, sehingga cabang dependency yang tidak lagi dipakai tidak
+ * memicu perhitungan.
+ */
+pub computed(compute) {
+  node = {
+    id: newId(),
+    value: null,
+    dirty: true,
+    sources: [],
+    subscribers: [],
+    evaluate: null,
+    invalidate: () => invalidateNode(node)
+  }
+
+  node.evaluate = () => {
+    if !node.dirty: return node.value
+    previous = tracker.current
+    tracker.current = node
+    unsubscribe(node)
+    result = compute()
+    tracker.current = previous
+    node.value = result
+    node.dirty = false
+    return result
+  }
+
+  return {
+    get: () => {
+      track(tracker.current, node)
+      return node.evaluate()
+    }
+  }
+}
+
+/*
+ * effect(fn) → dispose()
+ *
+ * `fn` langsung dijalankan sekali, lalu dijalankan ulang setiap kali
+ * signal/computed yang dibacanya berubah. Panggil `dispose()` untuk
+ * berhenti berlangganan.
+ */
+pub effect(fn) {
+  node = {
+    id: newId(),
+    sources: [],
+    disposers: [],
+    disposed: false,
+    running: false,
+    run: null
+  }
+
+  node.run = () => {
+    if node.disposed: return
+    if node.running: return
+    node.running = true
+    /* Effect anak dari run sebelumnya dilepas dulu agar re-run tidak
+     * menumpuk subscription lama. */
+    for item in node.disposers {
+      item()
+    }
+    node.disposers = []
+    previous = tracker.current
+    previousOwner = owner.current
+    tracker.current = node
+    owner.current = node
+    unsubscribe(node)
+    fn()
+    owner.current = previousOwner
+    tracker.current = previous
+    node.running = false
+  }
+
+  dispose = () => {
+    if node.disposed: return
+    node.disposed = true
+    unsubscribe(node)
+    for item in node.disposers {
+      item()
+    }
+    node.disposers = []
+  }
+
+  if owner.current != null {
+    owner.current.disposers = append(owner.current.disposers, dispose)
+  }
+
+  node.run()
+  return dispose
+}
+
+/*
+ * onCleanup(fn) → fn
+ *
+ * Daftarkan fungsi pembersihan (listener host, timer, request, ...) ke
+ * owner aktif: effect atau scope. `fn` dipanggil saat effect pemilik
+ * dijalankan ulang atau owner di-dispose.
+ */
+pub onCleanup(fn) {
+  if owner.current != null {
+    owner.current.disposers = append(owner.current.disposers, fn)
+  }
+  return fn
+}
+
+/*
+ * scope(fn) → dispose()
+ *
+ * Jalankan `fn` dan miliki semua effect yang dibuat di dalamnya (termasuk
+ * dari scope bersarang lewat dispose masing-masing). Panggil `dispose()`
+ * untuk membersihkan semuanya sekaligus.
+ */
+pub scope(fn) {
+  node = { id: newId(), disposers: [], disposed: false }
+  previous = owner.current
+  owner.current = node
+  fn()
+  owner.current = previous
+
+  dispose = () => {
+    if node.disposed: return
+    node.disposed = true
+    for item in node.disposers {
+      item()
+    }
+    node.disposers = []
+  }
+  if previous != null {
+    previous.disposers = append(previous.disposers, dispose)
+  }
+  return dispose
+}
+
+/*
+ * untrack(fn) → nilai
+ *
+ * Jalankan `fn` tanpa mencatat dependency — berguna di dalam effect
+ * untuk membaca nilai tanpa ikut memicu re-run.
+ */
+pub untrack(fn) {
+  previous = tracker.current
+  tracker.current = null
+  result = fn()
+  tracker.current = previous
+  return result
+}

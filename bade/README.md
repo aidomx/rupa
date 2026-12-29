@@ -7,8 +7,9 @@ pendukung, serta arsip modul yang di-embed ke binary `rupa`.
 
 Di workspace Rupa, `bade` dibangun sebagai library (`libbade.a` dan
 `libbade.so`) dan binary manager (`bin/bade`). `core` bergantung pada `bade`
-untuk menjalankan program Rupa, sedangkan `rupamod` menyediakan modul tingkat
-atas yang dikemas ke arsip modul.
+untuk menjalankan program Rupa, sedangkan `modules` menyediakan modul tingkat
+atas yang dikemas ke arsip modul. `rupamod` adalah registry module terpisah dan
+tidak masuk arsip.
 
 ## Struktur
 
@@ -50,7 +51,7 @@ oleh `src/builtins.c`.
 
 Saat build workspace, satria dapat meng-embed dua jenis aset ke `bade`:
 
-- **Arsip modul** (`modules`) — seluruh `rupamod/**/*.rp` dikemas ke
+- **Arsip modul** (`modules`) — seluruh `modules/**/*.rp` dikemas ke
   `~/.rupa/rupa_modules.tar`. Loader mengekstraknya ke `~/.rupa/extracted`
   dan mendaftarkan modul `rupa.*`. Bila arsip di disk belum ada, arsip
   embedded dipakai sebagai bootstrap.

@@ -51,6 +51,9 @@ RuntimeValue buildWholeEnvValue(RuntimeEnv *env);
  * dari helper static di TU lain, mis. fileExists di stdlib/loader.c). */
 bool modFileExists(const char *path);
 char *modResolveModulePath(const char *module_path);
+/* Resolusi path module lengkap (malloc'd, caller free) — dipakai loader
+ * dan import:struct. NULL bila path tidak bisa dibentuk. */
+char *modResolveFullPath(const char *module_path);
 char *modJoinPath(const char *dir, const char *rel);
 char *modDirName(const char *path);
 char *moduleCanonicalPath(const char *path);        /* GC-managed */
@@ -89,6 +92,27 @@ int moduleCacheCount(void);
  * leaf yang di-redirect ke parent)? Menentukan semantik ie.txt #4 vs #5
  * untuk single-entry import. */
 bool modSourceResolvesLeaf(const char *module_path);
+
+/* ---- Struct import (defined in struct_import.c) ---- */
+/* `import:struct AType from ./a` — daftarkan deklarasi struct dari file
+ * sumber ke analyzer + env (struct bukan nilai runtime). */
+InterpreterResult interpretStructImport(Node *n, int id, RuntimeEnv *e, Error *x);
+/* True bila file `source` mendeklarasikan struct `name` (untuk pesan error
+ * import biasa). */
+bool modSourceHasStruct(const char *source, const char *name);
+
+/* ---- Enum import (defined in enum_import.c) ---- */
+/* `import:enum AType from ./a` — bangun enum dari file sumber (nilai +
+ * type) dan bind namanya ke env pengimpor. Member private tidak bocor. */
+InterpreterResult interpretEnumImport(Node *n, int id, RuntimeEnv *e, Error *x);
+/* True bila file `source` mendeklarasikan enum `name` (untuk pesan error
+ * import biasa). */
+bool modSourceHasEnum(const char *source, const char *name);
+
+/* Parse file jadi AST tanpa eksekusi (struct_import.c); dipakai import
+ * type/enum. NULL bila gagal. */
+Node *modParseFileAst(const char *path);
+int modAstProgramRoot(Node *node);
 
 /* ---- Interpreter dispatch (defined in dispatch.c) ---- */
 InterpreterResult interpretNode(Node *node, int id, RuntimeEnv *env, Error *error);

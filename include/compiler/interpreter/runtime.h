@@ -10,6 +10,14 @@ RuntimeValue valueString(const char *value);
 /* Teks LITERAL source (berkutip + escape) → nilai string ter-unescape. */
 RuntimeValue valueStringLiteral(const char *raw);
 RuntimeValue valueArray(RuntimeValue *items, int length);
+/* Tambah satu elemen di ujung `arr` tanpa me-realloc buffer bersama.
+ * Buffer array bisa dipakai lebih dari satu nilai (`y = x`, argumen
+ * function), jadi gcrealloc di tempat akan membuat pointer milik nilai
+ * lain menggantung. Helper ini memakai sisa kapasitas buffer bila ada,
+ * atau membuat buffer baru (2x) lalu menyalin isinya. Buffer lama tidak
+ * dibebaskan karena mungkin masih dipakai nilai lain.
+ * Mengembalikan false bila alokasi gagal. */
+bool valueArrayAppend(RuntimeValue *arr, RuntimeValue item);
 RuntimeValue valueFunction(RuntimeFunction *function);
 RuntimeValue valueObject(struct RuntimeObjectEntry *entries);
 RuntimeValue valueNativeFunction(const char *name, NativeFn func, int paramCount);

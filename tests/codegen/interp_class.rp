@@ -9,7 +9,7 @@ Point: PointType {
   construct() {
     this.set({x: 2, y: 3})
   }
-  sum() {
+  public sum() {
     return this.x + this.y
   }
 }

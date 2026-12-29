@@ -1,0 +1,9 @@
+/* Moment — pintu masuk modul Rupa.
+ *
+ * API class ada di src/memories.rp; helper gaya index.js lama
+ * (ref/getMoment/getExpired/getSchedule/getCountdown) ada di
+ * src/helpers.rp.\n * `import moment from rupa` atau `import Moment, ref from rupa.moment`.
+ */
+
+export Moment from ./src/memories
+export ref, create, getMoment, getTimeAgo, getBirthday, getExpired, getSchedule, getCountdown from ./src/helpers

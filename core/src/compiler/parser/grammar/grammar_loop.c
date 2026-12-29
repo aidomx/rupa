@@ -170,12 +170,28 @@ int grammarParseLoop(Request *r, int a, int b, int limit, int *pos) {
   /* old_loop/mixed (design/next_loop.txt): `for i=0; i < 10: ...` /
    * `rev i=10; i > 0 { ... }` — header berisi `init; cond` dipisah
    * SEMICOLON. Increment/decrement diurus sistem (for maju, rev
-   * mundur) — tidak ada bagian ketiga. */
+   * mundur) — tidak ada bagian ketiga. Hanya `for`/`rev`: `while`
+   * tidak punya header bersemi, jadi jangan telan `;` milik loop lain. */
   int semi = -1;
-  for (int i = a + 1; i < b; i++) {
-    if (t->data[i].type == SEMICOLON) {
-      semi = i;
-      break;
+  if (!strcmp(k, "for") || !strcmp(k, "rev")) {
+    int paren = 0, bracket = 0;
+    for (int i = a + 1; i < b; i++) {
+      TokenType q = t->data[i].type;
+      if (q == LPAREN)
+        paren++;
+      else if (q == RPAREN && paren > 0)
+        paren--;
+      else if (q == LBLOCK)
+        bracket++;
+      else if (q == RBLOCK && bracket > 0)
+        bracket--;
+      else if (paren || bracket)
+        continue;
+      else if (q == SEMICOLON) {
+        semi = i;
+        break;
+      } else if (q == LBRACE || q == COLON)
+        break; /* header sudah habis — `;` berikutnya milik body */
     }
   }
 

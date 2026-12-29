@@ -1,0 +1,56 @@
+// Test parser tanggal dan helper numerik (jalankan: rupa exec tests/dateParser.rp)
+
+import datetime from rupa
+import parseInput, parseDate from ../src/dateParser
+import floorDiv, parseZoneOffset from ../src/util
+
+// floorDiv: pembagian bulat ke bawah, termasuk bilangan negatif.
+assertEq(floorDiv(10, 3), 3)
+assertEq(floorDiv(-5, 2), -3)
+assertEq(floorDiv(5, -2), -3)
+assertEq(floorDiv(-5, -2), 2)
+assertEq(floorDiv(9, 3), 3)
+assertEq(floorDiv(1600000000000, 2592000000), 617)
+assertEq(floorDiv(10, 0), null)
+
+// parseZoneOffset: format %z dari datetime.format.
+assertEq(parseZoneOffset("+0700"), 25200)
+assertEq(parseZoneOffset("-0430"), 0 - 16200)
+assertEq(parseZoneOffset("+0000"), 0)
+assertEq(parseZoneOffset("Z"), 0)
+assertEq(parseZoneOffset(null), 0)
+
+// Timestamp numerik diteruskan apa adanya.
+assertEq(parseInput(123456789), 123456789)
+assertEq(parseInput(1600000000000), 1600000000000)
+assertEq(parseInput(null), null)
+
+// Round-trip format tanggal lokal -> epoch milidetik.
+stamps = [0, 1600000000, 1700000000, 1797464900]
+i = 0
+while i < len(stamps) {
+  t = stamps[i]
+  text = datetime.format(t, "%m/%d/%Y, %H:%M:%S")
+  assertEq(parseInput(text), t * 1000)
+  iso = datetime.format(t, "%Y-%m-%d %H:%M:%S")
+  assertEq(parseInput(iso), t * 1000)
+  i += 1
+}
+
+// Input tidak valid menghasilkan null, bukan NaN.
+assertEq(parseInput(""), null)
+assertEq(parseInput("bukan tanggal"), null)
+assertEq(parseInput("13/40/2020, 00:00:00"), null)
+assertEq(parseInput("2020-02-31 00:00:00"), null)
+assertEq(parseInput("2021-02-29 00:00:00"), null)
+assert(parseInput("2020-02-29 00:00:00") != null)
+assert(parseInput("2020-04-31 00:00:00") == null, true)
+
+// parseDate juga memperbarui message bahasa pada app.
+app = { language: "en-US" }
+t = 1600000000
+text = datetime.format(t, "%m/%d/%Y, %H:%M:%S")
+assertEq(parseDate(text, app), t * 1000)
+assertEq(app.message.timeAgo(1, null).s, "1 second ago")
+
+print("dateParser: all assertions passed")

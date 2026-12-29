@@ -400,9 +400,9 @@ InterpreterResult interpretStatement(Node *n, int id, RuntimeEnv *e, Error *x) {
       arr = valueArray(NULL, 0);
       semSet(e, "__yield_values__", arr);
     }
-    int newLen = arr.as.array.length + 1;
-    RuntimeValue *items = gcrealloc(arr.as.array.items, sizeof(RuntimeValue) * (size_t)newLen);
-    if (!items) {
+    /* valueArrayAppend, bukan gcrealloc: buffer bisa dipakai bersama
+     * nilai lain (array yield bisa saja di-assign ke variabel lain). */
+    if (!valueArrayAppend(&arr, value)) {
       if (x)
         addError(x, (ErrorInfo){.code = "InternalError",
                                 .message = "out of memory growing yield array",
@@ -411,9 +411,6 @@ InterpreterResult interpretStatement(Node *n, int id, RuntimeEnv *e, Error *x) {
                                 .type = ERR_INTERNAL});
       return resultFlow(FLOW_ERROR, valueNull());
     }
-    items[newLen - 1] = value;
-    arr.as.array.items = items;
-    arr.as.array.length = newLen;
     semSet(e, "__yield_values__", arr);
     return resultNormal(valueNull());
   }

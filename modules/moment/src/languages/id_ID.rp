@@ -1,0 +1,29 @@
+/* Output bahasa Indonesia untuk Moment. */
+
+import unitLabel, justLabel from ./messages
+
+pub birthday(point, output) {
+  return {
+    y: unitLabel(point, output, "tahun"),
+    m: unitLabel(point, output, "bulan"),
+    d: unitLabel(point, output, "hari"),
+    w: unitLabel(point, output, "minggu"),
+    h: unitLabel(point, output, "jam"),
+    i: unitLabel(point, output, "menit"),
+    s: unitLabel(point, output, "detik"),
+    n: justLabel(output, "baru saja lahir")
+  }
+}
+
+pub timeAgo(point, output) {
+  return {
+    y: unitLabel(point, output, "tahun yang lalu"),
+    m: unitLabel(point, output, "bulan yang lalu"),
+    d: unitLabel(point, output, "hari yang lalu"),
+    w: unitLabel(point, output, "minggu yang lalu"),
+    h: unitLabel(point, output, "jam yang lalu"),
+    i: unitLabel(point, output, "menit yang lalu"),
+    s: unitLabel(point, output, "detik yang lalu"),
+    n: justLabel(output, "baru saja")
+  }
+}

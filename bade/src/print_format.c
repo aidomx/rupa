@@ -511,7 +511,7 @@ static InterpreterResult builtinSnprint(int argc, RuntimeValue *argv, RuntimeEnv
 
 /* Antrean log untuk console browser. printlog() merender argumen dengan
  * mesin print yang sama (pola 2/3, tanpa newline) lalu menyimpannya di
- * antrean ini. rupamod/dom/dom.rp mengambilnya lewat _takeLogs() dan
+ * antrean ini. modules/dom/dom.rp mengambilnya lewat _takeLogs() dan
  * mengirimnya ke browser sebagai script `log` (console.log). Jadi log
  * tidak ditulis ke stdout server. */
 static char **printLogQueue = NULL;

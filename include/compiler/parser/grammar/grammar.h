@@ -231,6 +231,8 @@ int grammarParseFlatImport(struct Request *r, struct Token *t, int a, int b, int
 int grammarParseOldImport(struct Request *r, struct Token *t, int a, int b, int *pos);
 /** Grammar `import X` tanpa `from` — siklus sejajar (satu folder). */
 int grammarParseBareImport(struct Request *r, struct Token *t, int a, int b, int *pos);
+/** Grammar impor deklarasi struct: `import:struct AType from ./a`. */
+int grammarParseTypeImport(struct Request *r, struct Token *t, int a, int b, int *pos);
 
 /**
  * @brief Export grammar (grammar_module_export.c).

@@ -133,6 +133,11 @@ static bool modSourceIsTreeNav(const char *src) {
 static InterpreterResult interpretModImport(Node *n, int id, RuntimeEnv *e, Error *x) {
   struct AstMod *mod = &n->ast[id].mod;
 
+  /* `import:struct AType from ./a` — impor deklarasi type, bukan nilai. */
+  if (mod->importStruct) return interpretStructImport(n, id, e, x);
+  /* `import:enum EType from ./a` — impor deklarasi enum (nilai + type). */
+  if (mod->importEnum) return interpretEnumImport(n, id, e, x);
+
   /* Bare import: `import name` — hanya sejajar (satu folder,
    * design/import_export.txt §Bare). Muat ./<name>.rp atau
    * ./<name>/index.rp dan bind dengan nama yang sama. */
@@ -275,12 +280,25 @@ static InterpreterResult interpretModImport(Node *n, int id, RuntimeEnv *e, Erro
       continue;
     }
 
+    /* Enum dari file sumber wajib lewat `import:enum`, bukan import biasa. */
+    if (modSourceHasEnum(mod->source, en->name)) {
+      addImportError(x, IMP_LOC,
+                     "'%s' is an enum — import it with `import:enum %s from %s`",
+                     en->name, en->name, mod->source);
+      continue;
+    }
+
     /* Default private: member non-pub ditolak saat import dari luar
      * package, bukan bind null yang gagal sebagai TypeError saat dipanggil. */
     if (modObjectIsPrivate(mv, en->name) && !modObjectInternal(mv, g_source_file_path)) {
-      addImportError(x, IMP_LOC,
-                     "'%s' is private and cannot be imported from '%s' — add `pub` in the module",
-                     en->name, mod->source);
+      if (modSourceHasStruct(mod->source, en->name))
+        addImportError(x, IMP_LOC,
+                       "'%s' is a struct — import it with `import:struct %s from %s`",
+                       en->name, en->name, mod->source);
+      else
+        addImportError(x, IMP_LOC,
+                       "'%s' is private and cannot be imported from '%s' — add `pub` in the module",
+                       en->name, mod->source);
       continue;
     }
 
@@ -293,6 +311,10 @@ static InterpreterResult interpretModImport(Node *n, int id, RuntimeEnv *e, Erro
        * path yang di-resolve loader ke parent index (tree nav #5) wajib
        * menemukan member di sana. */
       modBind(e, bindName, modValueForCaller(mv, g_source_file_path));
+    } else if (modSourceHasStruct(mod->source, en->name)) {
+      addImportError(x, IMP_LOC,
+                     "'%s' is a struct — import it with `import:struct %s from %s`",
+                     en->name, en->name, mod->source);
     } else {
       addImportError(x, IMP_LOC, "Member '%s' not found in module '%s'", pathStr, mod->source);
     }

@@ -10,7 +10,7 @@
  * Modul ini adalah backend nyata untuk `db.open("sqlite://...")`. API
  * tetap stateless per panggilan, tetapi koneksi file dipakai ulang lewat
  * pool kecil per path (handle dibuka ulang bila inode file berubah).
- * Paket `rupamod/database` membungkusnya menjadi method pada object koneksi:
+ * Paket `modules/database` membungkusnya menjadi method pada object koneksi:
  *
  *   c = db.open("sqlite://data/app.db")
  *   c.exec("CREATE TABLE ...")

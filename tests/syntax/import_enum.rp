@@ -1,0 +1,14 @@
+// `import:enum AType from ./a` mengimpor deklarasi enum (nilai + type).
+// Member default private; `public` boleh diakses dari luar. Import biasa
+// (`import AType from ./a`) untuk enum ditolak dan menunjuk ke bentuk ini.
+import:enum Address, Color as C from ./enum_import_types
+
+print(Address.COUNTRY)
+print("\n")
+print(C.GREEN)
+print("\n")
+// println enum hanya menampilkan member public.
+print(Address)
+print("\n")
+print(C)
+print("\n")

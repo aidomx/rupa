@@ -37,6 +37,16 @@ void testExec(const char *paths[], int length) {
 
     Buffer *buffer = state->buffer;
 
+    /* Registry struct, marker @event, dan cache modul harus bersih di awal
+     * file: satu file tes = satu program baru. Reset dilakukan SEBELUM
+     * parse. Cache modul yang tertinggal membuat import dari file tes
+     * sebelumnya dipakai ulang tanpa menjalankan ulang body modul, sehingga
+     * class/struct modul (mis. `Moment` dari rupa.moment) tidak terdaftar
+     * dan `new T()` gagal dengan "unknown type". */
+    analyzerReset();
+    eventRegistryReset();
+    moduleCacheReset();
+
     if (!readfile(paths[i], buffer)) {
       printf("FAIL | %s (file not found)\n", paths[i]);
       failed++;
@@ -98,8 +108,6 @@ void testExec(const char *paths[], int length) {
 
     testHelperReset();
     setSourceFilePath(paths[i]);
-    analyzerReset(); /* registry struct per-file */
-    eventRegistryReset(); /* handler marker @event:target milik file ini */
     RuntimeEnv *env = semCreateEnv(NULL);
     if (!env) {
       printf("FAIL | %s (env alloc failed)\n", paths[i]);

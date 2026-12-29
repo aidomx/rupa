@@ -61,6 +61,19 @@ static int enumMember(Request *r, int s, int e, int *consumed) {
 
   if (s >= e)
     return -1;
+  int start = s;
+  /* Visibility member enum (sejajar class, design class §2.2): default
+   * private, `public` membuat member boleh diakses dari luar file
+   * pengimpor. Kontekstual: hanya dikonsumsi bila diikuti nama member. */
+  bool isPublic = false;
+  bool hasVisibility = false;
+  if ((t->data[s].type == IDENTIFIER || t->data[s].type == LITERAL_ID) &&
+      t->data[s].value && !strcmp(t->data[s].value, "public") && s + 1 < e &&
+      (t->data[s + 1].type == IDENTIFIER || t->data[s + 1].type == LITERAL_ID)) {
+    isPublic = true;
+    hasVisibility = true;
+    s++;
+  }
   DataToken *first = &t->data[s];
   if (first->type != IDENTIFIER && first->type != LITERAL_ID)
     return -1;
@@ -68,6 +81,8 @@ static int enumMember(Request *r, int s, int e, int *consumed) {
   int name = createId(r->node, first->value);
   if (name < 0)
     return -1;
+
+  int result = -1;
 
   /* Bentuk A: lexer sudah menormalkan "NAME: Type" menjadi SATU token
    * dengan .safetyType (processIdentifier). Nilai menyusul bila ada
@@ -81,15 +96,14 @@ static int enumMember(Request *r, int s, int e, int *consumed) {
       int value = grammarParseExpr(r, s + 2, vend);
       if (value < 0)
         return -1;
-      *consumed = vend - s;
-      return createAnnotation(r->node, name, type, value);
+      *consumed = vend - start;
+      result = createAnnotation(r->node, name, type, value);
+    } else {
+      *consumed = 1 + (s - start);
+      result = createAnnotation(r->node, name, type, -1);
     }
-    *consumed = 1;
-    return createAnnotation(r->node, name, type, -1);
-  }
-
-  /* Bentuk B: colon belum dinormalkan — "NAME: Type [= value]". */
-  if (s + 1 < e && t->data[s + 1].type == COLON) {
+  } else if (s + 1 < e && t->data[s + 1].type == COLON) {
+    /* Bentuk B: colon belum dinormalkan — "NAME: Type [= value]". */
     int typeEnd = enumValueEnd(t, s + 2, e);
     int type = grammarParseExpr(r, s + 2, typeEnd);
     if (type < 0)
@@ -100,49 +114,69 @@ static int enumMember(Request *r, int s, int e, int *consumed) {
       int value = grammarParseExpr(r, typeEnd + 1, vend);
       if (value < 0)
         return -1;
-      *consumed = vend - s;
-      return createAnnotation(r->node, name, type, value);
+      *consumed = vend - start;
+      result = createAnnotation(r->node, name, type, value);
+    } else {
+      *consumed = typeEnd - start;
+      result = createAnnotation(r->node, name, type, -1);
     }
-    *consumed = typeEnd - s;
-    return createAnnotation(r->node, name, type, -1);
-  }
-
-  /* Bentuk C: "NAME = value" — Annotation tanpa tipe. */
-  if (s + 1 < e && t->data[s + 1].type == ASSIGN && s + 2 < e) {
+  } else if (s + 1 < e && t->data[s + 1].type == ASSIGN && s + 2 < e) {
+    /* Bentuk C: "NAME = value" — Annotation tanpa tipe. */
     int vend = enumValueEnd(t, s + 2, e);
     int value = grammarParseExpr(r, s + 2, vend);
     if (value < 0)
       return -1;
-    *consumed = vend - s;
-    return createAnnotation(r->node, name, -1, value);
+    *consumed = vend - start;
+    result = createAnnotation(r->node, name, -1, value);
+  } else {
+    /* Bentuk D: "NAME" polos — tanpa tipe, tanpa nilai (auto-increment).
+     * Member disimpan sebagai Identifier bare (bukan statement acak), dan
+     * tanpa Annotation wrapper supaya printer membacanya langsung. Bila
+     * ber-`public`, dibungkus Annotation(name, -1, -1) agar flag terlihat
+     * saat runtime. */
+    *consumed = 1 + (s - start);
+    if (hasVisibility)
+      result = createAnnotation(r->node, name, -1, -1);
+    else
+      result = name;
   }
 
-  /* Bentuk D: "NAME" polos — tanpa tipe, tanpa nilai (auto-increment).
-   * Member disimpan sebagai Identifier bare (bukan statement acak), dan
-   * tanpa Annotation wrapper supaya printer membacanya langsung. */
-  *consumed = 1;
-  return name;
+  if (result >= 0 && hasVisibility)
+    r->node->ast[result].annotation.isPublic = isPublic;
+  return result;
 }
 
 int grammarParseEnum(Request *r, int a, int b, int limit, int *pos) {
   (void)b;
   Token *t = r->tokens;
 
-  if (t->data[a].type != KEYWORD || !t->data[a].value ||
-      strcmp(t->data[a].value, "enum") != 0)
+  if (t->data[a].type != KEYWORD || !t->data[a].value)
     return GRAMMAR_NO_MATCH;
 
-  /* enum Nama { ... } */
-  if (a + 2 >= limit ||
-      (t->data[a + 1].type != IDENTIFIER && t->data[a + 1].type != LITERAL_ID) ||
-      t->data[a + 2].type != LBRACE)
+  /* `pub enum Nama { ... }` — prefix `pub` hanya penanda export surface;
+   * enum tetap deklarasi nilai + type. */
+  int cur = a;
+  if (!strcmp(t->data[cur].value, "pub")) {
+    cur++;
+    if (cur >= limit || t->data[cur].type != KEYWORD || !t->data[cur].value ||
+        strcmp(t->data[cur].value, "enum"))
+      return GRAMMAR_NO_MATCH;
+  }
+  if (strcmp(t->data[cur].value, "enum") != 0)
+    return GRAMMAR_NO_MATCH;
+  cur++;
+
+  /* enum Nama { ... } — cur menunjuk token nama enum. */
+  if (cur + 1 >= limit ||
+      (t->data[cur].type != IDENTIFIER && t->data[cur].type != LITERAL_ID) ||
+      t->data[cur + 1].type != LBRACE)
     return GRAMMAR_NO_MATCH;
 
-  int close = grammarMatchClose(t, a + 2, limit, LBRACE, RBRACE);
+  int close = grammarMatchClose(t, cur + 1, limit, LBRACE, RBRACE);
   if (close < 0)
     return GRAMMAR_NO_MATCH;
 
-  int name = parseAtom(r, &t->data[a + 1]);
+  int name = parseAtom(r, &t->data[cur]);
 
   /* Parse body secara manual — per member. Member dipisah NEWLINE,
    * COMMA, SEMICOLON, atau berdiri berurutan satu baris (RED GREEN):
@@ -150,7 +184,7 @@ int grammarParseEnum(Request *r, int a, int b, int limit, int *pos) {
    * setelahnya. */
   int items[256];
   int length = 0;
-  int s = a + 3;
+  int s = cur + 2;
   while (s < close) {
     TokenType type = t->data[s].type;
     if (type == NEWLINE || type == COMMA || type == SEMICOLON) {

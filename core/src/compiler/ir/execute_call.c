@@ -77,7 +77,11 @@ RuntimeValue execCall(IRMachine *m, IRValue *callee, IRValue **args, size_t coun
       return valueNull();
     }
     int errBefore = m->error ? m->error->size : 0;
+    /* Method class: scope class aktif selama body (design class §2.2). */
+    const char *scope = function->ownerClass;
+    if (scope) classScopeEnter(scope);
     InterpreterResult r = interpretNode(function->node, function->body, local, m->error);
+    if (scope) classScopeLeave();
     int errAfter = m->error ? m->error->size : 0;
     /* Nama fungsi untuk pesan error kontrak return-type. */
     const char *fname = NULL;
@@ -157,7 +161,10 @@ RuntimeValue execCall(IRMachine *m, IRValue *callee, IRValue **args, size_t coun
           argv[i] = machineGet(m, args[i]);
       }
       int errBefore = m->error ? m->error->size : 0;
+      const char *scope = fn->owner_class;
+      if (scope) classScopeEnter(scope);
       RuntimeValue out = execFunction(m, fn, argv, (int)count);
+      if (scope) classScopeLeave();
       gcfree(argv);
       /* Fungsi `: promise`: error runtime di body menjadi status ERROR.
        * Halt yang dipicu error itu dibatalkan agar program lanjut; daftar

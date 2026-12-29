@@ -59,6 +59,9 @@ InterpreterResult interpretMemberEx(Node *node, AstNode *ast, RuntimeEnv *env, E
         const char *key = memberName(node, ast->member.member);
         if (baseOut) *baseOut = sp;
         if (keyOut) *keyOut = key;
+        /* super hanya boleh menyentuh member public induk (design §2.3). */
+        if (!classMemberReadable(sp, key, error, ast->line, ast->row))
+          return resultFlow(FLOW_ERROR, valueNull());
         RuntimeValue val = valueNull();
         if (key && valueObjectGet(sp, key, &val))
           return resultNormal(val);
@@ -150,6 +153,13 @@ InterpreterResult interpretMemberEx(Node *node, AstNode *ast, RuntimeEnv *env, E
   }
 
   if (obj.value.type == VALUE_OBJECT) {
+    /* Cek visibility member class (design class §2.2): private dari luar
+     * = PrivateError. Nama non-member dilanjutkan ke fallback di bawah. */
+    if (!classMemberReadable(obj.value, key, error, ast->line, ast->row))
+      return resultFlow(FLOW_ERROR, valueNull());
+    /* Enum hasil `import:enum`: member private ditolak dari luar. */
+    if (!enumMemberReadable(obj.value, key, error, ast->line, ast->row))
+      return resultFlow(FLOW_ERROR, valueNull());
     RuntimeValue val;
     if (valueObjectGet(obj.value, key, &val)) {
       /* Member private (metadata `_private`, design namespace/fn): nilai
@@ -249,7 +259,22 @@ InterpreterResult interpretMemberEx(Node *node, AstNode *ast, RuntimeEnv *env, E
                                     .type = ERR_UNDEFINED_VAR});
       return resultFlow(FLOW_ERROR, valueNull());
     }
-    /* Object biasa: member tidak dikenal tetap null (backward compat). */
+    /* Instance class: nama yang bukan member = error eksplisit (user:
+     * `p.name` harus error bila `name` tidak dideklarasikan). Object biasa
+     * tetap null (backward compat). */
+    if (classIsInstance(obj.value) && key) {
+      const char *cls = classObjectName(obj.value);
+      static char message[256];
+      snprintf(message, sizeof(message), "'%s' is not a member of class '%s'",
+               key, cls ? cls : "?");
+      if (error)
+        addError(error, (ErrorInfo){.code = "ReferenceError",
+                                    .message = gcdup(message),
+                                    .line = ast->line,
+                                    .row = ast->row,
+                                    .type = ERR_UNDEFINED_VAR});
+      return resultFlow(FLOW_ERROR, valueNull());
+    }
     return resultNormal(valueNull());
   }
 
@@ -372,6 +397,10 @@ InterpreterResult interpretMemberAssign(Node *node, AstNode *ast, RuntimeEnv *en
     }
 
     if (base.value.type == VALUE_OBJECT) {
+      /* Visibility member class: dari luar hanya `public`; field tak
+       * terdeklarasi = error. Dari body class sendiri bebas. */
+      if (!classMemberWritable(base.value, key, error, ast->line, ast->row))
+        return resultFlow(FLOW_ERROR, valueNull());
       /* Instance new Object() (design/object.txt): strict layout check
        * + two-way sync ke ref via objectMemberWrite. */
       if (objectIsInstance(base.value) && key) {
@@ -501,9 +530,9 @@ InterpreterResult interpretMemberAssign(Node *node, AstNode *ast, RuntimeEnv *en
     /* Auto-grow: arr[len] = v menambah elemen baru (push semantics).
      * Indeks di luar itu tetap out of bounds. */
     if (i == len) {
-      int newLen = len + 1;
-      RuntimeValue *items = gcrealloc(base.value.as.array.items, sizeof(RuntimeValue) * newLen);
-      if (!items && newLen > 0) {
+      /* valueArrayAppend, bukan gcrealloc: buffer array bisa dipakai
+       * bersama nilai lain, dan realloc di tempat merusak nilai itu. */
+      if (!valueArrayAppend(&base.value, val.value)) {
         if (error)
           addError(error, (ErrorInfo){.code = "IOError",
                                       .message = "out of memory growing array",
@@ -512,9 +541,6 @@ InterpreterResult interpretMemberAssign(Node *node, AstNode *ast, RuntimeEnv *en
                                       .type = ERR_INTERNAL});
         return resultFlow(FLOW_ERROR, valueNull());
       }
-      items[newLen - 1] = val.value;
-      base.value.as.array.items = items;
-      base.value.as.array.length = newLen;
     } else if (i < 0 || i >= len) {
       static char message[256];
       snprintf(message, sizeof(message), "index %d is out of bounds for array of length %d", i,

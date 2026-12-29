@@ -386,11 +386,48 @@ int closureCaptureEnvIndex(Cg *cg, IRFunction *closureFn,
   return fnCaptureEnvIndex(cg, closureFn, name);
 }
 
+/* Fungsi induk pemilik closure `__closure_<id>` (yang punya IR_INTERP id itu). */
+static IRFunction *closureParentOf(Cg *cg, IRFunction *closureFn) {
+  if (!cg || !closureFn || !closureFn->name ||
+      strncmp(closureFn->name, "__closure_", 10))
+    return NULL;
+  int id = atoi(closureFn->name + 10);
+  for (IRFunction *p = cg->ir->first_function; p; p = p->next)
+    for (IRBlock *b = p->first_block; b; b = b->next)
+      for (IRInstruction *i = b->first; i; i = i->next)
+        if (i->op == IR_INTERP && (int)i->data.call.count == id) return p;
+  return NULL;
+}
+
+/* Apakah induk punya binding lokal/param bernama sama? Bila ya, capture
+ * menunjuk binding itu walau ada sel global dengan nama yang sama. */
+static bool closureParentBindsLocal(Cg *cg, IRFunction *closureFn,
+                                    const char *name) {
+  IRFunction *p = closureParentOf(cg, closureFn);
+  if (!p || !name) return false;
+  /* Di __program, assignment top-level adalah sel global modul — capture
+   * tetap dibaca dari sel global, bukan environment. */
+  if (p->name && !strcmp(p->name, "__program")) return false;
+  for (size_t k = 0; k < p->param_count; k++)
+    if (p->params[k] && p->params[k]->data.name &&
+        !strcmp(p->params[k]->data.name, name))
+      return true;
+  for (IRBlock *b = p->first_block; b; b = b->next)
+    for (IRInstruction *i = b->first; i; i = i->next)
+      if (i->op == IR_STORE && i->data.store.target &&
+          i->data.store.target->data.name &&
+          !strcmp(i->data.store.target->data.name, name) &&
+          globalOffsetOf(cg, name) >= 0)
+        return true;
+  return false;
+}
+
 bool fnCaptureIsGlobal(Cg *cg, IRFunction *fn, const char *name) {
   if (!cg || !fn || !name) return false;
   for (size_t i = 0; i < fn->capture_count; i++)
     if (fn->captures[i] && !strcmp(fn->captures[i], name))
-      return globalOffsetOf(cg, name) >= 0;
+      return globalOffsetOf(cg, name) < 0 ? false
+             : !closureParentBindsLocal(cg, fn, name);
   return false;
 }
 
@@ -400,7 +437,7 @@ int fnCaptureEnvIndex(Cg *cg, IRFunction *fn, const char *name) {
   int idx = 0;
   for (size_t i = 0; i < fn->capture_count; i++) {
     const char *cn = fn->captures[i];
-    if (!cn || globalOffsetOf(cg, cn) >= 0) continue;
+    if (!cn || fnCaptureIsGlobal(cg, fn, cn)) continue;
     if (!strcmp(cn, name)) return idx;
     idx++;
   }
@@ -412,7 +449,7 @@ uint32_t fnCaptureEnvCount(Cg *cg, IRFunction *fn) {
   uint32_t n = 0;
   for (size_t i = 0; i < fn->capture_count; i++) {
     const char *cn = fn->captures[i];
-    if (cn && globalOffsetOf(cg, cn) < 0) n++;
+    if (cn && !fnCaptureIsGlobal(cg, fn, cn)) n++;
   }
   return n;
 }

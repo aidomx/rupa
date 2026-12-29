@@ -4,7 +4,7 @@ Contoh awal `rupa.reactive` — sinyal, computed, dan effect yang ditulis
 murni dalam Rupa (belum ada native/WebAssembly).
 
 ```bash
-satria -w -j4          # bangun ulang arsip modul (rupamod → embedded)
+satria -w -j4          # bangun ulang arsip modul (modules → embedded)
 ./bin/rupa examples/reactive/index.rp   # demo CLI
 ```
 

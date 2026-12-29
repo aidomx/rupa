@@ -1,0 +1,6 @@
+{
+  "name": "reactive",
+  "author": "Aidomx",
+  "version": "0.1.0",
+  "description": "Reactive signals, computed values, and effects for Rupa"
+}

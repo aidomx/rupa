@@ -4,7 +4,7 @@
  * collections — modul bawaan native.
  *
  * Sebelumnya fungsi-fungsi ini ditulis dalam Rupa di
- * rupamod/collections. Versi native ini memakai interpretCallValue()
+ * modules/collections. Versi native ini memakai interpretCallValue()
  * untuk memanggil callback (fungsi Rupa bernama maupun anonymous
  * `(x) => ...`, juga native function), lalu mengembalikan array baru.
  *

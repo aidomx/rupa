@@ -35,6 +35,54 @@ RuntimeValue valueArray(RuntimeValue *items, int length) {
   return (RuntimeValue){.type = VALUE_ARRAY, .as.array = {.items = items, .length = length}};
 }
 
+/* Slot cadangan array (di luar `length`) diisi nilai penanda ini. Saat
+ * append, slot cadangan hanya boleh dipakai bila masih berisi penanda:
+ * kalau sudah berisi nilai lain, berarti buffer dipakai bersama array lain
+ * (mis. `y = x`) dan array itu sudah menulis slot tersebut — append harus
+ * pindah ke buffer baru supaya nilai array lain tidak tertimpa. */
+#define ARRAY_SLOT_EMPTY_NUMBER ((long long)0x52505045) /* "RPPE" */
+
+static bool arraySlotEmpty(RuntimeValue v) {
+  return v.type == VALUE_NULL && v.as.number == ARRAY_SLOT_EMPTY_NUMBER;
+}
+
+static void arrayMarkSpareEmpty(RuntimeValue *items, int from, int cap) {
+  RuntimeValue empty = valueNull();
+  empty.as.number = ARRAY_SLOT_EMPTY_NUMBER;
+  for (int i = from; i < cap; i++)
+    items[i] = empty;
+}
+
+/* Kapasitas buffer = jumlah elemen yang tercatat GC (gccalloc/gcarray).
+ * Buffer dari gcmall/gcrealloc tidak punya catatan elemen, jadi dianggap
+ * kapasitas 0: helper selalu membuat buffer baru (aman, hanya lebih lambat). */
+static int arrayCapacity(RuntimeValue *items) {
+  size_t n = items ? gcelem(items) : 0;
+  return (int)n;
+}
+
+bool valueArrayAppend(RuntimeValue *arr, RuntimeValue item) {
+  if (!arr || arr->type != VALUE_ARRAY) return false;
+  int len = arr->as.array.length;
+  RuntimeValue *items = arr->as.array.items;
+  int cap = arrayCapacity(items);
+
+  if (!items || cap <= len || !arraySlotEmpty(items[len])) {
+    int newCap = len < 4 ? 4 : len * 2;
+    RuntimeValue *grown = gccalloc((size_t)newCap, sizeof(RuntimeValue));
+    if (!grown) return false;
+    if (items && len > 0)
+      memcpy(grown, items, sizeof(RuntimeValue) * (size_t)len);
+    arrayMarkSpareEmpty(grown, len + 1, newCap);
+    items = grown;
+    arr->as.array.items = items;
+  }
+
+  items[len] = item;
+  arr->as.array.length = len + 1;
+  return true;
+}
+
 /**
  * Evaluate a small Rupa expression snippet (e.g. "add(1,2)" or
  * "users.name") extracted from inside a `{{ ... }}` interpolation block.
@@ -154,12 +202,16 @@ void valuePrintTo(char **buf, size_t *len, size_t *cap, RuntimeValue value) {
     bool first = true;
     printBufAppend(buf, len, cap, "{");
     for (struct RuntimeObjectEntry *e = value.as.object.entries; e; e = e->next) {
-      /* Skip hidden metadata: sejajar valuePrint(). */
-      if (e->key && (e->key[0] == '\0' || !strncmp(e->key, "__", 2) ||
-                     strcmp(e->key, "_private") == 0 ||
-                     strcmp(e->key, "_imports") == 0 ||
-                     strcmp(e->key, "_class") == 0 ||
-                     strcmp(e->key, "_created") == 0))
+      /* Skip hidden metadata: anchor implisit + semua key berawalan `_`
+       * (`_class`, `_created`, `_decl`, `_pub`, `_private`, `_imports`). */
+      if (!e->key || !e->key[0] || e->key[0] == '_' ||
+          !strncmp(e->key, "__", 2))
+        continue;
+      /* Render class hanya menampilkan field public (design class §9). */
+      if (classIsInstance(value) && !classMemberIsPublic(value, e->key))
+        continue;
+      /* Render enum hanya member public. */
+      if (!enumMemberPrintable(value, e->key))
         continue;
       if (!first) printBufAppend(buf, len, cap, ", ");
       printBufAppend(buf, len, cap, e->key ? e->key : "?");
@@ -356,14 +408,16 @@ void valuePrint(RuntimeValue value) {
     bool first = true;
     putchar('{');
     for (struct RuntimeObjectEntry *e = value.as.object.entries; e; e = e->next) {
-      /* Skip hidden metadata: anchor implisit + meta "__*" (instance
-       * new Object: __object/__type/__ref/__refname) + registry lama +
-       * _imports (arsip binding hasil import, tree export). */
-      if (e->key && (e->key[0] == '\0' || !strncmp(e->key, "__", 2) ||
-                     strcmp(e->key, "_private") == 0 ||
-                     strcmp(e->key, "_imports") == 0 ||
-                     strcmp(e->key, "_class") == 0 ||
-                     strcmp(e->key, "_created") == 0))
+      /* Skip hidden metadata: anchor implisit, meta "__*" (instance new
+       * Object), dan semua key berawalan `_`. */
+      if (!e->key || !e->key[0] || e->key[0] == '_' ||
+          !strncmp(e->key, "__", 2))
+        continue;
+      /* Render class hanya menampilkan field public (design class §9). */
+      if (classIsInstance(value) && !classMemberIsPublic(value, e->key))
+        continue;
+      /* Render enum hanya member public. */
+      if (!enumMemberPrintable(value, e->key))
         continue;
       if (!first) printf(", ");
       printf("%s: ", e->key ? e->key : "?");

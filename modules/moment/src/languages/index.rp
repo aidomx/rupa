@@ -1,0 +1,15 @@
+/* Deteksi modul bahasa dari kode locale, mis. "id-ID" / "en-US". */
+
+import * as id from ./id_ID
+import * as en from ./en_US
+
+pub detect(language) {
+  if isNull(language) {
+    return id
+  }
+  code = language.lower()
+  if code == "en-us" || code == "en_us" || code == "en" {
+    return en
+  }
+  return id
+}

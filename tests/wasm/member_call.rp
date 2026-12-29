@@ -1,0 +1,30 @@
+// Pemanggilan closure lewat nilai: member objek (`obj.fn()`), variabel,
+// dan closure yang memanggil closure lain (capture param).
+makeCounter(start: number) {
+  state = { value: start }
+  api = {
+    get: () => state.value,
+    inc: () => {
+      state.value = state.value + 1
+      return state.value
+    }
+  }
+  return api
+}
+
+c = makeCounter(10)
+println(c.get())
+println(c.inc())
+println(c.get())
+
+// Closure memanggil closure yang di-capture.
+applyTwice(fn, value) {
+  inner = () => fn(fn(value))
+  return inner()
+}
+println(applyTwice((x) => x * 3, 2))
+
+// Variabel yang menyimpan closure dari member.
+incFn = c.inc
+println(incFn())
+println(c.get())

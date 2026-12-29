@@ -31,7 +31,10 @@ int grammarParseModule(Request *r, int a, int b, int limit, int *pos) {
   /* Import: flat syntax, then old style, then bare `import X`
    * (siklus sejajar — design/import_export.txt §Bare). */
   if (!strcmp(k, "import")) {
-    int id = grammarParseFlatImport(r, t, a + 1, b, pos);
+    int id = grammarParseTypeImport(r, t, a, b, pos);
+    if (id != GRAMMAR_NO_MATCH) return id;
+
+    id = grammarParseFlatImport(r, t, a + 1, b, pos);
     if (id != GRAMMAR_NO_MATCH) return id;
 
     id = grammarParseOldImport(r, t, a, b, pos);
@@ -43,6 +46,26 @@ int grammarParseModule(Request *r, int a, int b, int limit, int *pos) {
 
   /* Export */
   if (!strcmp(k, "export")) {
+    /* `export pub Name { ... }` — deklarasi struct di bawah cap export.
+     * Struct adalah type compile-time; cap export hanya penanda. */
+    {
+      int p = a + 1;
+      if (p < b && t->data[p].type == KEYWORD && t->data[p].value &&
+          !strcmp(t->data[p].value, "pub"))
+        p++;
+      if (p + 1 < limit && t->data[p].type == IDENTIFIER &&
+          t->data[p + 1].type == LBRACE) {
+        int sid = grammarParseStruct(r, p, b, limit, pos);
+        if (sid != GRAMMAR_NO_MATCH) return sid;
+      }
+      /* `export pub enum Name { ... }` — enum sebagai export surface. */
+      if (p + 1 < limit && t->data[p].type == KEYWORD && t->data[p].value &&
+          !strcmp(t->data[p].value, "enum")) {
+        int eid = grammarParseEnum(r, p, b, limit, pos);
+        if (eid != GRAMMAR_NO_MATCH) return eid;
+      }
+    }
+
     /* `export pub hello = "hello"` / `export pub f() {}` — deklarasi
      * publik di bawah cap export. Setara dengan `pub hello = ...`:
      * deklarasi itu sendiri yang menjadi export surface module. */

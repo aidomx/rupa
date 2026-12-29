@@ -1,0 +1,80 @@
+// Adapter WASM untuk `rupa.reactive`.
+//
+// Compiler WASM memilih file ini saat melihat `import ... from rupa.reactive`.
+// Implementasinya tetap di ./reactive (Rupa murni, tanpa modul native), jadi
+// modul tidak menarik stdlib interpreter ke WASM.
+//
+// Bentuk `export ... from ./x` (re-export) belum diturunkan ke IR murni, jadi
+// adapter ini memakai namespace import + wrapper tipis.
+//
+// `resource` ditulis ulang di sini tanpa bentuk legacy `async load()` yang
+// belum didukung backend WASM. Semantik tetap eager: `load()` dipanggil
+// langsung, dan handle `{status, data, error}` milik fungsi `: promise`
+// dibaca seperti `async load()` di interpreter.
+
+import * as impl from ./reactive
+
+pub signal(initial) {
+  return impl.signal(initial)
+}
+
+pub computed(compute) {
+  return impl.computed(compute)
+}
+
+pub effect(fn) {
+  return impl.effect(fn)
+}
+
+pub untrack(fn) {
+  return impl.untrack(fn)
+}
+
+pub batch(fn) {
+  return impl.batch(fn)
+}
+
+pub scope(fn) {
+  return impl.scope(fn)
+}
+
+pub onCleanup(fn) {
+  return impl.onCleanup(fn)
+}
+
+pub resource(load) {
+  loading = impl.signal(true)
+  data = impl.signal(null)
+  error = impl.signal(null)
+
+  refetch = () => {
+    loading.set(true)
+    error.set(null)
+
+    handle = load()
+
+    isHandle = false
+    if handle != null {
+      status = handle.status
+      if status == "SUCCESS" || status == "ERROR" {
+        isHandle = true
+      }
+    }
+
+    if isHandle {
+      if handle.status == "SUCCESS" {
+        data.set(handle.data)
+      } else {
+        error.set(handle.error)
+      }
+    } else {
+      data.set(handle)
+    }
+    loading.set(false)
+    return handle
+  }
+
+  refetch()
+
+  return { loading: loading, data: data, error: error, refetch: refetch }
+}

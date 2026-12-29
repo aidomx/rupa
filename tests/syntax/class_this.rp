@@ -4,11 +4,12 @@ CounterType {
 }
 
 Counter: CounterType {
+  public value: number
   construct() {
     this.set({value: 0})
   }
 
-  increment() {
+  public increment() {
     this.value = this.value + 1
     return this.get("value")
   }

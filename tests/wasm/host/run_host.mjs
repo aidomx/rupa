@@ -31,6 +31,8 @@ try {
   const output = [];
   const calls = [];
   const props = [];
+  const checkStates = new Map();
+  const classStates = new Map();
   const events = [];
   const storage = new Map();
   let currentPath = "/";
@@ -80,13 +82,29 @@ try {
       calls.push("remove_attr:" + node + ":" + str(nptr, nlen));
     },
     dom_set_prop(node, nptr, nlen, pairPtr) {
+      const name = str(nptr, nlen);
       const v = pairStr(pairPtr);
-      props.push(str(nptr, nlen) + "=" + v);
-      calls.push("prop:" + node + ":" + str(nptr, nlen) + "=" + v);
+      props.push(name + "=" + v);
+      if (name === "checked") checkStates.set(node, v === "true");
+      calls.push("prop:" + node + ":" + name + "=" + v);
     },
     dom_get_value(node, outPtr, outCap) {
       calls.push("get_value:" + node);
       return putStr("nilai-input", outPtr, outCap);
+    },
+    dom_get_checked(node) {
+      calls.push("get_checked:" + node);
+      if (!checkStates.has(node)) return -1;
+      return checkStates.get(node) ? 1 : 0;
+    },
+    dom_toggle_class(node, nptr, nlen, on) {
+      const name = str(nptr, nlen);
+      const enabled = on !== 0;
+      const classes = classStates.get(node) || new Set();
+      if (enabled) classes.add(name);
+      else classes.delete(name);
+      classStates.set(node, classes);
+      calls.push("toggle_class:" + node + ":" + name + "=" + enabled);
     },
     dom_append(parent, child) {
       calls.push("append:" + parent + ":" + child);
@@ -217,6 +235,7 @@ try {
   const text = output.join("");
   const expected = [
     "stored=v",
+    "checked=true",
     "value=nilai-input",
     "missing=1",
     "nav=/b",
@@ -239,6 +258,11 @@ try {
     "set_attr:1:data-x=1",
     "prop:1:hidden=false",
     "prop:1:hidden=true",
+    "prop:1:checked=true",
+    "get_checked:1",
+    "toggle_class:1:active=true",
+    "toggle_class:1:ready=false",
+    "toggle_class:1:ready=true",
     "create:span=3",
     "insert_before:1:2:3",
     "move:100:1:0",
@@ -257,8 +281,11 @@ try {
   for (const item of need) {
     if (!calls.includes(item)) throw new Error("call hilang: " + item + "\n" + calls.join("\n"));
   }
-  if (props.join(",") !== "hidden=false,hidden=true")
+  if (props.join(",") !== "hidden=false,hidden=true,checked=true")
     throw new Error("prop tidak sesuai: " + props.join(","));
+  const boxClasses = [...(classStates.get(1) || [])].sort().join(",");
+  if (boxClasses !== "active,ready")
+    throw new Error("class toggle tidak sesuai: " + boxClasses);
   console.log("host ABI OK (" + calls.length + " call, " + output.length + " write)");
   process.exitCode = exitCode;
 } finally {

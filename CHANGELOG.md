@@ -5,6 +5,37 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased] — 2026-12-02
 
 ### Added
+- **Impor struct: `import:struct AType from ./a`** — bentuk khusus untuk
+  mengambil deklarasi struct (type) dari file lain, bisa banyak nama, opsional alias
+  per-entry (`import:struct A, B as C from ./a`). Struct di file sumber tidak
+  perlu `export`; `pub Name { ... }` dan `export pub Name { ... }` kini
+  diterima sebagai deklarasi struct. Import biasa yang mencoba mengambil
+  struct ditolak dengan `ImportError` yang menunjuk ke `import:struct`.
+  Type hasil impor dipakai annotation (`x: PersonType = ...`) dan kontrak
+  class (`class X: PersonType`), di jalur IR maupun interpreter.
+- **Impor enum: `import:enum EType from ./a`** — impor deklarasi enum
+  (nilai runtime + type) dari file lain, dengan banyak nama dan alias
+  `as`. `pub enum Name { ... }` diterima; member enum kini punya
+  visibility: default private, `public` untuk member yang boleh diakses
+  pengimpor. `println(enum)` hanya menampilkan member public. Import biasa
+  untuk enum ditolak dengan `ImportError` yang menunjuk ke `import:enum`.
+- **Visibility member class: default private, `public` untuk member terbuka** —
+  keyword `public` pada field dan method class (`public area() {}`,
+  `public name: string`); `pub` tetap khusus export module. Akses dari luar body
+  class ke member private = `PrivateError`, nama tak terdeklarasi =
+  `ReferenceError` ("not a member"). Berlaku di jalur IR (`bin/rupa file.rp`),
+  interpreter (`irexec`), backend WASM, dan class yang di-import dari module.
+  Metadata instance `_decl`/`_pub` dibangun di `classEmitNewObject` (IR) dan
+  `classBuildInstance` (interpreter); `class_visibility.c` memusatkan aturan
+  baca/tulis. Render `println(obj)` hanya menampilkan field public dan
+  menyembunyikan key `_*`. `println` menampilkan member public: method tercetak
+  `<function>`, jadi `println(math)` dan `println(Person)` tetap berisi info
+  member. `super.construct()` tetap sah (lifecycle). Migrasi
+  test/class contoh dan `modules/moment` ikut disertakan.
+- **Perbaikan metadata class di interpreter** — `classMarkName` memakai
+  `RuntimeValue` by value sehingga object kosong kehilangan anchor dan semua
+  mark `_decl`/`_pub` hilang; sekarang menerima pointer. Akibatnya class hasil
+  import module kembali menegakkan visibility.
 - **Driver native PostgreSQL, MariaDB, dan MySQL untuk `db.open`** —
   `bade/src/database.c` memakai libpq dan MariaDB Connector/C dengan pola
   yang sama seperti `sqlite.c`: `exec`, `query`, `ping`, binding parameter,
@@ -39,6 +70,13 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   waktu sampai RAF tanpa ambang waktu yang bergantung mesin.
 
 ### Changed
+- **Stdlib embedded dipindah dari `rupamod/` ke `modules/`** — proyek
+  arsip di `WsBuildfile` sekarang `modules` (`projects.modules as mod`),
+  jadi `~/.rupa/rupa_modules.tar` dan `bin/rupa` hanya memuat isi
+  `modules/`. `rupamod/` menjadi registry module (submodule) untuk paket
+  yang tidak perlu ikut binary, misalnya `rupamod/phpmyadmin` atau
+  `rupamod/pq-client`. Build, test, README, `design/go.md`, `maps/`, dan
+  `rupadocs` disinkronkan; peta barunya `maps/modules-layout.md`.
 - **`range(a, b)` dan `[a..b]` kini setengah-terbuka** — nilai `b` tidak
   ikut lagi, sehingga `range(0, 10).sum()` = 45, sama dengan `for 10` dan
   `range` Python/JS. Sebelumnya endpoint inklusif (55), berbeda dari
@@ -48,7 +86,10 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   dokumentasi `rupadocs`/`maps/builtin.md` ikut diperbarui.
 - **Normalisasi path import modul** — kandidat path modul menormalkan segmen
   `.` dan `..` sebelum pemeriksaan file/cache, sehingga ejaan path relatif
-  berbeda menuju file yang sama memakai path kanonis.
+  berbeda menuju file yang sama memakai path kanonis. Penyusunan kandidat
+  (`moduleTryCandidate`) memakai cek panjang + `memcpy`, bukan `snprintf`,
+  sehingga warning `-Wformat-truncation` hilang dan path kelewat panjang
+  gagal secara eksplisit.
 - **Jam browser `nowMs()` monotonic** — bridge memakai `performance.now()`
   bila tersedia agar pengukuran durasi tidak terpengaruh perubahan jam sistem,
   dengan fallback `Date.now()`.
@@ -64,6 +105,40 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   DOM; stabilitas heap WASM/browser belum terbukti.
 
 ### Fixed
+- **Loop berheader `;` di dalam `while` gagal parse** — deteksi header gaya C
+  (`init; cond`) mencari `;` pertama di seluruh rentang statement, jadi `;`
+  milik `for` di dalam body `while` terbaca sebagai header `while`. Sekarang
+  pencarian hanya untuk `for`/`rev`, berhenti di `{`/`:` pembuka body dan
+  melewati token di dalam `()`/`[]`. `while i < 10 { for j = i; j < 10 { ... } }`
+  berjalan normal.
+- **Method class ikut tercetak saat `println(instance)`** — class belum punya
+  policy visibilitas, jadi method (`construct`, `greet`, dst.) tersimpan
+  sebagai entry fungsi di instance dan ikut tampil. Render object kini hanya
+  menampilkan data: entry fungsi dilewati di `valuePrintTo`, `valuePrint`,
+  `valueToString`, dan `rt_text_buf` (Track A). `println(new People())`
+  mencetak `{}`, bukan `{construct: <function>}`. Metadata internal
+  (`__*`, `_class`, `_created`, `_imports`) tetap disembunyikan.
+- **Class dari modul tak terdaftar di `rupa test exec` dan render halaman** —
+  registry tipe direset per program, tetapi cache modul tidak. Import yang
+  dilayani dari cache tidak menjalankan body modul, jadi class/struct modul
+  tidak terdaftar dan `new T()` gagal dengan `unknown type 'T' in new T()`.
+  Terlihat di `tests/execution/moment.rp` setelah `chess_rules.rp`
+  meng-import `rupa.moment`. `core/src/prompt/test_exec.c` dan
+  `core/src/prompt/page.c` kini memanggil `moduleCacheReset()` bersama
+  `analyzerReset()`. `rupa test exec` 57/57; `maps/module-cache.md` dan
+  `design/compiler/module_cache.md` mencatat kontraknya.
+- **Pemanggilan closure lewat nilai di WASM** — `obj.fn(...)` pada target
+  WASM kini di-lower menjadi member-get + pemanggilan nilai, bukan
+  `IR_INTERP`. `emitClosureCall` Track B membaca indeks tabel dan
+  environment callee sebelum `g_env` ditimpa, dan callee berbentuk
+  capture/param ikut mendapat sel frame. Track A memakai `rt_call_fn`
+  untuk callee tanpa nama. Efeknya `rupa.reactive` (signal/computed/
+  effect/batch/untrack/resource) berjalan di Track B lewat adapter
+  `rupamod/reactive/wasm.rp`; regresi `tests/wasm/member_call.rp` dan
+  `tests/wasm/reactive.rp`, `rupa test wasm` 29/29. Marker baru
+  `wasm: track-b-only` melewati Track A untuk fitur yang belum ada di
+  sana. Sisa kasus: param yang menutupi global saat di-capture masih
+  terbaca dari sel global (`problems/27_12_2026.md`).
 - **Segfault dan import dotted `rupadocs`** — normalisasi segmen path IR
   pengganti resolver lokal telah dilepas; resolver loader kini menerjemahkan
   path relatif dotted seperti `./app.main` dan `../modules.policy` menjadi

@@ -27,7 +27,8 @@ typedef struct ScopeMap ScopeMap;
  * dengan parameter tersembunyi `this` (indeks 0). */
 typedef struct ClassField {
   char *name;
-  char *type; /* nama tipe field (number/string/.../struct lain) */
+  char *type;     /* nama tipe field (number/string/.../struct lain) */
+  bool isPublic;  /* `public name: Type` — member publik (design class §2.2) */
 } ClassField;
 
 typedef struct ClassMethod {
@@ -36,6 +37,7 @@ typedef struct ClassMethod {
   int declId;     /* node id NODE_FUNCTION_DECL method */
   int userParams; /* jumlah parameter user (tanpa `this`) */
   bool hasInput;  /* parameter bernama `input` */
+  bool isPublic;  /* `public name() {}` — member publik (design class §2.2) */
 } ClassMethod;
 
 typedef struct ClassInfo {
@@ -163,6 +165,8 @@ int pipeSegments(Node *node, int id, int *segs, int cap);
 /* ==================== rewrite_class.c ==================== */
 
 void buildClassScan(IRBuilder *b, Node *node, int programRoot);
+/* `import:struct` — daftarkan struct dari AST module lain ke builder ini. */
+bool buildStructImport(IRBuilder *b, Node *modNode, const char *const *names, int nameCount);
 ClassInfo *classLookup(IRBuilder *b, const char *name);
 const char *irTypeCheckName(IRBuilder *b, const char *typeName);
 bool buildClassDecl(IRBuilder *b, Node *node, const AstNode *a, int id);

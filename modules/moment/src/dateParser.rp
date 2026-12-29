@@ -1,0 +1,201 @@
+/* Parser tanggal untuk Moment.
+ *
+ * Format yang didukung:
+ *   - M/D/YYYY, HH:MM:SS   (gaya contoh README / Date JS)
+ *   - M/D/YYYY HH:MM:SS
+ *   - YYYY-MM-DD HH:MM:SS
+ *   - YYYY-MM-DD
+ *   - timestamp milidetik (number)
+ *
+ * Rupa menyediakan datetime berbasis detik lokal; parser ini mengubah
+ * komponen tanggal lokal menjadi epoch milidetik memakai offset zona waktu
+ * dari datetime.format(..., "%z").
+ */
+
+import datetime, strings from rupa
+import detect from ./languages
+import floorDiv, parseZoneOffset from ./util
+
+/* Hari sejak 1970-01-01 untuk tanggal Gregorian y-m-d. */
+daysFromCivil(y, m, d) {
+  yr = y
+  if m <= 2 {
+    yr = yr - 1
+  }
+  era = floorDiv(yr, 400)
+  yoe = yr - era * 400
+  mp = m + 9
+  if m > 2 {
+    mp = m - 3
+  }
+  doy = floorDiv(153 * mp + 2, 5) + d - 1
+  doe = yoe * 365 + floorDiv(yoe, 4) - floorDiv(yoe, 100) + doy
+  return era * 146097 + doe - 719468
+}
+
+localOffsetSeconds(epochSeconds) {
+  zone = datetime.format(epochSeconds, "%z")
+  return parseZoneOffset(zone)
+}
+
+daysInMonth(year, month) {
+  if month == 2 {
+    if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) {
+      return 29
+    }
+    return 28
+  }
+  if month == 4 || month == 6 || month == 9 || month == 11 {
+    return 30
+  }
+  return 31
+}
+
+parseParts(text) {
+  clean = text.trim()
+  clean = strings.replaceAll(clean, ",", " ")
+  clean = strings.replaceAll(clean, "T", " ")
+  clean = strings.replaceAll(clean, "Z", " ")
+
+  tokens = []
+  raw = clean.split(" ")
+  i = 0
+  while i < len(raw) {
+    part = raw[i].trim()
+    if part != "" {
+      tokens.push(part)
+    }
+    i += 1
+  }
+  if len(tokens) == 0 {
+    return null
+  }
+
+  datePart = tokens[0]
+  timePart = ""
+  if len(tokens) > 1 {
+    timePart = tokens[1]
+  }
+
+  segs = []
+  if datePart.contains("/") {
+    segs = datePart.split("/")
+  } else if datePart.contains("-") {
+    segs = datePart.split("-")
+  } else {
+    return null
+  }
+  if len(segs) != 3 {
+    return null
+  }
+
+  a = toNumber(segs[0])
+  b = toNumber(segs[1])
+  c = toNumber(segs[2])
+  if isNull(a) || isNull(b) || isNull(c) {
+    return null
+  }
+
+  year = c
+  month = a
+  day = b
+  if len(segs[0]) == 4 {
+    year = a
+    month = b
+    day = c
+  }
+
+  hour = 0
+  minute = 0
+  second = 0
+  if timePart != "" {
+    ts = timePart.split(":")
+    if len(ts) >= 1 {
+      hour = toNumber(ts[0])
+      if isNull(hour) {
+        return null
+      }
+    }
+    if len(ts) >= 2 {
+      minute = toNumber(ts[1])
+      if isNull(minute) {
+        return null
+      }
+    }
+    if len(ts) >= 3 {
+      secText = ts[2]
+      if secText.contains(".") {
+        secText = secText.split(".")[0]
+      }
+      second = toNumber(secText)
+      if isNull(second) {
+        return null
+      }
+    }
+  }
+
+  if month < 1 || month > 12 || day < 1 {
+    return null
+  }
+  if day > daysInMonth(year, month) {
+    return null
+  }
+  if hour < 0 || hour > 23 || minute < 0 || minute > 59 || second < 0 || second > 59 {
+    return null
+  }
+
+  return {
+    year: year,
+    month: month,
+    day: day,
+    hour: hour,
+    minute: minute,
+    second: second
+  }
+}
+
+/* Ubah string tanggal / timestamp ms menjadi epoch milidetik. */
+pub parseInput(value) {
+  if isNull(value) {
+    return null
+  }
+  t = type(value)
+  if t == "number" || t == "decimal" {
+    return value
+  }
+  if t != "string" {
+    return null
+  }
+
+  parts = parseParts(value)
+  if isNull(parts) {
+    return null
+  }
+
+  days = daysFromCivil(parts.year, parts.month, parts.day)
+  localAsUtc = days * 86400 + parts.hour * 3600 + parts.minute * 60 + parts.second
+
+  /* Dua langkah: tebak offset dari waktu sekarang, lalu cek ulang offset
+   * pada tanggal target (menangani DST). */
+  nowSeconds = datetime.now()
+  offset = localOffsetSeconds(nowSeconds)
+  epochSeconds = localAsUtc - offset
+  offsetAtTarget = localOffsetSeconds(epochSeconds)
+  if offsetAtTarget != offset {
+    epochSeconds = localAsUtc - offsetAtTarget
+  }
+  return epochSeconds * 1000
+}
+
+/* Kompatibilitas dateParser JS: perbarui app.message sesuai bahasa lalu
+ * kembalikan epoch milidetik. */
+pub parseDate(value, app) {
+  if !isNull(app) {
+    language = app.language
+    if isNull(language) {
+      language = "id-ID"
+    }
+    app.message = detect(language)
+  }
+  return parseInput(value)
+}

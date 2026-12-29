@@ -169,6 +169,10 @@ struct IRFunction {
   char **captures;
   size_t capture_count;
 
+  /* Nama class pemilik bila fungsi ini method class (design class §2.2):
+   * scope class dipasang saat fungsi dipanggil. NULL = fungsi biasa. */
+  char *owner_class;
+
   IRBlock *first_block;
   IRBlock *last_block;
   IRBlock *current_block;

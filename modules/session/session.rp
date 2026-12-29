@@ -1,0 +1,112 @@
+// Session stateless berbasis signed cookie.
+//
+// Format token: <base64(user|exp|nonce)>.<hmac-sha256(key, base64)>
+// Data session ada di cookie (client-side), ditandatangani agar tidak bisa
+// diubah. Untuk produksi isi .spec.settings.secretKey dengan secret acak
+// panjang dan gunakan HTTPS; logout di sini hanya menghapus cookie, token
+// lama tetap valid sampai expires.
+
+import crypto, datetime, spec from rupa
+
+pub sessionCookieName() {
+  return "rupa_sid"
+}
+
+// Kunci dari .spec.settings.secretKey. null bila tidak diisi.
+pub secretKey() {
+  settings = spec.settings
+  if isNull(settings) {
+    return null
+  }
+  key = settings.secretKey
+  if isNull(key) || len(key) == 0 || key == "-" {
+    return null
+  }
+  return key
+}
+
+pub createSession(user, ttlSeconds) {
+  key = secretKey()
+  if isNull(key) {
+    return null
+  }
+  return createSessionWithKey(user, key, ttlSeconds)
+}
+
+pub readSession(token) {
+  key = secretKey()
+  if isNull(key) {
+    return null
+  }
+  return readSessionWithKey(token, key)
+}
+
+pub createSessionWithKey(user, key, ttlSeconds) {
+  if isNull(key) || len(key) == 0 || isNull(user) || len(user) == 0 || user.contains("|") {
+    return null
+  }
+  expires = datetime.now() + ttlSeconds
+  nonce = toString(random()) + toString(random())
+  payload = "{user}|{expires}|{nonce}"
+  body = crypto.base64Encode(payload)
+  signature = crypto.hmac(key, body)
+  return body + "." + signature
+}
+
+pub readSessionWithKey(token, key) {
+  if isNull(key) || len(key) == 0 || isNull(token) || len(token) == 0 {
+    return null
+  }
+  parts = token.split(".")
+  if len(parts) != 2 {
+    return null
+  }
+  body = parts[0]
+  signature = parts[1]
+  expected = crypto.hmac(key, body)
+  if expected != signature {
+    return null
+  }
+  decoded = crypto.base64Decode(body)
+  fields = decoded.split("|")
+  if len(fields) != 3 {
+    return null
+  }
+  expires = toNumber(fields[1])
+  if isNull(expires) {
+    return null
+  }
+  if datetime.now() > expires {
+    return null
+  }
+  return { user: fields[0], expires }
+}
+
+pub cookieValue(headers, name) {
+  if isNull(headers) {
+    return null
+  }
+  lines = headers.split("\n")
+  for line in lines {
+    clean = line.trim()
+    if clean.lower().startsWith("cookie:") {
+      values = clean.slice(7).trim().split(";")
+      for part in values {
+        item = part.trim()
+        prefix = name + "="
+        if item.startsWith(prefix) {
+          return item.slice(len(prefix))
+        }
+      }
+    }
+  }
+  return null
+}
+
+pub setCookieHeader(name, value, maxAgeSeconds) {
+  return "{name}={value}; Path=/; HttpOnly; SameSite=Lax; Max-Age={maxAgeSeconds}"
+}
+
+pub clearCookieHeader(name) {
+  return "{name}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"
+}

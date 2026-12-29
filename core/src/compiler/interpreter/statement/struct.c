@@ -98,8 +98,11 @@ static void enumAppendEntry(struct RuntimeObjectEntry **entries, const char *key
   tail->next = e;
 }
 
-InterpreterResult interpretEnum(Node *node, AstNode *ast, RuntimeEnv *env,
-                                Error *error) {
+/* Bangun enum: bind member + object enum ke env. `imported` = enum ini
+ * datang lewat `import:enum` dari file lain: member private tidak di-bind
+ * flat ke env pengimpor dan aksesnya ditolak (lihat enumMemberReadable). */
+static InterpreterResult enumInterpret(Node *node, AstNode *ast, RuntimeEnv *env,
+                                       Error *error, bool imported) {
   if (!node || !ast || ast->type != NODE_ENUM_DECL)
     return resultNormal(valueNull());
 
@@ -114,6 +117,10 @@ InterpreterResult interpretEnum(Node *node, AstNode *ast, RuntimeEnv *env,
 
   long long next = 0; /* counter auto-increment member tanpa nilai */
   struct RuntimeObjectEntry *entries = NULL;
+  RuntimeValue decl = valueObject(NULL);
+  RuntimeValue pub = valueObject(NULL);
+  bool anyPublic = false;
+  bool anyDecl = false;
 
   if (ast->asEnum.body >= 0 && ast->asEnum.body < node->length) {
     AstNode *body = &node->ast[ast->asEnum.body];
@@ -131,11 +138,14 @@ InterpreterResult interpretEnum(Node *node, AstNode *ast, RuntimeEnv *env,
          * (number, string, bool, ...). */
         int valueId = -1;
         int typeId = -1;
+        bool isPublic = false;
         if (m->type == NODE_ANNOTATION) {
           valueId = m->annotation.value;
           typeId = m->annotation.type;
+          isPublic = m->annotation.isPublic;
         }
 
+        RuntimeValue bound = valueNull();
         if (valueId >= 0) {
           InterpreterResult r = interpretNode(node, valueId, env, error);
           if (r.flow == FLOW_ERROR) return r;
@@ -149,23 +159,30 @@ InterpreterResult interpretEnum(Node *node, AstNode *ast, RuntimeEnv *env,
            * (mis. `BLACK: color = #000000`) — nilai hex sudah dievaluasi
            * lexer jadi NUMBER 24-bit; bungkus jadi color value supaya
            * print() mengenalinya dan menerapkan ANSI truecolor. */
-          RuntimeValue bound = r.value;
+          bound = r.value;
           if (typeId >= 0 && r.value.type == VALUE_NUMBER) {
             char typeName[256];
             if (formatAstTypeName(node, typeId, typeName, sizeof(typeName)) &&
                 !strcmp(typeName, "color"))
               bound = valueColor(r.value.as.number);
           }
-
-          semSet(env, mname, bound);
-          enumAppendEntry(&entries, mname, bound);
         } else {
           /* Member tanpa nilai eksplisit → konstanta numerik auto. */
-          RuntimeValue v = valueNumber(next);
-          semSet(env, mname, v);
-          enumAppendEntry(&entries, mname, v);
+          bound = valueNumber(next);
           next++;
         }
+
+        /* Member enum default private; `public` membuatnya bisa diakses
+         * dari file pengimpor. Metadata `_decl`/`_pub` meniru class. */
+        valueObjectSet(&decl, mname, valueBoolean(true));
+        anyDecl = true;
+        if (isPublic) {
+          valueObjectSet(&pub, mname, valueBoolean(true));
+          anyPublic = true;
+        }
+        enumAppendEntry(&entries, mname, bound);
+        if (!imported)
+          semSet(env, mname, bound);
       }
     }
   }
@@ -178,10 +195,85 @@ InterpreterResult interpretEnum(Node *node, AstNode *ast, RuntimeEnv *env,
      * disembunyikan dari print, equality, dan salinan modul. */
     RuntimeValue enumVal = valueObject(entries);
     valueObjectSet(&enumVal, "__enum", valueString(name));
+    if (anyDecl) valueObjectSet(&enumVal, "_decl", decl);
+    if (anyPublic) valueObjectSet(&enumVal, "_pub", pub);
+    if (imported) valueObjectSet(&enumVal, "_imported", valueBoolean(true));
     semSet(env, name, enumVal);
   }
 
   return resultNormal(valueNull());
+}
+
+InterpreterResult interpretEnum(Node *node, AstNode *ast, RuntimeEnv *env,
+                                Error *error) {
+  return enumInterpret(node, ast, env, error, false);
+}
+
+InterpreterResult interpretEnumImported(Node *node, AstNode *ast, RuntimeEnv *env,
+                                        Error *error) {
+  return enumInterpret(node, ast, env, error, true);
+}
+
+/* Render enum (`println(Address)`): hanya member public yang tampil bila
+ * metadata `_decl` ada; member default private disembunyikan. */
+bool enumMemberPrintable(RuntimeValue obj, const char *key) {
+  if (obj.type != VALUE_OBJECT || !key || !*key) return true;
+  RuntimeValue marker = valueNull();
+  if (!valueObjectGet(obj, "__enum", &marker) || marker.type != VALUE_STRING)
+    return true;
+  RuntimeValue decl = valueNull();
+  if (!valueObjectGet(obj, "_decl", &decl) || decl.type != VALUE_OBJECT)
+    return true;
+  RuntimeValue pub = valueNull();
+  if (valueObjectGet(obj, "_pub", &pub) && pub.type == VALUE_OBJECT &&
+      valueObjectGet(pub, key, &marker))
+    return true;
+  return false;
+}
+
+/* Accessor enum untuk import: member private pada enum yang diimpor
+ * (`_imported`) ditolak dari luar; enum lokal file sendiri tetap bebas
+ * (backward compat). Nama tak dikenal tetap ditangani pemanggil sebagai
+ * EnumError. */
+bool enumMemberReadable(RuntimeValue obj, const char *key, Error *error,
+                        int line, int row) {
+  if (obj.type != VALUE_OBJECT || !key || !*key)
+    return true;
+  if (key[0] == '_')
+    return true;
+  RuntimeValue marker = valueNull();
+  if (!valueObjectGet(obj, "__enum", &marker) || marker.type != VALUE_STRING)
+    return true;
+  RuntimeValue imported = valueNull();
+  if (!valueObjectGet(obj, "_imported", &imported) || imported.type != VALUE_BOOLEAN ||
+      !imported.as.boolean)
+    return true;
+  RuntimeValue pub = valueNull();
+  if (valueObjectGet(obj, "_pub", &pub) && pub.type == VALUE_OBJECT &&
+      valueObjectGet(pub, key, &marker))
+    return true;
+  RuntimeValue decl = valueNull();
+  if (valueObjectGet(obj, "_decl", &decl) && decl.type == VALUE_OBJECT &&
+      valueObjectGet(decl, key, &marker)) {
+    RuntimeValue nm = valueNull();
+    valueObjectGet(obj, "__enum", &nm);
+    static char message[256];
+    snprintf(message, sizeof(message),
+             "'%s' is private in enum '%s' and cannot be accessed from outside",
+             key, nm.as.string ? nm.as.string : "?");
+    if (error)
+      addError(error, (ErrorInfo){.code = "PrivateError",
+                                  .message = message,
+                                  .line = line,
+                                  .row = row,
+                                  .type = ERR_UNDEFINED_VAR});
+    return false;
+  }
+  return true;
+}
+
+int structExtractFields(Node *node, int bodyId, struct StructField **out) {
+  return extractFields(node, bodyId, out);
 }
 
 InterpreterResult interpretStruct(Node *node, AstNode *ast, RuntimeEnv *env,
@@ -302,8 +394,11 @@ void classRunConstructExt(Node *node, RuntimeValue instance, RuntimeEnv *env,
     RuntimeEnv *hlocal = semCreateEnv(hf->closure ? hf->closure : env);
     if (hlocal) {
       semSet(hlocal, "this", instance);
+      const char *hscope = hf->ownerClass;
+      if (hscope) classScopeEnter(hscope);
       InterpreterResult hr =
           interpretNode(hf->node, hf->body, hlocal, error);
+      if (hscope) classScopeLeave();
       if (hr.flow == FLOW_RETURN || hr.flow == FLOW_NORMAL)
         inputSpecRegister(hr.value);
     }
@@ -335,12 +430,15 @@ void classRunConstructExt(Node *node, RuntimeValue instance, RuntimeEnv *env,
     }
   }
 
+  const char *scope = fn->ownerClass;
+  if (scope) classScopeEnter(scope);
   InterpreterResult r = interpretNode(fn->node, fn->body, local, error);
+  if (scope) classScopeLeave();
   if (!interpretCheckReturn(fn, r, error)) return;
 }
 
 InterpreterResult interpretClass(Node *node, AstNode *ast, RuntimeEnv *env,
-                                  Error *error) {
+                                 Error *error) {
   if (!node || !ast || ast->type != NODE_CLASS_DECL)
     return resultNormal(valueNull());
 
@@ -440,6 +538,17 @@ static RuntimeValue classBuildMethodValue(Node *node, AstNode *classAst, AstNode
   InterpreterResult fr = interpretFunction(node, method, env, error);
   if (fr.value.type != VALUE_FUNCTION || !fr.value.as.function)
     return valueNull();
+  /* Pemilik method (design class §2.2): scope class dipasang saat body
+   * berjalan, supaya member private bisa diakses dari method mana pun di
+   * class yang sama (termasuk super ke method induk). */
+  if (classAst && classAst->asClass.name >= 0 &&
+      classAst->asClass.name < node->length) {
+    AstNode *cn = &node->ast[classAst->asClass.name];
+    const char *cname = cn->type == NODE_IDENTIFIER       ? cn->identifier.name
+                        : cn->type == NODE_LITERAL_ID ? cn->string.value
+                                                      : NULL;
+    if (cname) fr.value.as.function->ownerClass = gcstrdup(cname);
+  }
   if (classVoid && method->function.returnType < 0 &&
       classAst && classAst->asClass.type >= 0) {
     const char *mname = classMethodName(node, method);
@@ -449,9 +558,21 @@ static RuntimeValue classBuildMethodValue(Node *node, AstNode *classAst, AstNode
   return fr.value;
 }
 
+/* Catat nama member ke set metadata { nama: true } (design class §2.2).
+ * `set` wajib pointer: object kosong mendapat anchor baru, dan anchor
+ * hanya terlihat di salinan pemanggil bila dimutasi lewat pointer. */
+static void classMarkName(RuntimeValue *set, const char *name) {
+  if (!set || !name) return;
+  valueObjectSet(set, name, valueBoolean(true));
+}
+
 static RuntimeValue classBuildInstance(Node *node, AstNode *ast, RuntimeEnv *env,
                                        Error *error) {
   struct RuntimeObjectEntry *entries = NULL;
+  /* Metadata visibility: semua member terdeklarasi (_decl) dan yang
+   * `public` (_pub). Dibaca oleh class_visibility.c. */
+  RuntimeValue declSet = valueObject(NULL);
+  RuntimeValue pubSet = valueObject(NULL);
 
   const char *createdName = NULL;
   const char *selfName = NULL;
@@ -485,6 +606,8 @@ static RuntimeValue classBuildInstance(Node *node, AstNode *ast, RuntimeEnv *env
           if (mv.type != VALUE_FUNCTION) continue;
           const char *mname = classMethodName(node, s);
           classAppendEntry(&entries, mname ? mname : "anonymous", mv);
+          classMarkName(&declSet, mname);
+          if (s->function.isPublic) classMarkName(&pubSet, mname);
         } else if (s->type == NODE_MARKER && s->asClass.body >= 0) {
           /* @created (design/new_class.txt poin 4): method ber-marker —
            * method tetap di-build sebagai entry biasa; body marker
@@ -497,6 +620,8 @@ static RuntimeValue classBuildInstance(Node *node, AstNode *ast, RuntimeEnv *env
             if (mv.type == VALUE_FUNCTION) {
               const char *mname = classMethodName(node, inner);
               classAppendEntry(&entries, mname ? mname : "anonymous", mv);
+              classMarkName(&declSet, mname);
+              if (inner->function.isPublic) classMarkName(&pubSet, mname);
               /* Marker @created: catat nama method untuk lifecycle. */
               if (s->asClass.name >= 0 && s->asClass.name < node->length) {
                 AstNode *mn = &node->ast[s->asClass.name];
@@ -526,6 +651,8 @@ static RuntimeValue classBuildInstance(Node *node, AstNode *ast, RuntimeEnv *env
               : (fn && fn->type == NODE_LITERAL_ID) ? fn->string.value
                                                     : "field";
           classAppendEntry(&entries, fname, valueNull());
+          classMarkName(&declSet, fname);
+          if (s->annotation.isPublic) classMarkName(&pubSet, fname);
         }
       }
     }
@@ -540,6 +667,16 @@ static RuntimeValue classBuildInstance(Node *node, AstNode *ast, RuntimeEnv *env
     for (int depth = 0; pn && depth < 16; depth++) {
       RuntimeValue pinst = valueNull();
       if (!semGet(env, pn, &pinst) || pinst.type != VALUE_OBJECT) break;
+      /* Member public induk ikut terlihat di anak (design §2.3). Member
+       * private induk TIDAK di-merge — tidak terlihat dari anak. */
+      RuntimeValue ppub = valueNull();
+      if (valueObjectGet(pinst, "_pub", &ppub) && ppub.type == VALUE_OBJECT) {
+        for (struct RuntimeObjectEntry *pe = ppub.as.object.entries; pe; pe = pe->next) {
+          if (!pe->key || !*pe->key || !pe->value.as.boolean) continue;
+          classMarkName(&declSet, pe->key);
+          classMarkName(&pubSet, pe->key);
+        }
+      }
       for (struct RuntimeObjectEntry *e = pinst.as.object.entries; e; e = e->next) {
         /* @created induk terwarisi bila anak tidak punya marker sendiri. */
         if (e->key && !strcmp(e->key, "_created") && !createdName) {
@@ -564,6 +701,8 @@ static RuntimeValue classBuildInstance(Node *node, AstNode *ast, RuntimeEnv *env
 
   /* Registry internal instance: nama class + method @created + handler
    * @input (bila ada). */
+  classAppendEntry(&entries, "_decl", declSet);
+  classAppendEntry(&entries, "_pub", pubSet);
   if (selfName)
     classAppendEntry(&entries, "_class", valueString(selfName));
   if (createdName)
@@ -607,6 +746,9 @@ void classRunLifecycle(Node *node, RuntimeValue instance, RuntimeEnv *env,
       if (!bindTypedParam(local, fn->node, fn->params[0], av, isConst, error)) return;
     }
   }
+  const char *scope = fn->ownerClass;
+  if (scope) classScopeEnter(scope);
   InterpreterResult r = interpretNode(fn->node, fn->body, local, error);
+  if (scope) classScopeLeave();
   interpretCheckReturn(fn, r, error);
 }

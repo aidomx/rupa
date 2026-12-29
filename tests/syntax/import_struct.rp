@@ -1,0 +1,12 @@
+// `import:struct AType from ./a` mengimpor deklarasi struct (type),
+// bukan nilai runtime. Import biasa (`import AType from ./a`) untuk
+// struct ditolak dengan pesan yang menunjuk ke bentuk ini.
+import:struct PersonType, AddressType from ./struct_import_types
+
+people: PersonType = {name: "Ana", age: 30}
+print(people.name)
+print(people.age)
+print("\n")
+
+addr: AddressType = {city: "Bandung", person: people}
+print(addr.city, " ", addr.person.name, "\n")

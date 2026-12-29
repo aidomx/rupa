@@ -284,6 +284,7 @@ void fmtFunctionDecl(Formatter *f, Node *node, int id) {
   AstNode *n = &node->ast[id];
   /* Anonymous (arrow) = name -1: tanpa nama, suffix `=>` sebelum body. */
   bool anonymous = n->function.name < 0;
+  if (n->function.isPublic) fmtStr(f, "public ");
   if (!anonymous) fmtNode(f, node, n->function.name);
   fmtChar(f, '(');
   for (int i = 0; i < n->function.paramLength; i++) {
@@ -376,7 +377,8 @@ void fmtEnumDecl(Formatter *f, Node *node, int id) {
         if (m < 0 || m >= node->length) continue;
         AstNode *mem = &node->ast[m];
         if (mem->type == NODE_ANNOTATION) {
-          /* NAME[: Type][ = Value] */
+          /* [public ]NAME[: Type][ = Value] */
+          if (mem->annotation.isPublic) fmtStr(f, "public ");
           fmtNode(f, node, mem->annotation.name);
           if (mem->annotation.type >= 0) {
             fmtStr(f, ": ");

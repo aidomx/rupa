@@ -1,4 +1,4 @@
-// Module session (rupamod/session): signed cookie helpers.
+// Module session (modules/session): signed cookie helpers.
 // Key eksplisit dipakai di sini; di rupa go key diambil dari
 // .spec.settings.secretKey lewat createSession/readSession.
 

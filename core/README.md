@@ -45,7 +45,7 @@ core/
    interpreter langsung. Backend native/WASM berada di proyek `codegen`.
 
 Untuk target WASM, rewrite dapat mengaktifkan resolusi modul stdlib `rupa.*`
-ke adapter `rupamod/<pkg>/wasm.rp` lewat `rewriteSetWasmStdlib()`; flag ini
+ke adapter `modules/<pkg>/wasm.rp` lewat `rewriteSetWasmStdlib()`; flag ini
 thread-local agar aman dipakai bersamaan dengan server SSR di thread lain.
 
 ## API publik

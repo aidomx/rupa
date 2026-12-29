@@ -1,0 +1,11 @@
+// Struct untuk diimpor lewat `import:struct` (lihat import_struct.rp).
+// `pub` di depan struct hanya penanda export type.
+pub PersonType {
+  name: string
+  age: number
+}
+
+pub AddressType {
+  city: string
+  person: PersonType
+}

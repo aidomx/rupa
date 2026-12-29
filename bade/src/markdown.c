@@ -3,7 +3,7 @@
 /* ==========================================================================
  * markdown — renderer markdown native (C).
  *
- * Sebelumnya renderer ditulis murni di Rupa (rupamod/markdown), tetapi
+ * Sebelumnya renderer ditulis murni di Rupa (modules/markdown), tetapi
  * biayanya didominasi panggilan fungsi/method interpreter (~5-7 us per
  * panggilan). Di sini seluruh penguraian dan penyusunan HTML dilakukan
  * dalam C; hanya string hasil yang masuk arena GC.

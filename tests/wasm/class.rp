@@ -1,11 +1,12 @@
 // Class di-lower ke IR murni: construct, this, set/get, method, new,
 // extends/super, @created. Harus sama dengan interpreter.
 class Animal {
-  name: string
+  public name: string
+  public active: boolean
   construct() {
     this.set({name: "animal"})
   }
-  speak() {
+  public speak() {
     return "..."
   }
   @created
@@ -19,7 +20,7 @@ class Dog extends Animal {
     super.construct()
     this.set({name: "dog"})
   }
-  speak() {
+  public speak() {
     return "woof " + this.name
   }
 }

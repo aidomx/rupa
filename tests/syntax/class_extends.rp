@@ -12,10 +12,12 @@ MonsterType {
 }
 
 Monster: MonsterType {
+  public name: string
+  public active: boolean
   construct() {
     this.set({name: "generic"})
   }
-  describe() {
+  public describe() {
     return "Monster: " + this.name
   }
   @created
@@ -29,7 +31,7 @@ Goblin extends Monster {
     super.construct()
     this.set({name: "goblin"})
   }
-  describe() {
+  public describe() {
     return "Goblin; parent: " + super.describe()
   }
 }

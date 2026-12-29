@@ -33,35 +33,7 @@ static void moduleAttachPackageMeta(const char *canonical, RuntimeValue *v) {
 RuntimeValue loadModuleFileError(const char *module_path, bool require_export, Error *error) {
   if (!module_path) return valueNull();
 
-  char *full_path = NULL;
-
-  if (module_path[0] == '/') {
-    full_path = resolveAbsModulePath(module_path);
-  } else {
-    char *source_dir = modDirName(g_source_file_path);
-    if (hasDotSlash(module_path) || hasAtPrefix(module_path)) {
-      full_path = resolveDotPath(module_path, source_dir);
-    } else if (strchr(module_path, '/') && strlen(module_path) > 3 &&
-               strcmp(module_path + strlen(module_path) - 3, ".rp") == 0) {
-      if (strncmp(module_path, "stdlib/", 7) == 0) {
-        char cwd[1024];
-        if (getcwd(cwd, sizeof(cwd))) {
-          full_path = modJoinPath(cwd, module_path);
-        } else {
-          full_path = strdup(module_path);
-        }
-      } else {
-        full_path = modJoinPath(source_dir, module_path);
-      }
-    } else {
-      char *rel_path = modResolveModulePath(module_path);
-      if (rel_path) {
-        full_path = modJoinPath(source_dir, rel_path);
-        free(rel_path);
-      }
-    }
-    free(source_dir);
-  }
+  char *full_path = modResolveFullPath(module_path);
 
   if (!full_path) {
     return valueNull();

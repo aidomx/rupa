@@ -1,0 +1,36 @@
+// Test schedule (jalankan: rupa exec tests/schedule.rp)
+
+import datetime from rupa
+import Moment from ../index
+
+MINUTE = 60000
+HOUR = 3600000
+
+// Jadwal 30 menit dari sekarang.
+future = new Moment({ datetime: datetime.nowMs() + 30 * MINUTE, language: "id-ID" })
+assertEq(future.schedule("hour"), true)
+assertEq(future.schedule("minute"), false)
+assertEq(future.schedule("second"), false)
+
+// Jadwal 5 detik lalu.
+past = new Moment({ datetime: datetime.nowMs() - 5000, language: "id-ID" })
+assertEq(past.schedule("minute"), true)
+assertEq(past.schedule("second"), true)
+
+// Daftar pipa memakai periode terakhir.
+assertEq(future.schedule("hour|minute"), false)
+assertEq(future.schedule("minute|hour"), true)
+assertEq(future.schedule("second|hour"), true)
+assertEq(future.schedule("hour|second"), false)
+
+// Jadwal satu jam lagi: jendela jam belum masuk, jendela hari sudah.
+far = new Moment({ datetime: datetime.nowMs() + HOUR + 30 * MINUTE, language: "id-ID" })
+assertEq(far.schedule("day"), true)
+assertEq(far.schedule("hour"), false)
+
+// Invalid / tanpa datetime.
+assertEq(future.schedule("century"), false)
+empty = new Moment()
+assertEq(empty.schedule("minute"), false)
+
+print("schedule: all assertions passed")

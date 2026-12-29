@@ -58,8 +58,23 @@ InterpreterResult interpretAwait(Node *node, AstNode *ast, RuntimeEnv *env,
 RuntimeValue valueAsyncHandle(const char *status, RuntimeValue data, RuntimeValue errVal);
 InterpreterResult interpretStruct(Node *node, AstNode *ast, RuntimeEnv *env,
                                    Error *error);
+/* Ekstrak layout field struct dari body block — dipakai interpretStruct
+ * dan import:struct (registrasi type tanpa mengeksekusi node). Return
+ * jumlah field; *out = array GC (NULL bila kosong). */
+struct StructField;
+int structExtractFields(Node *node, int bodyId, struct StructField **out);
 InterpreterResult interpretEnum(Node *node, AstNode *ast, RuntimeEnv *env,
                                  Error *error);
+/* Enum lewat `import:enum`: member private tidak di-bind flat ke env
+ * pengimpor dan aksesnya ditolak (enumMemberReadable). */
+InterpreterResult interpretEnumImported(Node *node, AstNode *ast, RuntimeEnv *env,
+                                        Error *error);
+/* Cek akses `enumObj.member`: private pada enum hasil import ditolak
+ * dengan PrivateError; nama publik / enum lokal / nama tak dikenal lolos. */
+bool enumMemberReadable(RuntimeValue obj, const char *key, Error *error,
+                        int line, int row);
+/* Render enum hanya member public (metadata _decl/_pub). */
+bool enumMemberPrintable(RuntimeValue obj, const char *key);
 InterpreterResult interpretClass(Node *node, AstNode *ast, RuntimeEnv *env,
                                   Error *error);
 
@@ -72,6 +87,21 @@ void classRunConstructExt(Node *node, RuntimeValue instance, RuntimeEnv *env,
                           Error *error, RuntimeValue args, bool allowInput);
 void classRunConstruct(Node *node, RuntimeValue instance, RuntimeEnv *env,
                        Error *error, RuntimeValue args);
+
+/* Visibility member class (design/class.md §2.2): scope class aktif selama
+ * body method berjalan + cek akses member. `_decl`/`_pub` = metadata hidden
+ * instance yang dibangun classBuildInstance. */
+void classScopeEnter(const char *name);
+void classScopeLeave(void);
+const char *classScopeCurrent(void);
+const char *classObjectName(RuntimeValue obj);
+bool classIsInstance(RuntimeValue obj);
+bool classMemberIsPublic(RuntimeValue obj, const char *name);
+bool classMemberIsDeclared(RuntimeValue obj, const char *name);
+bool classMemberReadable(RuntimeValue obj, const char *name, Error *error, int line,
+                         int row);
+bool classMemberWritable(RuntimeValue obj, const char *name, Error *error, int line,
+                         int row);
 InterpreterResult interpretMemberAssign(Node *node, AstNode *ast,
                                         RuntimeEnv *env, Error *error);
 

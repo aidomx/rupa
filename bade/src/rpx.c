@@ -3,7 +3,7 @@
 /* ==========================================================================
  * rpx — render engine native (C), diakses sebagai `rupa.rpx`.
  *
- * Modul Rupa `rupamod/view` tetap memegang resource scanning (dipanggil
+ * Modul Rupa `modules/view` tetap memegang resource scanning (dipanggil
  * sekali saat modul dimuat), tetapi seluruh hot path render dipindah ke
  * sini. Alasan utamanya bukan sekadar kecepatan: arena GC Rupa tidak
  * mengembalikan memori selama proses hidup, jadi render berulang dengan
@@ -11,7 +11,7 @@
  * dibunuh. Di sini semua buffer antara memakai malloc/realloc/free dan
  * hanya string hasil akhir yang masuk arena GC.
  *
- * Semantik mengikuti rupamod/view/render.rp:
+ * Semantik mengikuti modules/view/render.rp:
  *   {{path}}        teks, auto-escape
  *   {{{path}}}      HTML mentah
  *   repeat="slot"   gandakan elemen per item (scope item + @index/...)

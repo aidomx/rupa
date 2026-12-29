@@ -559,6 +559,11 @@ static bool pageExecute(const char *path, const char *entry, RuntimeValue req,
   state->size = 0;
   analyzerReset();
   eventRegistryReset();
+  /* Sama dengan serve.c: halaman adalah program baru. Tanpa reset cache
+   * modul, import yang sudah di-cache dipakai ulang tanpa menjalankan body
+   * modul, sehingga class/struct modul tidak terdaftar di analyzer dan
+   * `new T()` gagal dengan "unknown type". */
+  moduleCacheReset();
 
   Buffer *buffer = state->buffer;
   if (!readfile(path, buffer)) {

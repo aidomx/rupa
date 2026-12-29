@@ -1,0 +1,122 @@
+// WASM adapter for the pure Rupa math functions.
+
+pub abs(value) {
+  if value < 0: return 0 - value
+  return value
+}
+
+pub floor(value) {
+  whole = 0
+  if value >= 0 {
+    while whole + 1 <= value {
+      whole = whole + 1
+    }
+    return whole
+  }
+  while whole > value {
+    whole = whole - 1
+  }
+  return whole
+}
+
+pub ceil(value) {
+  if value < 0: return 0 - floor(0 - value)
+  whole = 0
+  while whole < value {
+    whole = whole + 1
+  }
+  return whole
+}
+
+pub round(value) {
+  if value >= 0: return floor(value + 0.5)
+  return ceil(value - 0.5)
+}
+
+pub pow(base, exponent) {
+  if exponent == 0: return 1
+  if exponent < 0: return 1 / pow(base, 0 - exponent)
+  result = 1
+  index = 0
+  while index < exponent {
+    result = result * base
+    index = index + 1
+  }
+  return result
+}
+
+pub sqrt(value) {
+  if value < 0: return null
+  if value == 0: return 0
+  guess = value / 2.0
+  index = 0
+  while index < 20 {
+    guess = (guess + value / guess) / 2.0
+    index = index + 1
+  }
+  return guess
+}
+
+pub sin(value) {
+  term = value
+  result = value
+  index = 1
+  while index < 10 {
+    denominator = (2 * index) * (2 * index + 1)
+    term = 0 - term * value * value / denominator
+    result = result + term
+    index = index + 1
+  }
+  return result
+}
+
+pub cos(value) {
+  term = 1.0
+  result = 1.0
+  index = 1
+  while index < 10 {
+    denominator = (2 * index - 1) * (2 * index)
+    term = 0 - term * value * value / denominator
+    result = result + term
+    index = index + 1
+  }
+  return result
+}
+
+pub tan(value) {
+  return sin(value) / cos(value)
+}
+
+pub mod(value, divisor) {
+  if divisor == 0: return null
+  quotient = floor(value / divisor)
+  return value - quotient * divisor
+}
+
+pub clamp(value, minimum, maximum) {
+  if value < minimum: return minimum
+  if value > maximum: return maximum
+  return value
+}
+
+pub lerp(start, finish, amount) {
+  return start + (finish - start) * amount
+}
+
+pub isEven(value) {
+  return mod(value, 2) == 0
+}
+
+pub isOdd(value) {
+  return mod(value, 2) != 0
+}
+
+pub factorial(value) {
+  if value <= 1: return 1
+  return value * factorial(value - 1)
+}
+
+pub add(x, y) { return x + y }
+pub sub(x, y) { return x - y }
+pub mul(x, y) { return x * y }
+pub div(x, y) { return x / y }

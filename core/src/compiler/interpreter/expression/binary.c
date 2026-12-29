@@ -108,14 +108,17 @@ static char *textOf(RuntimeValue value) {
     bool first = true;
     for (struct RuntimeObjectEntry *e = value.as.object.entries; e;
          e = e->next) {
-      /* Skip anchor implisit + metadata internal "__*" / registry lama
-       * (sejajar valuePrint/valuePrintTo): object tidak boleh membocorkan
-       * `_private`, `__package`, `_imports`, dst saat dikonversi ke teks. */
-      if (e->key && (e->key[0] == '\0' || !strncmp(e->key, "__", 2) ||
-                     strcmp(e->key, "_private") == 0 ||
-                     strcmp(e->key, "_imports") == 0 ||
-                     strcmp(e->key, "_class") == 0 ||
-                     strcmp(e->key, "_created") == 0))
+      /* Skip anchor implisit + semua key berawalan `_` (`_class`, `_decl`,
+       * `_pub`, `_private`, `_imports`) dan meta "__*" (sejajar
+       * valuePrint/valuePrintTo). */
+      if (!e->key || !e->key[0] || e->key[0] == '_' ||
+          !strncmp(e->key, "__", 2))
+        continue;
+      /* Render class hanya field public (design class §9). */
+      if (classIsInstance(value) && !classMemberIsPublic(value, e->key))
+        continue;
+      /* Render enum hanya member public. */
+      if (!enumMemberPrintable(value, e->key))
         continue;
       if (!first) bufAppend(&buf, &len, &cap, ", ");
       first = false;

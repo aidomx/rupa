@@ -226,9 +226,10 @@ static InterpreterResult arrayBuiltinCall(Node *node, AstNode *ast, RuntimeEnv *
     for (int i = 0; i < ast->call.length; i++) {
       InterpreterResult arg = interpretNode(node, ast->call.args[i], env, error);
       if (arg.flow != FLOW_NORMAL) return arg;
-      int newLen = arr.as.array.length + 1;
-      RuntimeValue *items = gcrealloc(arr.as.array.items, sizeof(RuntimeValue) * newLen);
-      if (!items && newLen > 0) {
+      /* valueArrayAppend, bukan gcrealloc: buffer array bisa dipakai
+       * bersama nilai lain (`y = x`, argumen function), dan realloc di
+       * tempat membuat pointer mereka menggantung. */
+      if (!valueArrayAppend(&arr, arg.value)) {
         if (error)
           addError(error, (ErrorInfo){.code = "InternalError",
                                       .message = "out of memory growing array",
@@ -237,9 +238,6 @@ static InterpreterResult arrayBuiltinCall(Node *node, AstNode *ast, RuntimeEnv *
                                       .type = ERR_INTERNAL});
         return resultFlow(FLOW_ERROR, valueNull());
       }
-      items[newLen - 1] = arg.value;
-      arr.as.array.items = items;
-      arr.as.array.length = newLen;
     }
     ret = resultNormal(arr);
   } else {
@@ -466,7 +464,13 @@ InterpreterResult interpretCall(Node *node, AstNode *ast, RuntimeEnv *env, Error
   }
 
   int bodyErrBefore = error ? error->size : 0;
+  /* Scope class pemilik method (design class §2.2): member private boleh
+   * diakses dari body class yang sama. Method warisan induk membawa
+   * ownerClass induk, sehingga `super.m()` tetap memakai aturan induk. */
+  const char *ownerScope = function->ownerClass;
+  if (ownerScope) classScopeEnter(ownerScope);
   InterpreterResult result = interpretNode(function->node, function->body, local, error);
+  if (ownerScope) classScopeLeave();
   int bodyErrAfter = error ? error->size : 0;
   if (result.flow == FLOW_RETURN) {
     /* Nama fungsi untuk pesan error kontrak return-type. */

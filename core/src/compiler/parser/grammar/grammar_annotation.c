@@ -25,7 +25,7 @@ int grammarAnnotationFromSafetyType(Request *r, int idx, int valueId) {
   return createAnnotation(r->node, name, type, valueId);
 }
 
-int grammarParseAnnotation(Request *r, int a, int b, int *pos) {
+static int grammarParseAnnotationInner(Request *r, int a, int b, int *pos) {
   Token *t = r->tokens;
 
   /* Fallback shape: a literal COLON token between identifier and type. In
@@ -60,4 +60,36 @@ int grammarParseAnnotation(Request *r, int a, int b, int *pos) {
   }
 
   return GRAMMAR_NO_MATCH;
+}
+
+/* `public name: Type` / `private name: Type` (design class §2.2):
+ * visibility field class. Kontekstual seperti modifier method — hanya
+ * dikonsumsi bila token berikutnya memang bentuk annotation (satu token
+ * ber-safetyType, atau identifier + COLON). */
+int grammarParseAnnotation(Request *r, int a, int b, int *pos) {
+  Token *t = r->tokens;
+  bool isPublic = false;
+  bool hasVisibility = false;
+
+  if (a < b &&
+      (t->data[a].type == IDENTIFIER || t->data[a].type == LITERAL_ID) &&
+      !t->data[a].safetyType && t->data[a].value &&
+      (!strcmp(t->data[a].value, "public") || !strcmp(t->data[a].value, "private"))) {
+    int n = a + 1;
+    bool annotationShape =
+        n < b &&
+        (((t->data[n].type == IDENTIFIER || t->data[n].type == LITERAL_ID) &&
+          t->data[n].safetyType) ||
+         (t->data[n].type == IDENTIFIER && n + 1 < b && t->data[n + 1].type == COLON));
+    if (annotationShape) {
+      isPublic = !strcmp(t->data[a].value, "public");
+      hasVisibility = true;
+      a = n;
+    }
+  }
+
+  int id = grammarParseAnnotationInner(r, a, b, pos);
+  if (id >= 0 && hasVisibility)
+    r->node->ast[id].annotation.isPublic = isPublic;
+  return id;
 }

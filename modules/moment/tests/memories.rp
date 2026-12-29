@@ -1,0 +1,114 @@
+// Test class Moment (jalankan: rupa exec tests/moment.rp)
+
+import datetime from rupa
+import Moment from ../index
+
+HOUR = 3600000
+DAY = 86400000
+WEEK = 604800000
+MONTH = 2592000000
+YEAR = 31536000000
+
+makeAgo(ms, language) {
+  return new Moment({ datetime: datetime.nowMs() - ms, language: language })
+}
+
+makeFuture(ms, language) {
+  return new Moment({ datetime: datetime.nowMs() + ms, language: language })
+}
+
+// Konstruktor dan get/set.
+m = new Moment()
+assertEq(m.get("language"), "id-ID")
+assertEq(m.get("isDebug"), false)
+assertEq(m.get("datetime"), null)
+assertEq(m.timeAgo(""), null)
+assertEq(m.delta("second"), null)
+
+ret = m.set("datetime", "8/18/1991, 05:30:30")
+assertEq(ret, "8/18/1991, 05:30:30")
+assertEq(m.get("datetime"), "8/18/1991, 05:30:30")
+m.set("foo", 42)
+assertEq(m.get("foo"), 42)
+
+m2 = new Moment({ datetime: 1600000000000, language: "en-US", locale: { timeZone: "UTC" }, isDebug: true })
+assertEq(m2.get("datetime"), 1600000000000)
+assertEq(m2.get("language"), "en-US")
+assertEq(m2.get("isDebug"), true)
+assertEq(m2.get("locale").timeZone, "UTC")
+debugOn = new Moment({}, true)
+debugOff = new Moment({}, false)
+assertEq(debugOn.isDebug, true)
+assertEq(debugOff.isDebug, false)
+
+// timeListAgo.
+assertEq(m.timeListAgo("second"), 1000)
+assertEq(m.timeListAgo("in second"), 1000)
+assertEq(m.timeListAgo("minute"), 60000)
+assertEq(m.timeListAgo("in minute"), 60000)
+assertEq(m.timeListAgo("hour"), HOUR)
+assertEq(m.timeListAgo("in hour"), HOUR)
+assertEq(m.timeListAgo("day"), DAY)
+assertEq(m.timeListAgo("in day"), DAY)
+assertEq(m.timeListAgo("week"), WEEK)
+assertEq(m.timeListAgo("in week"), WEEK)
+assertEq(m.timeListAgo("month"), MONTH)
+assertEq(m.timeListAgo("in month"), MONTH)
+assertEq(m.timeListAgo("year"), YEAR)
+assertEq(m.timeListAgo("in year"), YEAR)
+assertEq(m.timeListAgo("century"), null)
+
+// delta.
+d = new Moment({ datetime: datetime.nowMs() - 5000, language: "id-ID" })
+assertEq(d.delta(""), d.delta(""))
+assert(d.delta("") >= 5000 && d.delta("") < 6000)
+assertEq(d.delta("second"), 5)
+assertEq(makeAgo(10 * 60000, "id-ID").delta("minute"), 10)
+assertEq(makeAgo(5 * HOUR, "id-ID").delta("hour"), 5)
+assertEq(makeAgo(3 * DAY, "id-ID").delta("day"), 3)
+assertEq(makeAgo(2 * MONTH, "id-ID").delta("month"), 2)
+assertEq(makeAgo(2 * YEAR, "id-ID").delta("year"), 2)
+assertEq(d.delta("week"), null)
+
+// timeAgo semua komponen, bahasa Indonesia.
+assertEq(makeAgo(0, "id-ID").timeAgo(""), "baru saja")
+assertEq(makeFuture(5000, "id-ID").timeAgo(""), "baru saja")
+assertEq(makeAgo(25000, "id-ID").timeAgo("timeAgo"), "25 detik yang lalu")
+assertEq(makeAgo(15 * 60000, "id-ID").timeAgo(""), "15 menit yang lalu")
+assertEq(makeAgo(5 * HOUR, "id-ID").timeAgo(""), "5 jam yang lalu")
+assertEq(makeAgo(3 * DAY, "id-ID").timeAgo(""), "3 hari yang lalu")
+assertEq(makeAgo(2 * WEEK, "id-ID").timeAgo(""), "2 minggu yang lalu")
+assertEq(makeAgo(4 * MONTH, "id-ID").timeAgo(""), "4 bulan yang lalu")
+assertEq(makeAgo(3 * YEAR, "id-ID").timeAgo(""), "3 tahun yang lalu")
+
+// birthday.
+assertEq(makeAgo(10 * YEAR, "id-ID").timeAgo("birthday"), "10 tahun")
+assertEq(makeFuture(5000, "id-ID").timeAgo("birthday"), "baru saja lahir")
+assertEq(makeAgo(10 * YEAR, "en-US").timeAgo("birthday"), "10 year")
+
+// bahasa Inggris + ganti bahasa lewat set.
+en = makeAgo(5 * HOUR, "en-US")
+assertEq(en.timeAgo("timeAgo"), "5 hour ago")
+m3 = makeAgo(5 * HOUR, "id-ID")
+assertEq(m3.timeAgo(""), "5 jam yang lalu")
+m3.set("language", "en-US")
+assertEq(m3.timeAgo(""), "5 hour ago")
+
+// suffix kustom.
+custom = makeAgo(5 * HOUR, "id-ID")
+assertEq(custom.timeAgoWithSuffix("timeAgo", { h: "jam berlalu" }), "5 jam berlalu")
+assertEq(makeAgo(10 * YEAR, "id-ID").timeAgoWithSuffix("birthday", { y: "tahun umur" }), "10 tahun umur")
+assertEq(makeFuture(5000, "id-ID").timeAgoWithSuffix("timeAgo", { n: "sebentar lagi" }), "sebentar lagi")
+
+// prefix tidak dikenal.
+assertEq(makeAgo(5000, "id-ID").timeAgo("invalid"), null)
+
+// datetime invalid.
+bad = new Moment({ datetime: "bukan tanggal", language: "id-ID" })
+assertEq(bad.timeAgo(""), null)
+assertEq(bad.delta("second"), null)
+assertEq(bad.countdown(), null)
+assertEq(bad.expired("second"), false)
+assertEq(bad.schedule("second"), false)
+
+print("moment: all assertions passed")

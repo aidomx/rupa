@@ -1,0 +1,12 @@
+// Enum untuk diimpor lewat `import:enum` (lihat import_enum.rp).
+// `pub` di depan enum hanya penanda export type.
+pub enum Address {
+  public COUNTRY = "Indonesia"
+  CITY = "secret"
+}
+
+pub enum Color {
+  RED
+  public GREEN = 5
+  BLUE
+}

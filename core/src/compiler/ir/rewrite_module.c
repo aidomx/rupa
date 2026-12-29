@@ -242,8 +242,23 @@ static void moduleDirOf(const char *path, char *out, size_t cap) {
 static bool moduleTryCandidate(const char *dir, const char *rel, bool addRp, char *out,
                                size_t cap) {
   char buf[PATH_MAX * 2];
-  if (rel && *rel) snprintf(buf, sizeof(buf), "%s/%s%s", dir, rel, addRp ? ".rp" : "");
-  else snprintf(buf, sizeof(buf), "%s%s", dir, addRp ? ".rp" : "");
+  size_t dirLen = strlen(dir);
+  size_t relLen = (rel && *rel) ? strlen(rel) : 0;
+  size_t need = dirLen + (relLen ? relLen + 1 : 0) + (addRp ? 3 : 0);
+  if (need >= sizeof(buf)) return false;
+  char *p = buf;
+  memcpy(p, dir, dirLen);
+  p += dirLen;
+  if (relLen) {
+    *p++ = '/';
+    memcpy(p, rel, relLen);
+    p += relLen;
+  }
+  if (addRp) {
+    memcpy(p, ".rp", 3);
+    p += 3;
+  }
+  *p = '\0';
   return moduleResolvedIfFile(buf, out, cap);
 }
 
@@ -833,6 +848,29 @@ bool buildModuleDecl(IRBuilder *b, Node *node, const AstNode *a, int id) {
   if (a->mod.type != ImportDecl) return false;
   const char *source = a->mod.source;
   if (!source || !*source) return false;
+
+  /* `import:struct AType from ./a` — hanya deklarasi type. Daftarkan ke
+   * builder sekarang supaya annotation/class di statement berikutnya
+   * mengenal type-nya. Gagal resolve = fallback interpreter (pesan error
+   * yang sama untuk semua jalur). */
+  if (a->mod.importStruct) {
+    char sPath[PATH_MAX * 2];
+    if (!moduleResolvePath(source, b->sourcePath, sPath, sizeof(sPath))) return false;
+    Node *structNode = moduleParseFile(sPath);
+    if (!structNode) return false;
+    const char **names = NULL;
+    int n = 0;
+    if (a->mod.entryCount > 0)
+      names = gccalloc((size_t)a->mod.entryCount, sizeof(char *));
+    for (int i = 0; i < a->mod.entryCount; i++)
+      if (a->mod.entries[i].name) names[n++] = a->mod.entries[i].name;
+    bool ok = buildStructImport(b, structNode, names, n);
+    return ok;
+  }
+  /* `import:enum EType from ./a` — enum adalah nilai runtime; bangun di
+   * trampoline interpreter agar visibilitas + nilai member ditangani satu
+   * jalur dengan interpreter. */
+  if (a->mod.importEnum) return false;
   if (a->mod.sourceAlias || a->mod.policyCount > 0) return false;
   bool localSource = moduleStartsWith(source, "./") || moduleStartsWith(source, "../") ||
                      source[0] == '/';
@@ -842,7 +880,7 @@ bool buildModuleDecl(IRBuilder *b, Node *node, const AstNode *a, int id) {
     if (!moduleResolvePath(source, b->sourcePath, path, sizeof(path))) return false;
   } else {
     /* Stdlib `rupa.*` hanya saat target WASM: pakai adapter
-     * `rupamod/<pkg>/wasm.rp` yang isinya diturunkan ke IR murni dan/atau
+     * `modules/<pkg>/wasm.rp` yang isinya diturunkan ke IR murni dan/atau
      * memanggil builtin host. */
     if (!g_wasmStdlib) return false;
     if (!strcmp(source, "rupa") && a->mod.entryCount == 1 &&

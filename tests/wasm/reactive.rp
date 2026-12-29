@@ -1,9 +1,16 @@
 // Differential test: reactive core (rupa.reactive) di interpreter dan WASM.
-// Adapter WASM ada di rupamod/reactive/wasm.rp (namespace import + wrapper).
+// Adapter WASM ada di modules/reactive/wasm.rp (namespace import + wrapper).
 //
 // wasm: track-b-only  (Track A belum punya helper metode array seperti
 // `arrPush` yang dipakai implementasi reactive).
-import signal, computed, effect, batch, untrack, scope, onCleanup from rupa.reactive
+import signal, computed, effect, batch, untrack, scope, onCleanup, resource from rupa.reactive
+
+profile = resource(() => {
+  return { name: "Rupa" }
+})
+println("resource ", profile.loading.get(), " ", profile.data.get().name, " ", profile.error.get())
+profile.refetch()
+println("refetch ", profile.loading.get(), " ", profile.data.get().name)
 
 count = signal(1)
 double = computed(() => count.get() * 2)

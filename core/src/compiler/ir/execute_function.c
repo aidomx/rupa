@@ -242,6 +242,22 @@ RuntimeValue execFunction(IRMachine *m, IRFunction *fn, RuntimeValue *args, int 
         RuntimeValue obj = machineGetFast(&frame, i->data.member_get.object);
         RuntimeValue out = valueNull();
         const char *key = i->data.member_get.member;
+        /* Visibility member class (design class §2.2): private dari luar
+         * = PrivateError. Metadata `_decl`/`_pub` ada di instance (dibuat
+         * classEmitNewObject / classBuildInstance). */
+        if (!classMemberReadable(obj, key, frame.error, 0, 0)) {
+          if (frameTryRecover(&frame, &next)) break;
+          machineHalt(&frame);
+          machineFree(&frame);
+          return valueNull();
+        }
+        /* Enum hasil `import:enum`: member private ditolak dari luar. */
+        if (!enumMemberReadable(obj, key, frame.error, 0, 0)) {
+          if (frameTryRecover(&frame, &next)) break;
+          machineHalt(&frame);
+          machineFree(&frame);
+          return valueNull();
+        }
         if (obj.type == VALUE_OBJECT) {
           if (valueObjectGet(obj, key, &out)) {
             /* Member private (metadata `_private`, design namespace/fn):
@@ -315,6 +331,25 @@ RuntimeValue execFunction(IRMachine *m, IRFunction *fn, RuntimeValue *args, int 
               machineFree(&frame);
               return valueNull();
             }
+            /* Instance class: nama yang bukan member = error eksplisit.
+             * Member terdeklarasi tapi tidak ada sebagai entry (method di
+             * jalur IR) tetap null — bukan typo. */
+            if (frame.error && key && classIsInstance(obj) &&
+                !classMemberIsDeclared(obj, key)) {
+              const char *cls = classObjectName(obj);
+              static char message[256];
+              snprintf(message, sizeof(message), "'%s' is not a member of class '%s'", key,
+                       cls ? cls : "?");
+              addError(frame.error, (ErrorInfo){.code = "ReferenceError",
+                                                .message = message,
+                                                .line = 0,
+                                                .row = 0,
+                                                .type = ERR_UNDEFINED_VAR});
+              if (frameTryRecover(&frame, &next)) break;
+              machineHalt(&frame);
+              machineFree(&frame);
+              return valueNull();
+            }
           }
         } else if (obj.type == VALUE_ARRAY && key && !strcmp(key, "length"))
           out = valueNumber(obj.as.array.length);
@@ -361,6 +396,14 @@ RuntimeValue execFunction(IRMachine *m, IRFunction *fn, RuntimeValue *args, int 
       case IR_MEMBER_SET: {
         RuntimeValue obj = machineGetFast(&frame, i->data.member_set.object);
         RuntimeValue val = machineGetFast(&frame, i->data.member_set.value);
+        /* Visibility member class: dari luar hanya `public`; field tak
+         * terdeklarasi = error. Dari body class sendiri bebas. */
+        if (!classMemberWritable(obj, i->data.member_set.member, frame.error, 0, 0)) {
+          if (frameTryRecover(&frame, &next)) break;
+          machineHalt(&frame);
+          machineFree(&frame);
+          return valueNull();
+        }
         if (obj.type == VALUE_OBJECT) {
           /* Instance new Object() (design/object.txt): strict layout
            * check + two-way sync ke ref via objectMemberWrite. */

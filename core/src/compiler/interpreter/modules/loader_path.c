@@ -526,3 +526,37 @@ bool modSourceResolvesLeaf(const char *module_path) {
   free(full);
   return is_leaf;
 }
+
+/* Resolve `module_path` (relatif ke file yang sedang dieksekusi) menjadi
+ * path file absolut/relatif siap dibaca. Dipakai loader dan import:struct
+ * supaya keduanya memakai aturan resolusi yang sama. Return malloc'd
+ * string (caller free) atau NULL bila tidak bisa dibentuk. */
+char *modResolveFullPath(const char *module_path) {
+  if (!module_path || !*module_path) return NULL;
+  if (module_path[0] == '/') return resolveAbsModulePath(module_path);
+
+  char *source_dir = modDirName(g_source_file_path);
+  char *full_path = NULL;
+  if (hasDotSlash(module_path) || hasAtPrefix(module_path)) {
+    full_path = resolveDotPath(module_path, source_dir);
+  } else if (strchr(module_path, '/') && strlen(module_path) > 3 &&
+             strcmp(module_path + strlen(module_path) - 3, ".rp") == 0) {
+    if (strncmp(module_path, "stdlib/", 7) == 0) {
+      char cwd[1024];
+      if (getcwd(cwd, sizeof(cwd)))
+        full_path = modJoinPath(cwd, module_path);
+      else
+        full_path = strdup(module_path);
+    } else {
+      full_path = modJoinPath(source_dir, module_path);
+    }
+  } else {
+    char *rel_path = modResolveModulePath(module_path);
+    if (rel_path) {
+      full_path = modJoinPath(source_dir, rel_path);
+      free(rel_path);
+    }
+  }
+  free(source_dir);
+  return full_path;
+}

@@ -470,6 +470,8 @@ static void emitAstNode(FILE *fp, int id, AstNode *a) {
             a->function.returnType);
     fprintf(fp, "  n->ast[%d].function.isPub = %s;\n", id,
             a->function.isPub ? "true" : "false");
+    fprintf(fp, "  n->ast[%d].function.isPublic = %s;\n", id,
+            a->function.isPublic ? "true" : "false");
     fprintf(fp, "  n->ast[%d].function.hasYield = %s;\n", id,
             a->function.hasYield ? "true" : "false");
     break;
@@ -498,6 +500,8 @@ static void emitAstNode(FILE *fp, int id, AstNode *a) {
             a->annotation.type);
     fprintf(fp, "  n->ast[%d].annotation.value = %d;\n", id,
             a->annotation.value);
+    fprintf(fp, "  n->ast[%d].annotation.isPublic = %s;\n", id,
+            a->annotation.isPublic ? "true" : "false");
     break;
   case NODE_EXTENDS:
     fprintf(fp, "  n->ast[%d].module.value = %d;\n", id, a->module.value);

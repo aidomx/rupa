@@ -1,0 +1,60 @@
+/* Helper gaya index.js lama untuk pemakaian cepat class Moment. */
+
+import Moment from ./memories
+
+makeMoment(options) {
+  moment = new Moment()
+  moment.set("isDebug", false)
+  if !isNull(options) && type(options) == "object" {
+    if !isNull(options.datetime) {
+      moment.set("datetime", options.datetime)
+    }
+    if !isNull(options.language) {
+      moment.set("language", options.language)
+    }
+    if !isNull(options.locale) {
+      moment.set("locale", options.locale)
+    }
+  }
+  return moment
+}
+
+pub ref(prop, isDebug) {
+  return new Moment(prop, isDebug)
+}
+
+pub create(prop) {
+  return new Moment(prop, false)
+}
+
+pub getMoment(options, prefix) {
+  moment = makeMoment(options)
+  mode = prefix
+  if isNull(mode) || mode == "" {
+    mode = "timeAgo"
+  }
+  return moment.timeAgo(mode)
+}
+
+pub getTimeAgo(options) {
+  return getMoment(options, "timeAgo")
+}
+
+pub getBirthday(options) {
+  return getMoment(options, "birthday")
+}
+
+pub getExpired(options) {
+  moment = makeMoment(options)
+  return moment.expired("year|month|day|hour|minute|second")
+}
+
+pub getSchedule(options) {
+  moment = makeMoment(options)
+  return moment.schedule("year|month|day|hour|minute|second")
+}
+
+pub getCountdown(options) {
+  moment = makeMoment(options)
+  return moment.countdown()
+}

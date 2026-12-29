@@ -1,4 +1,4 @@
-// Module moment (rupamod/moment): class Moment + helper.
+// Module moment (modules/moment): class Moment + helper.
 
 import Moment, ref, create, getMoment, getTimeAgo, getBirthday, getExpired, getSchedule, getCountdown from rupa.moment
 

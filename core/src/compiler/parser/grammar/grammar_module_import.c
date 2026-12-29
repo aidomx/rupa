@@ -115,6 +115,88 @@ int grammarParseFlatImport(Request *r, Token *t, int a, int b, int *pos) {
   return id;
 }
 
+/* Handle kinded type import: `import:struct AType from ./a` dan
+ * `import:enum EType from ./a`.
+ *
+ * Struct adalah deklarasi type; enum adalah deklarasi nilai + type.
+ * Keduanya punya bentuk import terpisah dari import biasa: `import X
+ * from ./a` untuk struct/enum ditolak dengan pesan yang menunjuk ke
+ * bentuk ini. */
+int grammarParseTypeImport(Request *r, Token *t, int a, int b, int *pos) {
+  int cur = a + 1; /* sesudah `import` */
+  const char *kind = NULL;
+  /* Lexer bisa menggabungkan `import:struct` menjadi satu token IDENTIFIER
+   * dengan value "import" + safetyType "struct" (lihat createTokenId).
+   * Bentuk terpisah (KEYWORD import, COLON, ident kind) tetap diterima. */
+  bool collapsed = (t->data[a].type == IDENTIFIER || t->data[a].type == KEYWORD) &&
+                   t->data[a].value && !strcmp(t->data[a].value, "import") &&
+                   t->data[a].safetyType &&
+                   (!strcmp(t->data[a].safetyType, "struct") ||
+                    !strcmp(t->data[a].safetyType, "enum"));
+  if (collapsed) {
+    kind = t->data[a].safetyType;
+  } else {
+    if (cur >= b || t->data[cur].type != COLON) return GRAMMAR_NO_MATCH;
+    cur++;
+    while (cur < b && grammarIsWhitespace(t, cur)) cur++;
+    if (cur >= b) return GRAMMAR_NO_MATCH;
+    if ((t->data[cur].type != IDENTIFIER && t->data[cur].type != LITERAL_ID &&
+         t->data[cur].type != KEYWORD) ||
+        !t->data[cur].value ||
+        (strcmp(t->data[cur].value, "struct") && strcmp(t->data[cur].value, "enum")))
+      return GRAMMAR_NO_MATCH;
+    kind = t->data[cur].value;
+    cur++;
+  }
+
+  AstModEntry *entries[64];
+  int entryCount = 0;
+  int fromPos = -1;
+  while (cur < b) {
+    TokenType q = t->data[cur].type;
+    if ((q == IDENTIFIER || q == KEYWORD || q == LITERAL_ID) && t->data[cur].value &&
+        !strcmp(t->data[cur].value, "from")) {
+      fromPos = cur;
+      break;
+    }
+    if (q == COMMA || grammarIsWhitespace(t, cur)) {
+      cur++;
+      continue;
+    }
+    if (q != IDENTIFIER && q != LITERAL_ID) return GRAMMAR_NO_MATCH;
+    AstModEntry *e = modEntry(t->data[cur].value);
+    if (!e) return GRAMMAR_NO_MATCH;
+    cur++;
+    if (cur < b && (t->data[cur].type == KEYWORD || t->data[cur].type == IDENTIFIER) &&
+        t->data[cur].value && !strcmp(t->data[cur].value, "as")) {
+      cur++;
+      if (cur < b && (t->data[cur].type == IDENTIFIER || t->data[cur].type == LITERAL_ID)) {
+        e->key = gcstrdup(t->data[cur].value);
+        cur++;
+      }
+    }
+    entries[entryCount++] = e;
+  }
+  if (entryCount == 0 || fromPos < 0) return GRAMMAR_NO_MATCH;
+
+  int fromPathEnd = -1;
+  int fromStart = grammarModuleDetectFrom(t, fromPos, b, &fromPathEnd);
+  if (fromStart < 0) return GRAMMAR_NO_MATCH;
+  char *fromPath = grammarModuleBuildPath(t, fromStart, fromPathEnd);
+  if (!fromPath) return GRAMMAR_NO_MATCH;
+
+  *pos = fromPathEnd + 1;
+  int id = createModImport(r->node, entries, entryCount, fromPath, NULL);
+  free(fromPath);
+  if (id >= 0) {
+    if (!strcmp(kind, "enum"))
+      r->node->ast[id].mod.importEnum = true;
+    else
+      r->node->ast[id].mod.importStruct = true;
+  }
+  return id;
+}
+
 /* Handle old-style import: `import X, Y from rupa.MODULE` or `from path` */
 int grammarParseOldImport(Request *r, Token *t, int a, int b, int *pos) {
   int names[64];

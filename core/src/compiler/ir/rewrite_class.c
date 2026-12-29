@@ -49,11 +49,13 @@ static ClassInfo *classAdd(IRBuilder *b, const char *name, bool isClass, int dec
   return ci;
 }
 
-static void classAddField(ClassInfo *ci, const char *name, const char *type) {
+static void classAddFieldEx(ClassInfo *ci, const char *name, const char *type,
+                            bool isPublic) {
   if (!ci || !name) return;
   for (int i = 0; i < ci->fieldCount; i++)
     if (classSame(ci->fields[i].name, name)) {
       if (type && !ci->fields[i].type) ci->fields[i].type = classDup(type);
+      if (isPublic) ci->fields[i].isPublic = true;
       return;
     }
   ClassField *grown = gcrealloc(ci->fields, sizeof(*grown) * (size_t)(ci->fieldCount + 1));
@@ -61,7 +63,12 @@ static void classAddField(ClassInfo *ci, const char *name, const char *type) {
   ci->fields = grown;
   ci->fields[ci->fieldCount].name = classDup(name);
   ci->fields[ci->fieldCount].type = classDup(type);
+  ci->fields[ci->fieldCount].isPublic = isPublic;
   ci->fieldCount++;
+}
+
+static void classAddField(ClassInfo *ci, const char *name, const char *type) {
+  classAddFieldEx(ci, name, type, false);
 }
 
 static const char *classParamName(Node *node, int paramId) {
@@ -122,7 +129,7 @@ static void classScanName(IRBuilder *b, Node *node, const AstNode *a, int id) {
     ClassInfo *sc = tn ? classLookup(b, tn) : NULL;
     if (sc && !sc->isClass) {
       for (int i = 0; i < sc->fieldCount; i++)
-        classAddField(ci, sc->fields[i].name, sc->fields[i].type);
+        classAddFieldEx(ci, sc->fields[i].name, sc->fields[i].type, false);
     }
   }
   int bodyId = a->asClass.body;
@@ -137,6 +144,7 @@ static void classScanName(IRBuilder *b, Node *node, const AstNode *a, int id) {
       /* Nama method sudah dicek; paramName butuh node, jadi hitung di sini. */
       ClassMethod *m = classAddMethod(b, ci, mname ? mname : "anonymous", sid, s);
       if (!m) continue;
+      m->isPublic = s->function.isPublic;
       for (int pi = 0; pi < s->function.paramLength; pi++) {
         const char *pn = classParamName(node, s->function.params[pi]);
         if (pn && !strcmp(pn, "input")) {
@@ -153,6 +161,7 @@ static void classScanName(IRBuilder *b, Node *node, const AstNode *a, int id) {
         const char *mname = nodeName(node, inner->function.name);
         ClassMethod *m = classAddMethod(b, ci, mname ? mname : "anonymous", innerId, inner);
         if (m) {
+          m->isPublic = inner->function.isPublic;
           for (int pi = 0; pi < inner->function.paramLength; pi++) {
             const char *pn = classParamName(node, inner->function.params[pi]);
             if (pn && !strcmp(pn, "input")) {
@@ -171,13 +180,57 @@ static void classScanName(IRBuilder *b, Node *node, const AstNode *a, int id) {
       char tbuf[256];
       const char *ftype = NULL;
       if (formatAstTypeName(node, s->annotation.type, tbuf, sizeof(tbuf))) ftype = tbuf;
-      classAddField(ci, fname, ftype);
+      classAddFieldEx(ci, fname, ftype, s->annotation.isPublic);
     }
   }
   /* construct dengan lebih dari satu parameter user tidak didukung. */
   for (int i = 0; i < ci->methodCount; i++)
     if (!strcmp(ci->methods[i].name, "construct") && ci->methods[i].userParams > 1)
       ci->unsupported = true;
+}
+
+static void classScanStruct(IRBuilder *b, Node *node, const AstNode *a, int id);
+
+/* `import:struct AType from ./a` — daftarkan struct dari AST file lain ke
+ * builder ini. Nama yang tidak ditemukan sebagai struct = false (pemanggil
+ * fallback ke interpreter agar pesan errornya konsisten). */
+bool buildStructImport(IRBuilder *b, Node *modNode, const char *const *names, int nameCount) {
+  if (!b || !modNode) return false;
+  int root = -1;
+  for (int i = 0; i < modNode->length; i++)
+    if (modNode->ast[i].type == NODE_PROGRAM) {
+      root = i;
+      break;
+    }
+  if (root < 0) return false;
+  AstNode *prog = &modNode->ast[root];
+  if (prog->type != NODE_PROGRAM) return false;
+
+  for (AstDeclaration *d = prog->program.declarations; d; d = d->next) {
+    int id = d->nodeId;
+    if (id < 0 || id >= modNode->length) continue;
+    AstNode *a = &modNode->ast[id];
+    if (a->type != NODE_STRUCT_DECL) continue;
+    classScanStruct(b, modNode, a, id);
+    const char *name = nodeName(modNode, a->asStruct.name);
+    ClassInfo *ci = name ? classLookup(b, name) : NULL;
+    if (!ci) continue;
+    struct StructField *fields = ci->fieldCount > 0
+                                     ? gccalloc((size_t)ci->fieldCount, sizeof(*fields))
+                                     : NULL;
+    for (int f = 0; f < ci->fieldCount; f++) {
+      fields[f].name = ci->fields[f].name;
+      fields[f].type = ci->fields[f].type ? ci->fields[f].type : "unknown";
+    }
+    analyzerDeclareStruct(ci->name, fields, ci->fieldCount);
+  }
+
+  for (int i = 0; i < nameCount; i++) {
+    const char *n = names ? names[i] : NULL;
+    ClassInfo *ci = n ? classLookup(b, n) : NULL;
+    if (!ci || ci->isClass) return false;
+  }
+  return true;
 }
 
 static void classScanStruct(IRBuilder *b, Node *node, const AstNode *a, int id) {
@@ -425,6 +478,19 @@ static IRValue *classEmitDefault(IRBuilder *b, const char *typeName, int depth) 
 }
 
 /* Object instance class: field seluruh rantai parent di-set null. */
+/* Emit set metadata { nama: true } ke object baru: `_decl` (semua member)
+ * dan `_pub` (member public). Dibaca class_visibility.c saat runtime. */
+static void classEmitFlagSet(IRBuilder *b, IRValue *obj, const char *metaKey,
+                             const char *const *names, int count) {
+  IRType *ot = irTypeCreate(IR_TYPE_OBJECT, "object", 0);
+  IRValue *set = irTemp(ot);
+  irEmit(b->block, irAlloc(set, ot, NULL, 1, 0));
+  for (int i = 0; i < count; i++)
+    if (names[i])
+      irEmit(b->block, irMemberSet(set, names[i], irBoolean(1, nullType())));
+  irEmit(b->block, irMemberSet(obj, metaKey, set));
+}
+
 static IRValue *classEmitNewObject(IRBuilder *b, ClassInfo *ci) {
   IRType *ot = irTypeCreate(IR_TYPE_OBJECT, "object", 0);
   IRValue *obj = irTemp(ot);
@@ -436,6 +502,36 @@ static IRValue *classEmitNewObject(IRBuilder *b, ClassInfo *ci) {
     for (int i = 0; i < c->fieldCount; i++)
       irEmit(b->block, irMemberSet(obj, c->fields[i].name, irNull(nullType())));
     cur = c->parent;
+  }
+  /* `_class` + metadata visibility (design class §2.2): default private. */
+  if (ci && ci->isClass) {
+    const char **decl = NULL, **pub = NULL;
+    int nDecl = 0, nPub = 0;
+    cur = ci->name;
+    for (int depth = 0; cur && depth < 32; depth++) {
+      ClassInfo *c = classLookup(b, cur);
+      if (!c) break;
+      for (int i = 0; i < c->fieldCount; i++) {
+        decl = gcrealloc(decl, sizeof(char *) * (size_t)(nDecl + 1));
+        decl[nDecl++] = c->fields[i].name;
+        if (c->fields[i].isPublic) {
+          pub = gcrealloc(pub, sizeof(char *) * (size_t)(nPub + 1));
+          pub[nPub++] = c->fields[i].name;
+        }
+      }
+      for (int i = 0; i < c->methodCount; i++) {
+        decl = gcrealloc(decl, sizeof(char *) * (size_t)(nDecl + 1));
+        decl[nDecl++] = c->methods[i].name;
+        if (c->methods[i].isPublic) {
+          pub = gcrealloc(pub, sizeof(char *) * (size_t)(nPub + 1));
+          pub[nPub++] = c->methods[i].name;
+        }
+      }
+      cur = c->parent;
+    }
+    irEmit(b->block, irMemberSet(obj, "_class", irString(ci->name, nullType())));
+    classEmitFlagSet(b, obj, "_decl", decl, nDecl);
+    classEmitFlagSet(b, obj, "_pub", pub, nPub);
   }
   return obj;
 }
@@ -509,6 +605,9 @@ static void classBuildMethod(IRBuilder *b, Node *node, ClassInfo *ci, ClassMetho
   }
 
   IRFunction *fn = irFunctionCreate(b->module, m->irName, retT);
+  /* Scope class pemilik method: dipasang saat IRFunction dipanggil, supaya
+   * member private boleh diakses dari body class sendiri. */
+  if (ci->name) fn->owner_class = classDup(ci->name);
   b->function = fn;
   b->block = irBlockCreate(fn, "entry");
   b->scopes = NULL;
@@ -751,6 +850,13 @@ bool buildMemberCall(IRBuilder *b, Node *node, int id, const AstNode *a, IRValue
       IRValue *recv;
       if (superCall) recv = classThisValue(b);
       else recv = buildNode(b, objId);
+      /* Probe visibility runtime: member_get memicu cek private / bukan
+       * member pada instance class (hasil diabaikan). Method private dari
+       * luar = PrivateError, selaras interpreter. */
+      if (!superCall) {
+        IRValue *probe = irTemp(nullType());
+        irEmit(b->block, irMemberGet(probe, recv, key));
+      }
       if (argc > m->userParams) return false;
       IRValue **args = NULL;
       if (argc > 0) {

@@ -287,6 +287,8 @@ struct AstFunctionDecl {
   int returnType; /* node id tipe kembalian (`foo(): void`) — -1 jika tanpa anotasi */
   bool isPub; /* `pub a() {}` — deklarasi publik (design fn: default private);
                  tanpa pub = private (tidak ikut export otomatis) */
+  bool isPublic; /* `public a() {}` di body class — member publik (design
+                    class §2.2). Hanya berarti di dalam class. */
   bool hasYield; /* body memakai `yield` — call mengembalikan array */
 };
 
@@ -327,6 +329,8 @@ struct AstAnnotation {
   int name;
   int type;
   int value;
+  bool isPublic; /* `public name: Type` di body class — field publik
+                    (design class §2.2). Default private. */
 };
 
 /**
@@ -375,6 +379,12 @@ struct AstMod {
   bool bare; /* NamespaceDecl file-level (design namespace): `namespace user`
               * TANPA `{ }` — seluruh export surface file dibungkus nama
               * namespace ini (`user.x`, `user.add`). */
+  bool importStruct; /* `import:struct AType from ./a` — impor deklarasi
+                      * struct (type), bukan nilai runtime. Import biasa
+                      * yang mencoba mengambil struct = error. */
+  bool importEnum;   /* `import:enum AType from ./a` — impor deklarasi enum
+                      * (nilai runtime + type). Import biasa yang mencoba
+                      * mengambil enum = error. */
 };
 
 struct AstModule {

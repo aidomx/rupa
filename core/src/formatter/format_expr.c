@@ -221,6 +221,7 @@ void fmtUpdate(Formatter *f, Node *node, int id) {
 
 void fmtAnnotation(Formatter *f, Node *node, int id) {
   AstNode *n = &node->ast[id];
+  if (n->annotation.isPublic) fmtStr(f, "public ");
   fmtNode(f, node, n->annotation.name);
   if (n->annotation.type >= 0) {
     fmtStr(f, ": ");
