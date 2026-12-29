@@ -198,7 +198,7 @@ activeKeyOf(source) {
  * produksi supaya @id stabil antara build lokal dan GitHub Pages.
  */
 
-const SITE_ROOT = "https://aidomx.github.io/rupadocs"
+const SITE_ROOT = "https://aidomx.github.io/rupa"
 const REPO_URL = "https://github.com/aidomx/rupa"
 const ORG_ID = SITE_ROOT + "/#organization"
 const SITE_ID = SITE_ROOT + "/#website"
@@ -520,7 +520,7 @@ pageSlots(title, body, key) {
     description = summaryOf(body)
     url = absUrl(key)
     seoLinks = "<link rel=\"canonical\" href=\"" + url + "\">\n" +
-      "  <meta property=\"og:url\" content=\"" + url + "\">"
+    "  <meta property=\"og:url\" content=\"" + url + "\">"
   }
   contentClass = ""
   docClass = ""
