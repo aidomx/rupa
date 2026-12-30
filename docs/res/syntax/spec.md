@@ -161,7 +161,7 @@ Bentuk map dipakai bila situs dilayani di subpath (mis. GitHub Pages
 project site) dan `404.html` butuh base absolut:
 
 ```rupa
-build: { dest: "{root}/dist", base: "/rupadocs/" }
+build: { dest: "{root}/dist", base: "/rupa/" }
 ```
 
 `base` juga dibaca dari env `DOCS_BASE` bila tidak ditulis di `spec`.
@@ -230,7 +230,7 @@ print(spec.root)          // path absolut root project saat rupa go
 print(spec.view.engine)   // "rpx" / "markdown"
 print(spec.viewEngine)    // bentuk datar, nilai yang sama
 print(spec.build.dest)    // folder tujuan emisi statis (absolut)
-print(spec.build.base)    // prefix 404, mis. "/rupadocs/" atau "/"
+print(spec.build.base)    // prefix 404, mis. "/rupa/" atau "/"
 print(spec.settings.host) // dari spec.settings.host
 // spec.settings.secretKey -> string, atau null bila tidak diisi
 ```

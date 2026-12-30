@@ -6,7 +6,7 @@ Dokumen referensi ditulis sebagai markdown di `res/` dan dirender oleh
 Rupa sendiri (`view.engine: markdown`). Landing page memakai template
 `res/components/landing.rpx`; navbar dan layout dokumen tetap memakai
 `res/components/layout.rpx`. Situs yang dipublikasikan ada di
-**[aidomx.github.io/rupadocs](https://aidomx.github.io/rupadocs/)**.
+**[aidomx.github.io/rupa](https://aidomx.github.io/rupa/)**.
 
 ## Menjalankan dokumentasi
 
@@ -112,7 +112,7 @@ Setiap halaman membawa JSON-LD `schemaFor()` dari `app/main.rp`: graf
 `Organization`, `WebSite`, `SoftwareSourceCode`, `BreadcrumbList`,
 `ItemList` seluruh halaman (peta navigasi untuk agen AI), dan satu node
 halaman — `TechArticle` untuk dokumen, `CollectionPage` untuk index.
-URL schema sengaja absolut ke `https://aidomx.github.io/rupadocs` agar
+URL schema sengaja absolut ke `https://aidomx.github.io/rupa` agar
 `@id` stabil antara build lokal dan GitHub Pages.
 
 Markup layout memakai landmark (`header`, `nav.Sidebar`, `main`,

@@ -99,8 +99,8 @@ bin/rupa
 Perintah satria lain yang berguna:
 
 ```bash
-satria clean   # bersihkan artefak build (aturan: Buildfile: clean)
-satria init    # buat Buildfile default jika belum ada
+satria clean   # bersihkan artefak build (aturan: Satriafile: clean)
+satria init    # buat Satriafile default jika belum ada
 satria help    # bantuan satria
 ```
 

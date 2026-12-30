@@ -4,19 +4,19 @@
 
 # Memulai dengan Rupa
 
-[![Docs](https://img.shields.io/badge/docs-rupadocs-blue)](https://aidomx.github.io/rupadocs/)
+[![Docs](https://img.shields.io/badge/docs-rupa-blue)](https://aidomx.github.io/rupa/)
 [![Language](https://img.shields.io/badge/language-C-blue)](https://github.com/aidomx/rupa)
 [![Build Tool](https://img.shields.io/badge/build-satria-orange)](https://github.com/aidomx/satria)
 
 Rupa adalah bahasa pemrograman _general-purpose_ yang dapat digunakan untuk berbagai kebutuhan.
 
-Panduan ini akan membawamu dari nol sampai menjalankan program Rupa pertamamu — install `satria`, build dari source, sampai menulis kode. Butuh referensi lengkap? Kunjungi **[dokumentasi resmi Rupa](https://aidomx.github.io/rupadocs/)**.
+Panduan ini akan membawamu dari nol sampai menjalankan program Rupa pertamamu — install `satria`, build dari source, sampai menulis kode. Butuh referensi lengkap? Kunjungi **[dokumentasi resmi Rupa](https://aidomx.github.io/rupa/)**.
 
 ---
 
 ## Install satria
 
-Rupa dibangun menggunakan [satria](https://github.com/aidomx/satria) — build tool berbasis konfigurasi `Buildfile`. satria wajib terpasang sebelum build:
+Rupa dibangun menggunakan [satria](https://github.com/aidomx/satria) — build tool berbasis konfigurasi `Satriafile`. satria wajib terpasang sebelum build:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/aidomx/satria/main/install.sh | sh
@@ -55,7 +55,7 @@ sudo apt install build-essential libssl-dev gdb
 
 ## Library yang digunakan
 
-Proses link yang dijalankan satria (sesuai `Buildfile or Satriafile`) menggunakan empat library sistem:
+Proses link yang dijalankan satria (sesuai `Satriafile or Satriafile`) menggunakan empat library sistem:
 
 | Library                                  | Fungsi                                                                    |
 | ---------------------------------------- | ------------------------------------------------------------------------- |
@@ -97,8 +97,8 @@ bin/rupa
 Perintah satria lain yang berguna:
 
 ```bash
-satria clean   # bersihkan artefak build (aturan: Buildfile: clean)
-satria init    # buat Buildfile default jika belum ada
+satria clean   # bersihkan artefak build (aturan: Satriafile: clean)
+satria init    # buat Satriafile default jika belum ada
 satria help    # bantuan satria
 ```
 
@@ -211,4 +211,8 @@ Untuk test satu file tertentu (tanpa batch, bebas tidak terikat tests/):
 
 ## Langkah berikutnya
 
-Sudah bisa build dan jalanin program pertama? Lanjut ke dokumentasi lengkap di **[aidomx.github.io/rupadocs](https://aidomx.github.io/rupadocs/)**.
+Sudah bisa build dan jalanin program pertama? Lanjut ke dokumentasi lengkap di **[aidomx.github.io/rupa](https://aidomx.github.io/rupa/)**.
+
+## Penutup
+
+> **Dari indonesia untuk indonesia**

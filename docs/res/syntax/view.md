@@ -563,7 +563,7 @@ build: "{root}/dist"
 Bentuk map dipakai bila `404.html` butuh base absolut untuk subpath:
 
 ```rupa
-build: { dest: "{root}/dist", base: "/rupadocs/" }
+build: { dest: "{root}/dist", base: "/rupa/" }
 ```
 
 `base` juga bisa dibaca dari env `DOCS_BASE`. Route non-app (serve.rp
