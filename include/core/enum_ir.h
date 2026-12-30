@@ -56,6 +56,12 @@ enum IROpcode {
   IR_ALLOC,
   IR_REALLOC,
   IR_FREE,
+  /* new T()/new T(n)/new T(src,n): blok memori ber-elemen bertipe
+   * (elemSize/elemKind/typeId dari layout compile-time). Hanya diturunkan
+   * untuk target WASM; backend lain memakai trampoline IR_INTERP. */
+  IR_MEM_NEW,
+  /* sizeof(handle): ukuran byte blok pointer (runtime). */
+  IR_MEM_SIZE,
   IR_STRSLOT_GET,
   IR_STRSLOT_SET,
   /* Binding loop implisit (design loop): probe = "nama belum ter-bind
@@ -89,6 +95,16 @@ enum IRValueKind {
   IR_VALUE_GLOBAL,
   IR_VALUE_CONSTANT,
   IR_VALUE_FUNCTION
+};
+
+/* Jenis elemen/field blok memori (new T(n) / struct). */
+enum IRFieldKind {
+  IR_FIELD_NUMBER = 0,
+  IR_FIELD_DECIMAL,
+  IR_FIELD_BOOLEAN,
+  IR_FIELD_STRING,
+  IR_FIELD_STRUCT,
+  IR_FIELD_OTHER
 };
 
 enum IRTypeKind {

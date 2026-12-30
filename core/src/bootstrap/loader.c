@@ -29,7 +29,7 @@ typedef enum {
   CMD_SPEC,        /* spec <args...> */
   CMD_FMT,         /* fmt [opsi...] */
   CMD_VERSION,     /* --version */
-  CMD_MODULE,      /* install|add|update|delete|remove */
+  CMD_MODULE,      /* install|add|update|delete|remove|cache */
   CMD_RUN          /* autorun: rupa <file> ... (run() membaca argv penuh) */
 } LoaderCommand;
 
@@ -74,7 +74,7 @@ static bool loaderIsFileCommand(const char *s) {
 
 static bool loaderIsModuleCommand(const char *s) {
   return strcmp(s, "install") == 0 || strcmp(s, "add") == 0 || strcmp(s, "update") == 0 ||
-         strcmp(s, "delete") == 0 || strcmp(s, "remove") == 0;
+         strcmp(s, "delete") == 0 || strcmp(s, "remove") == 0 || strcmp(s, "cache") == 0;
 }
 
 static void loaderSetSlice(Loader *ld, LoaderCommand cmd, const char *token, const char *argv[],
@@ -322,8 +322,13 @@ int loaderParse(int length, const char *argv[], Loader *ld) {
 
 /* Mutasi environment dipisah dari parsing: parsing yang gagal tidak pernah
  * meninggalkan arena GC atau indeks stdlib setengah jadi. */
-void loaderApply(void) {
+static void loaderApply(const Loader *ld) {
   gcinit(100);
+  /* Perintah cache tidak boleh mem-bootstrap/mengekstrak arsip lebih dulu:
+     `rupa cache --clean` harus melihat keadaan cache apa adanya. */
+  if (ld && ld->cmd == CMD_MODULE && ld->argc > 0 && ld->args[0] &&
+      strcmp(ld->args[0], "cache") == 0)
+    return;
   stdlibLoaderInit(); /* Scan modul di ~/.rupa */
 }
 
@@ -499,7 +504,7 @@ int loader(const char *args[], int length) {
   int rc = loaderParse(length, args, &ld);
   if (rc != 0) return rc; /* usage error: environment belum disentuh */
 
-  loaderApply();
+  loaderApply(&ld);
   rc = loaderRun(&ld);
   gcclean();
   return rc;

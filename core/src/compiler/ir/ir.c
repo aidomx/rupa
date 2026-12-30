@@ -369,6 +369,70 @@ IRInstruction *irFree(IRValue *pointer) {
   return i;
 }
 
+IRInstruction *irMemNew(IRValue *result, const char *typeName, int elemKind, int elemSize,
+                        int typeId, IRValue *count, IRValue *src) {
+  IRInstruction *i = newInstruction(IR_MEM_NEW);
+  if (!i) return NULL;
+  i->result = result;
+  i->data.mem_new.typeName = typeName ? gcstrdup(typeName) : NULL;
+  i->data.mem_new.elemKind = elemKind;
+  i->data.mem_new.elemSize = elemSize;
+  i->data.mem_new.typeId = typeId;
+  i->data.mem_new.count = count;
+  i->data.mem_new.src = src;
+  return i;
+}
+
+IRInstruction *irMemSize(IRValue *result, IRValue *pointer) {
+  IRInstruction *i = newInstruction(IR_MEM_SIZE);
+  if (!i) return NULL;
+  i->result = result;
+  i->data.mem_size.pointer = pointer;
+  return i;
+}
+
+int irStructTypeId(IRModule *module, const char *name) {
+  if (!module || !name) return -1;
+  for (int i = 0; i < module->structCount; i++)
+    if (module->structs[i].name && !strcmp(module->structs[i].name, name))
+      return module->structs[i].typeId;
+  return -1;
+}
+
+IRStructInfo *irModuleEnsureStruct(IRModule *module, const char *name, int size) {
+  if (!module || !name) return NULL;
+  int id = irStructTypeId(module, name);
+  if (id >= 0) return &module->structs[id];
+  IRStructInfo *grown =
+      gcrealloc(module->structs, sizeof(*grown) * (size_t)(module->structCount + 1));
+  if (!grown) return NULL;
+  module->structs = grown;
+  IRStructInfo *s = &module->structs[module->structCount];
+  memset(s, 0, sizeof(*s));
+  s->name = irDup(name);
+  s->size = size;
+  s->typeId = module->structCount;
+  module->structCount++;
+  return s;
+}
+
+void irStructAddField(IRModule *module, const char *structName, const char *fieldName,
+                      int offset, int size, int kind, int fieldTypeId) {
+  IRStructInfo *s = irModuleEnsureStruct(module, structName, 0);
+  if (!s || !fieldName) return;
+  IRStructField *grown = gcrealloc(s->fields, sizeof(*grown) * (size_t)(s->fieldCount + 1));
+  if (!grown) return;
+  s->fields = grown;
+  IRStructField *f = &s->fields[s->fieldCount];
+  memset(f, 0, sizeof(*f));
+  f->name = irDup(fieldName);
+  f->offset = offset;
+  f->size = size;
+  f->kind = kind;
+  f->typeId = fieldTypeId;
+  s->fieldCount++;
+}
+
 IRInstruction *irStrSlotGet(IRValue *result, IRValue *pointer) {
   IRInstruction *i = newInstruction(IR_STRSLOT_GET);
   if (!i) return NULL;
@@ -436,6 +500,9 @@ void irInstructionFree(IRInstruction *instruction) {
   case IR_TRY_CATCH:
     gcfree(instruction->data.try_catch.name);
     break;
+  case IR_MEM_NEW:
+    gcfree(instruction->data.mem_new.typeName);
+    break;
   default:
     break;
   }
@@ -479,6 +546,14 @@ void irModuleFree(IRModule *module) {
   }
 
   gcfree(module->types);
+
+  for (int s = 0; s < module->structCount; s++) {
+    for (int f = 0; f < module->structs[s].fieldCount; f++)
+      gcfree(module->structs[s].fields[f].name);
+    gcfree(module->structs[s].fields);
+    gcfree(module->structs[s].name);
+  }
+  gcfree(module->structs);
   gcfree(module);
 }
 

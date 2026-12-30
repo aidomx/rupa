@@ -120,7 +120,12 @@ static const char *kRuntimePrelude =
 "typedef struct { int len, cap; Val *items; } Arr;\n"
 "typedef struct ObjEntry { char *key; Val val; struct ObjEntry *next; } ObjEntry;\n"
 "typedef struct { ObjEntry *head, *tail; } Obj;\n"
-"enum { T_NULL = 0, T_NUM = 1, T_BOOL = 2, T_STR = 3, T_ARR = 4, T_OBJ = 5, T_DEC = 6, T_FN = 7 };\n"
+"enum { T_NULL = 0, T_NUM = 1, T_BOOL = 2, T_STR = 3, T_ARR = 4, T_OBJ = 5, T_DEC = 6, T_FN = 7, T_PTR = 8 };\n"
+"typedef struct RBlock { int kind; int elemSize; int count; int typeId; int isView; int freed; void *data; } RBlock;\n"
+"typedef struct RField { const char *name; int offset; int kind; int size; int typeId; } RField;\n"
+"typedef struct RStruct { const char *name; int size; int typeId; int fieldCount; const RField *fields; } RStruct;\n"
+"static const RStruct *rt_structs = 0;\n"
+"static int rt_struct_count = 0;\n"
 "static Val v_null(void) { Val v = {T_NULL, 0, \"\", NULL, 0.0}; return v; }\n"
 "static Val v_num(long long n) { Val v = {T_NUM, n, \"\", NULL, 0.0}; return v; }\n"
 "static Val v_bool(int b) { Val v = {T_BOOL, b ? 1 : 0, \"\", NULL, 0.0}; return v; }\n"
@@ -129,6 +134,7 @@ static const char *kRuntimePrelude =
 "static Val v_obj(Obj *o) { Val v = {T_OBJ, 0, \"\", o, 0.0}; return v; }\n"
 "static Val v_dec(double d) { Val v = {T_DEC, 0, \"\", NULL, d}; return v; }\n"
 "static Val v_fn(long long id, void *env) { Val v = {T_FN, id, \"\", env, 0.0}; return v; }\n"
+"static Val v_ptr(RBlock *b) { Val v = {T_PTR, 0, \"\", b, 0.0}; return v; }\n"
 "static int rt_isnum(Val v) { return v.tag == T_NUM || v.tag == T_DEC; }\n"
 "static double rt_numof(Val v) { return v.tag == T_DEC ? v.dec : (double)v.num; }\n"
 "static Val rt_numres(Val a, Val b, double d) {\n"
@@ -190,12 +196,61 @@ static const char *kRuntimePrelude =
 "static int rt_obj_hidden(const char *k) {\n"
 "  return !k || !k[0] || k[0] == '_' || !strncmp(k, \"__\", 2);\n"
 "}\n"
+"static void rt_dec_fmt(char *out, size_t cap, double value) {\n"
+"  if (!out || cap == 0) return;\n"
+"  if (isnan(value)) { snprintf(out, cap, \"nan\"); return; }\n"
+"  if (isinf(value)) { snprintf(out, cap, value < 0 ? \"-inf\" : \"inf\"); return; }\n"
+"  int neg = signbit(value) != 0;\n"
+"  double x = neg ? -value : value;\n"
+"  if (x == 0.0) { snprintf(out, cap, \"%s0\", neg ? \"-\" : \"\"); return; }\n"
+"  char digits[32]; int nd = 0, exp10 = 0;\n"
+"  for (int p = 1; p <= 17; p++) {\n"
+"    char tmp[64];\n"
+"    snprintf(tmp, sizeof(tmp), \"%.*e\", p - 1, x);\n"
+"    if (strtod(tmp, NULL) != x) continue;\n"
+"    char *e = strchr(tmp, 'e');\n"
+"    if (!e) break;\n"
+"    exp10 = atoi(e + 1);\n"
+"    for (char *q = tmp; q < e; q++) if (*q >= '0' && *q <= '9') digits[nd++] = *q;\n"
+"    while (nd > 1 && digits[nd - 1] == '0') nd--;\n"
+"    break;\n"
+"  }\n"
+"  if (nd == 0) { snprintf(out, cap, \"%.17g\", value); return; }\n"
+"  digits[nd] = 0;\n"
+"  char buf[64]; size_t len = 0;\n"
+"  if (neg) buf[len++] = '-';\n"
+"  if (exp10 >= -4 && exp10 < 16) {\n"
+"    if (exp10 >= 0) {\n"
+"      if (exp10 + 1 >= nd) {\n"
+"        for (int i = 0; i < nd; i++) buf[len++] = digits[i];\n"
+"        for (int i = nd; i <= exp10; i++) buf[len++] = '0';\n"
+"      } else {\n"
+"        for (int i = 0; i <= exp10; i++) buf[len++] = digits[i];\n"
+"        buf[len++] = '.';\n"
+"        for (int i = exp10 + 1; i < nd; i++) buf[len++] = digits[i];\n"
+"      }\n"
+"    } else {\n"
+"      buf[len++] = '0'; buf[len++] = '.';\n"
+"      for (int i = 0; i < -exp10 - 1; i++) buf[len++] = '0';\n"
+"      for (int i = 0; i < nd; i++) buf[len++] = digits[i];\n"
+"    }\n"
+"  } else {\n"
+"    buf[len++] = digits[0];\n"
+"    if (nd > 1) { buf[len++] = '.'; for (int i = 1; i < nd; i++) buf[len++] = digits[i]; }\n"
+"    buf[len++] = 'e'; buf[len++] = exp10 < 0 ? '-' : '+';\n"
+"    int ae = exp10 < 0 ? -exp10 : exp10;\n"
+"    if (ae >= 100) { buf[len++] = (char)('0' + ae / 100); ae %= 100; }\n"
+"    buf[len++] = (char)('0' + ae / 10); buf[len++] = (char)('0' + ae % 10);\n"
+"  }\n"
+"  buf[len] = 0;\n"
+"  snprintf(out, cap, \"%s\", buf);\n"
+"}\n"
 "static void rt_text_buf(RStr *s, Val v, int pm) {\n"
-"  char buf[32];\n"
+"  char buf[64];\n"
 "  switch (v.tag) {\n"
 "  case T_NULL: rs_add(s, pm ? \"undefined\" : \"null\"); break;\n"
 "  case T_NUM: snprintf(buf, sizeof(buf), \"%lld\", v.num); rs_add(s, buf); break;\n"
-"  case T_DEC: snprintf(buf, sizeof(buf), \"%g\", v.dec); rs_add(s, buf); break;\n"
+"  case T_DEC: rt_dec_fmt(buf, sizeof(buf), v.dec); rs_add(s, buf); break;\n"
 "  case T_BOOL: rs_add(s, v.num ? \"true\" : \"false\"); break;\n"
 "  case T_STR: rs_add(s, v.str ? v.str : \"\"); break;\n"
 "  case T_FN: rs_add(s, \"<function>\"); break;\n"
@@ -272,8 +327,23 @@ static const char *kRuntimePrelude =
 "  if (a.tag == T_DEC) return v_dec(-a.dec);\n"
 "  return a;\n"
 "}\n"
+"static int rt_num_eq(Val a, Val b) {\n"
+"  if (a.tag == T_NUM && b.tag == T_NUM) return a.num == b.num;\n"
+"  if (a.tag == T_DEC && b.tag == T_DEC) return a.dec == b.dec;\n"
+"  Val n = a.tag == T_NUM ? a : b;\n"
+"  Val d = a.tag == T_DEC ? a : b;\n"
+"  double x = d.dec;\n"
+"  if (!isfinite(x) || x < -9223372036854775808.0 || x >= 9223372036854775808.0)\n"
+"    return 0;\n"
+"  if (floor(x) != x) return 0;\n"
+"  return (long long)x == n.num;\n"
+"}\n"
 "static int rt_eq(Val a, Val b) {\n"
-"  if (a.tag != b.tag) return 0;\n"
+"  if (a.tag != b.tag) {\n"
+"    if ((a.tag == T_NUM && b.tag == T_DEC) || (a.tag == T_DEC && b.tag == T_NUM))\n"
+"      return rt_num_eq(a, b);\n"
+"    return 0;\n"
+"  }\n"
 "  switch (a.tag) {\n"
 "  case T_NULL: return 1;\n"
 "  case T_NUM: case T_BOOL: case T_FN: return a.num == b.num;\n"
@@ -318,6 +388,7 @@ static const char *kRuntimePrelude =
 "  switch (v.tag) { case T_NUM: return \"number\"; case T_DEC: return \"decimal\"; case T_BOOL: return \"boolean\"; case T_STR: return \"string\"; case T_NULL: return \"null\"; case T_ARR: return \"array\"; case T_OBJ: return \"object\"; default: return \"unknown\"; }\n"
 "}\n"
 "static Val rt_check(Val v, int tag, const char *name, const char *funcName) {\n"
+"  if (v.tag == T_PTR && tag == T_OBJ) return v;\n"
 "  if (v.tag != tag && !(tag == T_NUM && v.tag == T_DEC)) {\n"
 "    char msg[256];\n"
 "    if (funcName && funcName[0]) snprintf(msg, sizeof(msg), \"function '%s' declared to return '%s' but got '%s'\", funcName, name, rt_type_name(v));\n"
@@ -439,8 +510,172 @@ static const char *kRuntimePrelude =
 "    if (e->key && !strcmp(e->key, key)) return e;\n"
 "  return NULL;\n"
 "}\n"
+"/* --- blok memori new T(n): handle bertipe + layout struct --- */\n"
+"static RBlock *rt_ptr_block(Val v) {\n"
+"  if (v.tag != T_PTR || !v.ptr) return NULL;\n"
+"  return (RBlock *)v.ptr;\n"
+"}\n"
+"static int rt_struct_size(int typeId) {\n"
+"  for (int i = 0; i < rt_struct_count; i++)\n"
+"    if (rt_structs[i].typeId == typeId) return rt_structs[i].size;\n"
+"  return 0;\n"
+"}\n"
+"static const RField *rt_field_find(int typeId, const char *key) {\n"
+"  if (!key) return NULL;\n"
+"  for (int i = 0; i < rt_struct_count; i++) {\n"
+"    const RStruct *s = &rt_structs[i];\n"
+"    if (s->typeId != typeId) continue;\n"
+"    for (int j = 0; j < s->fieldCount; j++)\n"
+"      if (s->fields[j].name && !strcmp(s->fields[j].name, key)) return &s->fields[j];\n"
+"  }\n"
+"  return NULL;\n"
+"}\n"
+"static Val rt_mem_view(RBlock *owner, void *addr, int typeId, int size) {\n"
+"  RBlock *v = (RBlock *)calloc(1, sizeof(RBlock));\n"
+"  if (!v) { rt_fail(\"MemoryError\", \"out of memory\"); return v_null(); }\n"
+"  v->kind = 4; v->elemSize = size; v->count = 1; v->typeId = typeId;\n"
+"  v->isView = 1; v->data = addr;\n"
+"  (void)owner;\n"
+"  return v_ptr(v);\n"
+"}\n"
+"static Val rt_mem_new(int kind, int elemSize, int typeId, const char *typeName, Val count, Val src) {\n"
+"  long long n = 1;\n"
+"  if (count.tag == T_NUM) {\n"
+"    if (count.num <= 0) { rt_fail(\"TypeError\", \"count must be a positive number\"); return v_null(); }\n"
+"    n = count.num;\n"
+"  } else if (count.tag != T_NULL) {\n"
+"    rt_fail(\"TypeError\", \"count must be a positive number\"); return v_null();\n"
+"  }\n"
+"  if (elemSize <= 0) elemSize = 1;\n"
+"  if (n > 100000000LL) { rt_fail(\"MemoryError\", \"out of memory\"); return v_null(); }\n"
+"  RBlock *b = (RBlock *)calloc(1, sizeof(RBlock));\n"
+"  if (!b) { rt_fail(\"MemoryError\", \"out of memory\"); return v_null(); }\n"
+"  b->kind = kind; b->elemSize = elemSize; b->count = (int)n; b->typeId = typeId;\n"
+"  b->data = calloc((size_t)n, (size_t)elemSize);\n"
+"  if (!b->data) { free(b); rt_fail(\"MemoryError\", \"out of memory\"); return v_null(); }\n"
+"  if (src.tag == T_PTR && src.ptr) {\n"
+"    RBlock *sb = (RBlock *)src.ptr;\n"
+"    if (!sb->freed && sb->data) {\n"
+"      size_t oldBytes = (size_t)sb->elemSize * (size_t)(sb->count > 0 ? sb->count : 0);\n"
+"      size_t newBytes = (size_t)elemSize * (size_t)n;\n"
+"      size_t cp = oldBytes < newBytes ? oldBytes : newBytes;\n"
+"      if (cp) memcpy(b->data, sb->data, cp);\n"
+"      if (typeId < 0) b->typeId = sb->typeId;\n"
+"    }\n"
+"  }\n"
+"  (void)typeName;\n"
+"  return v_ptr(b);\n"
+"}\n"
+"static Val rt_mem_size(Val p) {\n"
+"  RBlock *b = rt_ptr_block(p);\n"
+"  if (!b) return v_null();\n"
+"  return v_num((long long)b->elemSize * (long long)b->count);\n"
+"}\n"
+"static void rt_mem_free(Val p) {\n"
+"  RBlock *b = rt_ptr_block(p);\n"
+"  if (!b) return;\n"
+"  if (!b->isView && b->data) free(b->data);\n"
+"  b->data = NULL; b->count = 0; b->freed = 1;\n"
+"}\n"
+"static int rt_ptr_dead(RBlock *b) {\n"
+"  if (!b || b->freed || !b->data) { rt_fail(\"MemoryError\", \"pointer not owned by GC\"); return 1; }\n"
+"  return 0;\n"
+"}\n"
+"static Val rt_ptr_index_get(Val base, Val idx) {\n"
+"  RBlock *b = rt_ptr_block(base);\n"
+"  if (rt_ptr_dead(b)) return v_null();\n"
+"  if (idx.tag != T_NUM) { rt_fail(\"TypeError\", \"index must be a number\"); return v_null(); }\n"
+"  long long i = idx.num;\n"
+"  if (i < 0 || i >= b->count) { rt_fail(\"RangeError\", \"index out of bounds\"); return v_null(); }\n"
+"  char *p = (char *)b->data + (size_t)i * (size_t)b->elemSize;\n"
+"  if (b->kind == 0) { long long v; memcpy(&v, p, sizeof(v)); return v_num(v); }\n"
+"  if (b->kind == 1) { double d; memcpy(&d, p, sizeof(d)); return v_dec(d); }\n"
+"  if (b->kind == 2) return v_bool(*(signed char *)p != 0);\n"
+"  if (b->kind == 3) { char *s = NULL; memcpy(&s, p, sizeof(s)); return v_str(s ? s : \"\"); }\n"
+"  if (b->kind == 4) return rt_mem_view(b, p, b->typeId, b->elemSize);\n"
+"  return v_null();\n"
+"}\n"
+"static Val rt_ptr_index_set(Val base, Val idx, Val val) {\n"
+"  RBlock *b = rt_ptr_block(base);\n"
+"  if (rt_ptr_dead(b)) return base;\n"
+"  if (idx.tag != T_NUM) { rt_fail(\"TypeError\", \"index must be a number\"); return base; }\n"
+"  long long i = idx.num;\n"
+"  if (i < 0 || i >= b->count) { rt_fail(\"RangeError\", \"index out of bounds\"); return base; }\n"
+"  char *p = (char *)b->data + (size_t)i * (size_t)b->elemSize;\n"
+"  if (b->kind == 0) {\n"
+"    if (val.tag != T_NUM && val.tag != T_DEC) { rt_fail(\"TypeError\", \"expects a number\"); return base; }\n"
+"    long long v = val.tag == T_DEC ? (long long)val.dec : val.num;\n"
+"    memcpy(p, &v, sizeof(v));\n"
+"    return base;\n"
+"  }\n"
+"  if (b->kind == 1) {\n"
+"    if (val.tag != T_NUM && val.tag != T_DEC) { rt_fail(\"TypeError\", \"expects a number\"); return base; }\n"
+"    double d = val.tag == T_DEC ? val.dec : (double)val.num;\n"
+"    memcpy(p, &d, sizeof(d));\n"
+"    return base;\n"
+"  }\n"
+"  if (b->kind == 2) {\n"
+"    if (val.tag != T_BOOL) { rt_fail(\"TypeError\", \"expects a boolean\"); return base; }\n"
+"    *(signed char *)p = val.num ? 1 : 0;\n"
+"    return base;\n"
+"  }\n"
+"  if (b->kind == 4) {\n"
+"    RBlock *vb = rt_ptr_block(val);\n"
+"    if (!vb || vb->freed || !vb->data || vb->typeId != b->typeId) { rt_fail(\"TypeError\", \"expects a struct\"); return base; }\n"
+"    memcpy(p, vb->data, (size_t)b->elemSize);\n"
+"    return base;\n"
+"  }\n"
+"  return base;\n"
+"}\n"
+"static Val rt_ptr_member_get(Val base, const char *key) {\n"
+"  RBlock *b = rt_ptr_block(base);\n"
+"  if (rt_ptr_dead(b)) return v_null();\n"
+"  if (b->kind != 4) return v_null();\n"
+"  const RField *f = rt_field_find(b->typeId, key);\n"
+"  if (!f) { char msg[256]; snprintf(msg, sizeof(msg), \"unknown field '%s'\", key ? key : \"?\"); rt_fail(\"TypeError\", msg); return v_null(); }\n"
+"  char *p = (char *)b->data + f->offset;\n"
+"  if (f->kind == 0) { long long v; memcpy(&v, p, sizeof(v)); return v_num(v); }\n"
+"  if (f->kind == 1) { double d; memcpy(&d, p, sizeof(d)); return v_dec(d); }\n"
+"  if (f->kind == 2) return v_bool(*(signed char *)p != 0);\n"
+"  if (f->kind == 3) { char *s = NULL; memcpy(&s, p, sizeof(s)); return v_str(s ? s : \"\"); }\n"
+"  if (f->kind == 4) return rt_mem_view(b, p, f->typeId, f->size);\n"
+"  return v_null();\n"
+"}\n"
+"static Val rt_ptr_member_set(Val base, const char *key, Val val) {\n"
+"  RBlock *b = rt_ptr_block(base);\n"
+"  if (rt_ptr_dead(b)) return base;\n"
+"  if (b->kind != 4) return base;\n"
+"  const RField *f = rt_field_find(b->typeId, key);\n"
+"  if (!f) { char msg[256]; snprintf(msg, sizeof(msg), \"unknown field '%s'\", key ? key : \"?\"); rt_fail(\"TypeError\", msg); return base; }\n"
+"  char *p = (char *)b->data + f->offset;\n"
+"  if (f->kind == 0) {\n"
+"    if (val.tag != T_NUM && val.tag != T_DEC) { rt_fail(\"TypeError\", \"expects a number\"); return base; }\n"
+"    long long v = val.tag == T_DEC ? (long long)val.dec : val.num;\n"
+"    memcpy(p, &v, sizeof(v));\n"
+"    return base;\n"
+"  }\n"
+"  if (f->kind == 1) {\n"
+"    if (val.tag != T_NUM && val.tag != T_DEC) { rt_fail(\"TypeError\", \"expects a number\"); return base; }\n"
+"    double d = val.tag == T_DEC ? val.dec : (double)val.num;\n"
+"    memcpy(p, &d, sizeof(d));\n"
+"    return base;\n"
+"  }\n"
+"  if (f->kind == 2) {\n"
+"    if (val.tag != T_BOOL) { rt_fail(\"TypeError\", \"expects a boolean\"); return base; }\n"
+"    *(signed char *)p = val.num ? 1 : 0;\n"
+"    return base;\n"
+"  }\n"
+"  if (f->kind == 4) {\n"
+"    RBlock *vb = rt_ptr_block(val);\n"
+"    if (!vb || vb->freed || !vb->data || vb->typeId != f->typeId) { rt_fail(\"TypeError\", \"expects a struct\"); return base; }\n"
+"    memcpy(p, vb->data, (size_t)f->size);\n"
+"    return base;\n"
+"  }\n"
+"  return base;\n"
+"}\n"
 "static Val rt_member_get(Val base, const char *key) {\n"
 "  if (!key) return v_null();\n"
+"  if (base.tag == T_PTR) return rt_ptr_member_get(base, key);\n"
 "  if (base.tag == T_ARR && !strcmp(key, \"length\")) {\n"
 "    Arr *a = (Arr *)base.ptr;\n"
 "    return v_num(a ? a->len : 0);\n"
@@ -449,6 +684,7 @@ static const char *kRuntimePrelude =
 "  return e ? e->val : v_null();\n"
 "}\n"
 "static Val rt_member_set(Val base, const char *key, Val val) {\n"
+"  if (base.tag == T_PTR) return rt_ptr_member_set(base, key, val);\n"
 "  if (base.tag != T_OBJ || !key) return base;\n"
 "  Obj *o = (Obj *)base.ptr;\n"
 "  if (!o) return base;\n"
@@ -481,6 +717,7 @@ static const char *kRuntimePrelude =
 "  return v;\n"
 "}\n"
 "static Val rt_index_get(Val base, Val idx) {\n"
+"  if (base.tag == T_PTR) return rt_ptr_index_get(base, idx);\n"
 "  if (base.tag == T_ARR && idx.tag == T_NUM) {\n"
 "    Arr *a = (Arr *)base.ptr;\n"
 "    int n = (int)idx.num;\n"
@@ -492,6 +729,7 @@ static const char *kRuntimePrelude =
 "  return v_null();\n"
 "}\n"
 "static Val rt_index_set(Val base, Val idx, Val val) {\n"
+"  if (base.tag == T_PTR) return rt_ptr_index_set(base, idx, val);\n"
 "  if (base.tag == T_ARR && idx.tag == T_NUM) {\n"
 "    Arr *a = (Arr *)base.ptr;\n"
 "    int n = (int)idx.num;\n"
@@ -553,7 +791,7 @@ static const char *kRuntimePrelude =
 "  switch (v.tag) {\n"
 "  case T_NULL: return v_str(\"null\");\n"
 "  case T_NUM: snprintf(buf, sizeof(buf), \"%lld\", v.num); return v_str(rt_dup(buf));\n"
-"  case T_DEC: snprintf(buf, sizeof(buf), \"%g\", v.dec); return v_str(rt_dup(buf));\n"
+"  case T_DEC: rt_dec_fmt(buf, sizeof(buf), v.dec); return v_str(rt_dup(buf));\n"
 "  case T_BOOL: return v_str(v.num ? \"true\" : \"false\");\n"
 "  default: return v_str(\"[object]\");\n"
 "  }\n"
@@ -651,6 +889,13 @@ static void scanInstructionNames(IRInstruction *i, NameList *names,
     break;
   case IR_FREE:
     addNamedValue(names, i->data.free.pointer);
+    break;
+  case IR_MEM_NEW:
+    addNamedValue(names, i->data.mem_new.count);
+    addNamedValue(names, i->data.mem_new.src);
+    break;
+  case IR_MEM_SIZE:
+    addNamedValue(names, i->data.mem_size.pointer);
     break;
   case IR_STRSLOT_GET:
     addNamedValue(names, i->data.strslot_get.pointer);
@@ -1091,6 +1336,13 @@ static void collectFunctionValues(FuncMap *m, IRFunction *fn, CErr *err) {
       case IR_ALLOC:
         collectOperand(m, i->data.alloc.count, err);
         break;
+      case IR_MEM_NEW:
+        collectOperand(m, i->data.mem_new.count, err);
+        collectOperand(m, i->data.mem_new.src, err);
+        break;
+      case IR_MEM_SIZE:
+        collectOperand(m, i->data.mem_size.pointer, err);
+        break;
       case IR_PROBE_ABSENT: {
         IRValue *pt = i->data.probe.target;
         if (pt && pt->data.name && fmAddPres(m, pt->data.name, false) < 0)
@@ -1436,6 +1688,9 @@ static void emitFunction(CBuf *out, IRModule *ir, IRFunction *fn, int fnIdx,
                    !strcmp(fn->return_type->name, "promise");
   if (isEntry) {
     cbAppend(out, "int main(void) {\n");
+    if (ir && ir->structCount > 0)
+      cbAppendf(out, "  rt_structs = rt_structs_arr; rt_struct_count = %d;\n",
+                ir->structCount);
   } else {
     cbAppendf(out, "static Val fn_%d(", fnIdx);
     size_t emitted = 0;
@@ -1664,7 +1919,7 @@ static void emitFunction(CBuf *out, IRModule *ir, IRFunction *fn, int fnIdx,
           cErrSet(err,
                   "wasm-c backend: opcode 'interp' di fungsi '%s' belum didukung "
                   "(di luar subset IR murni: await beropsi loader/timeout, "
-                  "legacy async expr, new T(n), stdlib non-host, "
+                  "legacy async expr, new String()/string-slot, stdlib non-host, "
                   "destructure dengan rest/const/pub)",
                   fname);
           break;
@@ -1702,8 +1957,45 @@ static void emitFunction(CBuf *out, IRModule *ir, IRFunction *fn, int fnIdx,
         cbFree(&val);
         break;
       }
+      case IR_MEM_NEW: {
+        CBuf cnt, src, expr;
+        cbInit(&cnt); cbInit(&src); cbInit(&expr);
+        if (i->data.mem_new.count)
+          emitValueExpr(&cnt, &map, i->data.mem_new.count, err, fname);
+        if (i->data.mem_new.src)
+          emitValueExpr(&src, &map, i->data.mem_new.src, err, fname);
+        cbAppendf(&expr, "rt_mem_new(%d, %d, %d, ", i->data.mem_new.elemKind,
+                  i->data.mem_new.elemSize, i->data.mem_new.typeId);
+        emitCString(&expr, i->data.mem_new.typeName ? i->data.mem_new.typeName : "");
+        cbAppend(&expr, ", ");
+        cbAppend(&expr, cnt.data ? cnt.data : "v_null()");
+        cbAppend(&expr, ", ");
+        cbAppend(&expr, src.data ? src.data : "v_null()");
+        cbAppend(&expr, ")");
+        emitAssign(out, &map, i->result, NULL, false,
+                   expr.data ? expr.data : "v_null()", err, fname);
+        cbFree(&cnt); cbFree(&src); cbFree(&expr);
+        break;
+      }
+      case IR_MEM_SIZE: {
+        CBuf val, expr;
+        cbInit(&val); cbInit(&expr);
+        emitValueExpr(&val, &map, i->data.mem_size.pointer, err, fname);
+        cbAppendf(&expr, "rt_mem_size(%s)", val.data ? val.data : "v_null()");
+        emitAssign(out, &map, i->result, NULL, false,
+                   expr.data ? expr.data : "v_null()", err, fname);
+        cbFree(&val); cbFree(&expr);
+        break;
+      }
+      case IR_FREE: {
+        CBuf val;
+        cbInit(&val);
+        emitValueExpr(&val, &map, i->data.free.pointer, err, fname);
+        cbAppendf(out, "  rt_mem_free(%s);\n", val.data ? val.data : "v_null()");
+        cbFree(&val);
+        break;
+      }
       case IR_REALLOC:
-      case IR_FREE:
         cErrSet(err,
                 "wasm-c backend: opcode '%s' di fungsi '%s' belum didukung",
                 opName(i->op), fname);
@@ -2171,6 +2463,32 @@ int compileIRWasmC(IRModule *ir, Node *ast, const char *sourcePath,
   cbInit(&out);
   cbAppend(&out, "/* generated by rupa wasm-c backend */\n");
   cbAppend(&out, kRuntimePrelude);
+
+  /* Tabel layout struct untuk blok memori new T(n) / akses field ptr. */
+  if (ir->structCount > 0) {
+    for (int s = 0; s < ir->structCount; s++) {
+      IRStructInfo *si = &ir->structs[s];
+      cbAppendf(&out, "static const RField rt_fields_%d[] = {", s);
+      if (si->fieldCount == 0) cbAppend(&out, "{0, 0, 0, 0, -1}");
+      for (int f = 0; f < si->fieldCount; f++) {
+        IRStructField *fi = &si->fields[f];
+        if (f) cbAppend(&out, ", ");
+        cbAppend(&out, "{");
+        emitCString(&out, fi->name ? fi->name : "");
+        cbAppendf(&out, ", %d, %d, %d, %d}", fi->offset, fi->kind, fi->size, fi->typeId);
+      }
+      cbAppend(&out, "};\n");
+    }
+    cbAppend(&out, "static const RStruct rt_structs_arr[] = {");
+    for (int s = 0; s < ir->structCount; s++) {
+      IRStructInfo *si = &ir->structs[s];
+      if (s) cbAppend(&out, ", ");
+      cbAppend(&out, "{");
+      emitCString(&out, si->name ? si->name : "");
+      cbAppendf(&out, ", %d, %d, %d, rt_fields_%d}", si->size, si->typeId, si->fieldCount, s);
+    }
+    cbAppend(&out, "};\n");
+  }
 
   for (size_t i = 0; i < globals.names.count; i++)
     cbAppendf(&out, "static Val gv_%zu = {0, 0, 0, 0, 0.0};\n", i);

@@ -100,3 +100,5 @@ typedef struct IRValue IRValue;
 typedef struct IRBlock IRBlock;
 typedef struct IRFunction IRFunction;
 typedef struct IRModule IRModule;
+typedef struct IRStructField IRStructField;
+typedef struct IRStructInfo IRStructInfo;

@@ -264,6 +264,9 @@ const char *stdlibBuiltinModuleName(int index);
 /* Module management: add, update, delete, list */
 int stdlibManage(const char *args[], int length);
 
+/* Cache modul ~/.rupa: status, --clean, --clean --all (lihat cache.c). */
+int stdlibCacheCommand(const char *args[], int length);
+
 /* Initialize stdlib loader — scan directories and cache module paths */
 void stdlibLoaderInit(void);
 

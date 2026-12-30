@@ -69,10 +69,17 @@ bade add <name> <path> [version]
 bade install <directory>
 bade update <name> <path> [version]
 bade remove <name>
+bade cache [--clean [--all]]
 bade help
 ```
 
 Ekstensi arsip yang dikenali: `.tar.gz`, `.tgz`, `.tar`, `.tar.xz`, `.tar.bz2`.
+
+`bade cache` menampilkan status cache di `~/.rupa`. `bade cache --clean`
+menghapus cache turunan `~/.rupa/extracted` saja, sehingga arsip modul dan
+paket hasil `bade add` tetap aman. `bade cache --clean --all` juga menghapus
+arsip `~/.rupa/rupa_modules<ext>`; paket hasil `bade add` ikut terhapus, dan
+arsip embedded dipulihkan otomatis saat `rupa` dijalankan berikutnya.
 
 ## HTTP dan runtime browser
 

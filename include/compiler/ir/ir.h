@@ -97,6 +97,17 @@ struct IRInstruction {
     struct {
       IRValue *pointer;
     } free;
+    struct {
+      char *typeName; /* nama tipe untuk pesan error */
+      int elemSize;   /* ukuran satu elemen (byte) */
+      int elemKind;   /* IRFieldKind */
+      int typeId;     /* id struct untuk IR_FIELD_STRUCT, else -1 */
+      IRValue *count; /* NULL = 1 */
+      IRValue *src;   /* NULL = blok baru zeroed */
+    } mem_new;
+    struct {
+      IRValue *pointer;
+    } mem_size;
     /* String slot (design/str_memory.txt): baca/tulis char* di dalam
      * handle string — read/write-through pada variable. */
     struct {
@@ -185,9 +196,31 @@ struct IRFunction {
   IRFunction *next;
 };
 
+/* Layout struct/class untuk blok memori (new T(n), akses field lewat
+ * handle pointer). Diisi saat rewrite dari registry analyzer; dibaca
+ * backend (WASM) untuk mengemit tabel layout. */
+struct IRStructField {
+  char *name;
+  int offset;
+  int size;
+  int kind;   /* IRFieldKind */
+  int typeId; /* id struct untuk IR_FIELD_STRUCT, selain itu -1 */
+};
+
+struct IRStructInfo {
+  char *name;
+  int size;
+  int typeId;
+  int fieldCount;
+  IRStructField *fields;
+};
+
 struct IRModule {
   IRType **types;
   size_t type_count;
+
+  IRStructInfo *structs;
+  int structCount;
 
   IRFunction *first_function;
   IRFunction *last_function;
@@ -239,6 +272,14 @@ IRInstruction *irAlloc(IRValue *result, IRType *type, IRValue *count, int zeroed
                        int elemSize);
 IRInstruction *irRealloc(IRValue *result, IRValue *pointer, IRValue *size);
 IRInstruction *irFree(IRValue *pointer);
+IRInstruction *irMemNew(IRValue *result, const char *typeName, int elemKind, int elemSize,
+                        int typeId, IRValue *count, IRValue *src);
+IRInstruction *irMemSize(IRValue *result, IRValue *pointer);
+/* Layout struct untuk backend memori (WASM): id stabil per nama. */
+int irStructTypeId(IRModule *module, const char *name);
+IRStructInfo *irModuleEnsureStruct(IRModule *module, const char *name, int size);
+void irStructAddField(IRModule *module, const char *structName, const char *fieldName,
+                      int offset, int size, int kind, int fieldTypeId);
 IRInstruction *irStrSlotGet(IRValue *result, IRValue *pointer);
 IRInstruction *irStrSlotSet(IRValue *pointer, IRValue *value);
 IRInstruction *irUnbind(IRValue *target, IRValue *condition);

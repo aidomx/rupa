@@ -20,6 +20,21 @@ modules/**/*.rp ──► satria (proyek `modules`, mod.archive)
 membuat arsip berisi `database/`, `dom/`, `fs/`, ... tanpa prefix folder.
 Build ulang arsip terjadi saat `satria -w -j4`.
 
+## Cache modul (`bade cache`)
+
+```
+bade cache              -> status ~/.rupa/extracted + arsip aktif
+bade cache --clean      -> hapus ~/.rupa/extracted saja (aman; arsip tetap)
+bade cache --clean --all -> hapus extracted + semua ~/.rupa/rupa_modules<ext>
+                            (paket bade add ikut hilang; rupa berikutnya
+                             memulihkan arsip embedded)
+```
+
+Penghapusan memakai `lstat()` rekursif: symlink hanya di-unlink, tidak
+diikuti, jadi cache tidak bisa menghapus file di luar `~/.rupa`. `rupa cache`
+dikenali sebagai perintah manajer modul, tetapi `loaderApply` tidak
+mem-bootstrap/mengekstrak arsip lebih dulu untuk perintah ini.
+
 ## Titik keputusan
 
 | Lokasi | Keputusan |
@@ -27,6 +42,7 @@ Build ulang arsip terjadi saat `satria -w -j4`.
 | `Satriafile` `projects` | Proyek arsip adalah `modules` |
 | `Satriafile` `mod.archive.*` | `src = .`, `dir = /home/{user}/.rupa`, `name = rupa_modules` |
 | `bade.embedded.modules` | Sumber embedding satu-satunya |
+| `bade/src/cache.c` | `bade cache`: `--clean` hanya cache turunan; `--all` eksplisit untuk arsip |
 | `design/go.md` | `modules/` milik proyek (seperti `node_modules`) beda dari `modules/` root repo |
 
 ## File terkait
@@ -36,6 +52,7 @@ Build ulang arsip terjadi saat `satria -w -j4`.
 | `Satriafile` | Definisi proyek `modules` + embedding arsip |
 | `modules/` | Stdlib Rupa yang di-embed (fs, sys, math, database, dom, reactive, view, session, moment) |
 | `bade/manager/embedded.c` | Ekstraksi arsip embedded |
+| `bade/src/cache.c` | Implementasi `bade cache` / `rupa cache` (`stdlibCacheCommand`) |
 | `include/compiler/ir/rewrite.h` | Adapter WASM `modules/<pkg>/wasm.rp` |
 
 ## Build & verifikasi
@@ -46,6 +63,11 @@ tar tf ~/.rupa/rupa_modules.tar | head   # package dirs at archive root, no `mod
 ./bin/rupa tests/wasm/reactive.rp
 printf 'import signal from rupa.reactive\nprint(signal(3).get())\n' > /tmp/m.rp
 ./bin/rupa /tmp/m.rp
+
+# Uji cache dengan HOME terisolasi (jangan merusak ~/.rupa asli)
+HOME=/tmp/rupa-cache-test ./bin/bade cache
+HOME=/tmp/rupa-cache-test ./bin/bade cache --clean
+HOME=/tmp/rupa-cache-test ./bin/bade cache --clean --all
 ```
 
 `satria --log` membaca `.satria/build.log`. Satria menghapus isi lama saat

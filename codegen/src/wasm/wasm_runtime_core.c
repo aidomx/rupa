@@ -39,12 +39,53 @@ void buildTruthy(WBuf *b) {
   opEnd(b);
 }
 
+/* Push i32 (1/0) kesetaraan number i64 vs decimal f64 secara exact.
+ * numPtr menunjuk sel TAG_NUM, decPtr menunjuk sel TAG_DEC; nLocal/
+ * dLocal adalah local i64/f64 scratch. Tanpa konversi bila di luar
+ * range/presisi agar tidak salah menyamakan integer besar. */
+static void emitCrossNumericEq(WBuf *b, uint32_t numPtr, uint32_t decPtr,
+                               uint32_t nLocal, uint32_t dLocal) {
+  opLocalGet(b, numPtr); opLoadI64(b, 8); opLocalSet(b, nLocal);
+  opLocalGet(b, decPtr); opLoadI64(b, 8); opF64ReinterpretI64(b);
+  opLocalSet(b, dLocal);
+  opLocalGet(b, dLocal); opF64Const(b, -9223372036854775808.0); opF64Ge(b);
+  opLocalGet(b, dLocal); opF64Const(b, 9223372036854775808.0); opF64Lt(b);
+  opI32And(b);
+  opLocalGet(b, dLocal); opF64Floor(b); opLocalGet(b, dLocal); opF64Eq(b);
+  opI32And(b);
+  opIf(b, 0x7f);
+  opLocalGet(b, dLocal); opI64TruncF64S(b);
+  opLocalGet(b, nLocal); opI64Eq(b);
+  opElse(b);
+  opI32Const(b, 0);
+  opEnd(b);
+}
+
 /* Helper H_EQ: (a,b)->i32; struktural untuk array/object. */
 void buildEq(WBuf *b) {
   uint32_t tag = 2, i = 3, la = 4, pa = 5, pb = 6, pA = 7, pB = 8,
            lenA = 9, itemsA = 10, itemsB = 11, node = 12, nodeB = 13,
            nA = 14, nB = 15, oA = 16, oB = 17;
+  const uint32_t nCross = 18, dCross = 19; /* i64, f64 */
   opLocalGet(b, 0); opLoadI32(b, 0); opLocalSet(b, tag);
+  /* number == decimal (dan sebaliknya): nilai numerik, exact. */
+  opLocalGet(b, tag); opI32Const(b, TAG_NUM); opI32Eq(b);
+  opIf(b, 0x40);
+  opLocalGet(b, 1); opLoadI32(b, 0); opI32Const(b, TAG_DEC); opI32Eq(b);
+  opIf(b, 0x40);
+  emitCrossNumericEq(b, 0, 1, nCross, dCross);
+  opReturn(b);
+  opEnd(b);
+  opElse(b);
+  opLocalGet(b, tag); opI32Const(b, TAG_DEC); opI32Eq(b);
+  opIf(b, 0x40);
+  opLocalGet(b, 1); opLoadI32(b, 0); opI32Const(b, TAG_NUM); opI32Eq(b);
+  opIf(b, 0x40);
+  emitCrossNumericEq(b, 1, 0, nCross, dCross);
+  opReturn(b);
+  opEnd(b);
+  opEnd(b);
+  opEnd(b);
   opLocalGet(b, 1); opLoadI32(b, 0); opLocalGet(b, tag); opI32Ne(b);
   opIf(b, 0x40); opI32Const(b, 0); opReturn(b); opEnd(b);
   opLocalGet(b, tag); opI32Eqz(b);

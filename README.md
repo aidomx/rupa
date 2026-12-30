@@ -65,7 +65,7 @@ Proses link yang dijalankan satria (sesuai `Satriafile or Satriafile`) menggunak
 
 > ️ `libssl-dev` **wajib** terpasang sebelum build; tanpa itu link akan gagal. Contoh di atas sudah menyertakannya.
 
-Selain library sistem, build juga meng-embed modul Rupa ke binary: seluruh file `modules/**/*.rp` diarsipkan oleh satria (`mod.archive` pada `Satriafile`) ke `~/.rupa/rupa_modules.tar`, lalu arsip itu di-embed ke library `bade` dan di-link bersama binary — jadi `import ... from rupa` langsung bekerja tanpa file eksternal. Semua modul berada di satu tempat, `~/.rupa` (`%USERPROFILE%/.rupa` di Windows); `bade list`, `bade add`, dan `bade remove` mengelola arsip yang sama.
+Selain library sistem, build juga meng-embed modul Rupa ke binary: seluruh file `modules/**/*.rp` diarsipkan oleh satria (`mod.archive` pada `Satriafile`) ke `~/.rupa/rupa_modules.tar`, lalu arsip itu di-embed ke library `bade` dan di-link bersama binary — jadi `import ... from rupa` langsung bekerja tanpa file eksternal. Semua modul berada di satu tempat, `~/.rupa` (`%USERPROFILE%/.rupa` di Windows); `bade list`, `bade add`, dan `bade remove` mengelola arsip yang sama. Cache turunan `~/.rupa/extracted` dapat dibersihkan dengan `bade cache --clean` (arsip dan paket tetap aman); `bade cache --clean --all` mereset arsip modul ke arsip embedded dan ikut menghapus paket hasil `bade add`.
 
 `modules/` hanya berisi modul yang ikut binary. Registry module terpisah ada di
 [aidomx/rupamod](https://github.com/aidomx/rupamod): isinya bisa bertambah,

@@ -115,6 +115,8 @@ static void collectInstruction(CGen *g, IRInstruction *i) {
   case IR_ALLOC: collectValue(g, i->data.alloc.count); break;
   case IR_REALLOC: collectValue(g, i->data.realloc.pointer); collectValue(g, i->data.realloc.size); break;
   case IR_FREE: collectValue(g, i->data.free.pointer); break;
+  case IR_MEM_NEW: collectValue(g, i->data.mem_new.count); collectValue(g, i->data.mem_new.src); break;
+  case IR_MEM_SIZE: collectValue(g, i->data.mem_size.pointer); break;
   case IR_STRSLOT_GET: collectValue(g, i->data.strslot_get.pointer); break;
   case IR_STRSLOT_SET: collectValue(g, i->data.strslot_set.pointer); collectValue(g, i->data.strslot_set.value); break;
   case IR_CAST: collectValue(g, i->data.cast.value); break;
@@ -976,6 +978,9 @@ static void emitInstruction(CGen *g, IRInstruction *i, const char *env, const ch
     break;
   case IR_FREE:
     fputs("  rupa_free(", fp); emitValue(g, NULL, i->data.free.pointer, env); fputs(");\n", fp); break;
+  case IR_MEM_NEW:
+  case IR_MEM_SIZE:
+    fail(g, "unsupported memory block opcode on native C backend"); return;
   case IR_CHECK: {
     int pidx = paramIndexOf(g, i->data.check.value);
     if (pidx >= 0) {
@@ -1063,7 +1068,7 @@ static void emitHelpers(CGen *g) {
   fputs("typedef struct { RuntimeEnv *env; unsigned long version; RuntimeBinding *b; bool local; } RupaSlot;\n", fp);
   fputs("static RuntimeValue rupa_getc(RuntimeEnv *env, const char *name, RupaSlot *s, Error *e) { if (s->env == env && s->version == env->version && s->b && !s->b->dead) return s->b->value; RuntimeBinding *b = semFind(env, name); if (!b) { rupa_ref_error(e, name); return valueNull(); } s->env = env; s->version = env->version; s->b = b; s->local = (semFindLocal(env, name) == b); return b->value; }\n", fp);
   fputs("static bool rupa_storec(RuntimeEnv *env, const char *name, RuntimeValue v, bool c, Error *e, int line, int row, RupaSlot *s) { if (!c && s->env == env && s->version == env->version && s->local && s->b && !s->b->dead && !s->b->isConst) { s->b->value = v; return true; } if (!rupa_store(env, name, v, c, e, line, row)) return false; if (!c) { RuntimeBinding *b = semFindLocal(env, name); s->env = env; s->version = env->version; s->b = b; s->local = (b != NULL); } return true; }\n", fp);
-  fputs("static RuntimeValue rupa_cmp_num(RuntimeValue a, RuntimeValue b, int op, const char *name) { if (a.type == VALUE_NUMBER && b.type == VALUE_NUMBER) { double x = (double)a.as.number, y = (double)b.as.number; bool r = op == 0 ? x == y : op == 1 ? x != y : op == 2 ? x < y : op == 3 ? x <= y : op == 4 ? x > y : x >= y; return valueBoolean(r); } return valueCompare(name, a, b); }\n", fp);
+  fputs("static RuntimeValue rupa_cmp_num(RuntimeValue a, RuntimeValue b, int op, const char *name) { if (a.type == VALUE_NUMBER && b.type == VALUE_NUMBER) { long long x = a.as.number, y = b.as.number; bool r = op == 0 ? x == y : op == 1 ? x != y : op == 2 ? x < y : op == 3 ? x <= y : op == 4 ? x > y : x >= y; return valueBoolean(r); } return valueCompare(name, a, b); }\n", fp);
   fputs("static RuntimeValue rupa_eq(RuntimeValue a, RuntimeValue b) { return rupa_cmp_num(a, b, 0, \"==\"); }\n", fp);
   fputs("static RuntimeValue rupa_ne(RuntimeValue a, RuntimeValue b) { return rupa_cmp_num(a, b, 1, \"!=\"); }\n", fp);
   fputs("static RuntimeValue rupa_lt(RuntimeValue a, RuntimeValue b) { return rupa_cmp_num(a, b, 2, \"<\"); }\n", fp);

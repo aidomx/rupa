@@ -73,7 +73,7 @@ Library sistem yang dipakai proyek (sesuai `Satriafile`):
 
 `libssl-dev`, `libpq-dev`, dan `libmariadb-dev` wajib terpasang sebelum build; tanpa itu link akan gagal. Contoh di atas sudah menyertakannya.
 
-Selain library sistem, build juga meng-embed modul Rupa ke binary: seluruh file `modules/**/*.rp` diarsipkan oleh satria (`mod.archive` pada `Satriafile`) ke `~/.rupa/rupa_modules.tar`, lalu arsip itu di-embed ke library `bade` (`bade.embedded.modules`) dan ikut di-link bersama binary, sehingga `import ... from rupa` bekerja tanpa file eksternal. Semua modul berada di satu tempat, `~/.rupa` (`%USERPROFILE%/.rupa` di Windows); `bade list`, `bade add`, dan `bade remove` mengelola arsip yang sama.
+Selain library sistem, build juga meng-embed modul Rupa ke binary: seluruh file `modules/**/*.rp` diarsipkan oleh satria (`mod.archive` pada `Satriafile`) ke `~/.rupa/rupa_modules.tar`, lalu arsip itu di-embed ke library `bade` (`bade.embedded.modules`) dan ikut di-link bersama binary, sehingga `import ... from rupa` bekerja tanpa file eksternal. Semua modul berada di satu tempat, `~/.rupa` (`%USERPROFILE%/.rupa` di Windows); `bade list`, `bade add`, dan `bade remove` mengelola arsip yang sama. Cache turunan `~/.rupa/extracted` dapat dibersihkan dengan `bade cache --clean` (arsip dan paket tetap aman); `bade cache --clean --all` mereset arsip modul ke arsip embedded dan ikut menghapus paket hasil `bade add`.
 
 ## Build dari source
 

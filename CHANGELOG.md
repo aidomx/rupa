@@ -5,6 +5,28 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased] — 2026-12-02
 
 ### Added
+- **`bade cache` / `rupa cache` untuk membersihkan cache modul** —
+  `bade cache` menampilkan status `~/.rupa/extracted` dan arsip aktif;
+  `bade cache --clean` hanya menghapus cache turunan `~/.rupa/extracted`
+  sehingga arsip dan paket hasil `bade add` tetap aman; `bade cache --clean
+  --all` ikut menghapus semua `~/.rupa/rupa_modules<ext>` dan arsip embedded
+  dipulihkan otomatis saat `rupa` dijalankan. Penghapusan pohon memakai
+  `lstat()` sehingga symlink tidak pernah diikuti keluar `~/.rupa`. `rupa
+  cache` tidak mem-bootstrap arsip lebih dulu, jadi status/clean melihat cache
+  apa adanya.
+- **Blok memori `new T(n)` di backend WASM Track A (`--target wasm32-c`)** —
+  `new T(n)` untuk tipe scalar/struct terdaftar (1–2 argumen, termasuk view
+  `new T(src, n)`), `sizeof(handle)`, dan `del(x)` kini di-lower ke opcode IR
+  `IR_MEM_NEW`/`IR_MEM_SIZE`/`IR_FREE` dan berjalan di runtime Track A (blok
+  bertipe `T_PTR`, bump + free list, tabel layout struct di C hasil generate).
+  Lowering hanya aktif untuk target WASM; backend C native dan mesin IR tetap
+  memakai trampolin `IR_INTERP`. Track B (`--target wasm32`) masih menolak
+  opcode ini. Uji differential baru `tests/wasm/memory.rp` (marker
+  `wasm: track-a-only`); `tests/wasm/unsupported.rp` sekarang memakai
+  `new String()` string slot sebagai expect-fail kedua track.
+- **Perbaikan `push` array di interpreter** — `push` tidak lagi
+  `gcrealloc` buffer bersama; slot kosong cadangan ditandai sentinel sehingga
+  alias array tidak ikut rusak/segfault.
 - **Impor struct: `import:struct AType from ./a`** — bentuk khusus untuk
   mengambil deklarasi struct (type) dari file lain, bisa banyak nama, opsional alias
   per-entry (`import:struct A, B as C from ./a`). Struct di file sumber tidak
@@ -105,6 +127,19 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   DOM; stabilitas heap WASM/browser belum terbukti.
 
 ### Fixed
+- **Kesetaraan `number` vs `decimal` salah** — `valueEquals()` menolak tipe
+  berbeda, sehingga `bulan = minggu * ((hari * 30) / minggu)` (decimal
+  `2592000000`) dianggap tidak sama dengan `bulan3 = hari * 30` (number
+  `2592000000`), padahal `< <= > >=` dan aritmetika numerik menganggapnya sama.
+  Perbandingan `==`/`!=` sekarang numerik lintas tipe dan exact: number dengan
+  number lewat int64, decimal dengan decimal lewat f64, campuran hanya sama
+  bila decimal adalah integer dalam range int64 yang sama (tanpa pembulatan
+  double untuk integer besar). Diperbaiki konsisten di interpreter/IR
+  (`valueEquals`), const-fold IR (`foldBinary`), backend C native
+  (`rupa_cmp_num`), Track A WASM (`rt_eq`), dan Track B WASM (`buildEq`);
+  `experiment/date.rp` kembali mencetak "Cara 3 sama dengan bulan". Regresi
+  `tests/execution/decimal_equality.rp`, `tests/codegen/decimal_equality.rp`,
+  dan `tests/wasm/decimal_equality.rp`.
 - **Loop berheader `;` di dalam `while` gagal parse** — deteksi header gaya C
   (`init; cond`) mencari `;` pertama di seluruh rentang statement, jadi `;`
   milik `for` di dalam body `while` terbaca sebagai header `while`. Sekarang

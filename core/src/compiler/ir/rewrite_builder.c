@@ -84,11 +84,33 @@ int irNumericType(IRValue *v) {
   return v->type->kind == IR_TYPE_NUMBER || v->type->kind == IR_TYPE_DECIMAL;
 }
 
+/* Kesetaraan numerik konstanta: number 64-bit vs decimal persis (tanpa
+ * pembulatan ke double), sejajar valueEquals runtime. */
+static bool constantNumericEquals(IRValue *l, IRValue *r) {
+  bool ldec = l->type->kind == IR_TYPE_DECIMAL;
+  bool rdec = r->type->kind == IR_TYPE_DECIMAL;
+  if (!ldec && !rdec)
+    return l->data.constant.as.number == r->data.constant.as.number;
+  if (ldec && rdec)
+    return l->data.constant.as.decimal == r->data.constant.as.decimal;
+  long long n = ldec ? r->data.constant.as.number : l->data.constant.as.number;
+  double d = ldec ? l->data.constant.as.decimal : r->data.constant.as.decimal;
+  if (!isfinite(d) || d < -9223372036854775808.0 || d >= 9223372036854775808.0)
+    return false;
+  if (floor(d) != d) return false;
+  return (long long)d == n;
+}
+
 /* Const-fold `a OP b` saat kedua operand konstanta numerik. */
 IRValue *foldBinary(IROpcode op, IRValue *l, IRValue *r) {
   if (!l || !r) return NULL;
   if (l->kind != IR_VALUE_CONSTANT || r->kind != IR_VALUE_CONSTANT) return NULL;
   if (!irNumericType(l) || !irNumericType(r)) return NULL;
+
+  if (op == IR_EQ || op == IR_NE) {
+    bool eq = constantNumericEquals(l, r);
+    return irBoolean(op == IR_EQ ? eq : !eq, boolType());
+  }
 
   int decimal = l->type->kind == IR_TYPE_DECIMAL || r->type->kind == IR_TYPE_DECIMAL;
   /* number 64-bit: fold number op number di jalur integer 64-bit
@@ -103,9 +125,16 @@ IRValue *foldBinary(IROpcode op, IRValue *l, IRValue *r) {
       return irNumber(a - b, numberType());
     case IR_MUL:
       return irNumber(a * b, numberType());
-    case IR_DIV:
+    case IR_DIV: {
       if (b == 0) return NULL;
-      return irNumber(a / b, numberType());
+      /* Sama dengan numericResult interpreter: hasil bulat tetap number,
+       * selain itu decimal (bukan pembagian integer). */
+      double q = (double)a / (double)b;
+      if (isfinite(q) && floor(q) == q && q >= -(double)LLONG_MAX &&
+          q <= (double)LLONG_MAX)
+        return irNumber((long long)q, numberType());
+      return irDecimal(q, irTypeCreate(IR_TYPE_DECIMAL, "decimal", sizeof(double)));
+    }
     case IR_MOD:
       if (b == 0) return NULL;
       return irNumber(a % b, numberType());

@@ -45,6 +45,8 @@ const char *irOpName2(IROpcode op) {
   case IR_ALLOC: return "alloc";
   case IR_REALLOC: return "realloc";
   case IR_FREE: return "free";
+  case IR_MEM_NEW: return "mem_new";
+  case IR_MEM_SIZE: return "mem_size";
   case IR_STRSLOT_GET: return "strslot_get";
   case IR_STRSLOT_SET: return "strslot_set";
   case IR_PROBE_ABSENT: return "probe_absent";
@@ -1595,7 +1597,7 @@ void emitFunction(Cg *cg, IRFunction *fn, uint32_t fnIdx, bool isEntry,
           cgErrSet(err,
                    "wasm backend: opcode 'interp' di fungsi '%s' belum didukung "
                    "(di luar subset IR murni: await beropsi loader/timeout, "
-                   "legacy async expr, new T(n), stdlib non-host, "
+                   "legacy async expr, new String()/string-slot, new T(n) (Track B), stdlib non-host, "
                    "destructure dengan rest/const/pub)",
                    fnName);
           break;

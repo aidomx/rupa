@@ -201,6 +201,13 @@ void collectFrameFunc(FrameMap *m, IRFunction *fn, bool *ok) {
       case IR_ALLOC:
         collectFrameValue(m, i->data.alloc.count, ok);
         break;
+      case IR_MEM_NEW:
+        collectFrameValue(m, i->data.mem_new.count, ok);
+        collectFrameValue(m, i->data.mem_new.src, ok);
+        break;
+      case IR_MEM_SIZE:
+        collectFrameValue(m, i->data.mem_size.pointer, ok);
+        break;
       case IR_PROBE_ABSENT:
         if (i->data.probe.target && i->data.probe.target->data.name &&
             fmAddPres(m, i->data.probe.target->data.name, false) < 0)
@@ -277,6 +284,13 @@ void collectConstsFunc(ConstList *cl, IRFunction *fn) {
         break;
       case IR_ALLOC:
         collectConstsValue(cl, i->data.alloc.count);
+        break;
+      case IR_MEM_NEW:
+        collectConstsValue(cl, i->data.mem_new.count);
+        collectConstsValue(cl, i->data.mem_new.src);
+        break;
+      case IR_MEM_SIZE:
+        collectConstsValue(cl, i->data.mem_size.pointer);
         break;
       case IR_PROBE_ABSENT:
         collectConstsValue(cl, i->data.probe.target);
@@ -394,6 +408,13 @@ void scanInstructionNames(IRInstruction *i, NameList *names,
     break;
   case IR_FREE:
     addNamedValue(names, i->data.free.pointer);
+    break;
+  case IR_MEM_NEW:
+    addNamedValue(names, i->data.mem_new.count);
+    addNamedValue(names, i->data.mem_new.src);
+    break;
+  case IR_MEM_SIZE:
+    addNamedValue(names, i->data.mem_size.pointer);
     break;
   case IR_STRSLOT_GET:
     addNamedValue(names, i->data.strslot_get.pointer);

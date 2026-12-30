@@ -19,15 +19,18 @@ void dtPutDigit(WBuf *b, uint32_t buf, uint32_t pos, uint32_t digit) {
   opLocalGet(b, pos); opI32Const(b, 1); opI32Add(b); opLocalSet(b, pos);
 }
 
-/* Helper H_DECTEXT: (vPtr, outPair)->(); format %g 6 significant digits. */
+/* Helper H_DECTEXT: (vPtr, outPair)->(); format decimal ala %g dengan 16
+ * angka penting (potong nol belakang), threshold ilmiah -4..15 seperti
+ * `valueDecimalText` di interpreter/Track A. */
 void buildDecText(WBuf *b) {
-  uint32_t buf = 2, pos = 3, neg = 4, exp = 5, rounded = 6, i = 7,
-           frac = 8, tmp = 9, dbuf = 10, eabs = 11, k = 12, digit = 13;
-  uint32_t raw = 14, x = 15;
+  uint32_t buf = 2, pos = 3, neg = 4, exp = 5, i = 7,
+           frac = 8, dbuf = 10, eabs = 11, k = 12, digit = 13;
+  uint32_t raw = 14, rounded = 15, x = 16, ftmp = 17, abs0 = 18;
   opLocalGet(b, 0); opLoadI64(b, 8); opLocalSet(b, raw);
   opLocalGet(b, raw); opF64ReinterpretI64(b); opLocalSet(b, x);
   opLocalGet(b, raw); opI64Const(b, 0); opI64LtS(b); opLocalSet(b, neg);
   opLocalGet(b, x); opF64Abs(b); opLocalSet(b, x);
+  opLocalGet(b, x); opLocalSet(b, abs0);
 
   /* nol */
   opLocalGet(b, x); opF64Const(b, 0.0); opF64Eq(b);
@@ -59,26 +62,69 @@ void buildDecText(WBuf *b) {
   opBr(b, 0);
   opEnd(b); opEnd(b);
 
-  /* rounded = trunc(floor(x*100000 + 0.5)) */
-  opLocalGet(b, x); opF64Const(b, 100000.0); opF64Mul(b);
+  /* r17 = trunc(floor(x*1e16 + 0.5)) dalam i64 (17 angka penting). */
+  opLocalGet(b, x); opF64Const(b, 1e16); opF64Mul(b);
   opF64Const(b, 0.5); opF64Add(b); opF64Floor(b);
-  opI32TruncF64S(b); opLocalSet(b, rounded);
-  opLocalGet(b, rounded); opI32Const(b, 1000000); opI32GeS(b);
+  opI64TruncF64S(b); opLocalSet(b, raw);
+  /* candidate 16 digit: rounded = (r17 + 5) / 10 */
+  opLocalGet(b, raw); opI64Const(b, 5); opI64Add(b);
+  opI64Const(b, 10); opI64DivS(b); opLocalSet(b, rounded);
+  opLocalGet(b, rounded); opI64Const(b, 10000000000000000LL); opI64GeS(b);
   opIf(b, 0x40);
-  opLocalGet(b, rounded); opI32Const(b, 10); opI32DivS(b); opLocalSet(b, rounded);
+  opLocalGet(b, rounded); opI64Const(b, 10); opI64DivS(b); opLocalSet(b, rounded);
   opLocalGet(b, exp); opI32Const(b, 1); opI32Add(b); opLocalSet(b, exp);
   opEnd(b);
+  /* Rekonstruksi rounded * 10^(exp-15) dan bandingkan dengan x; kalau
+   * tidak sama (butuh 17 digit, mis. 0.1+0.2) pakai r17. */
+  opF64Const(b, 1.0); opLocalSet(b, ftmp);
+  opLocalGet(b, exp); opI32Const(b, 15); opI32Sub(b); opLocalSet(b, eabs);
+  opLocalGet(b, eabs); opI32Const(b, 0); opI32GeS(b);
+  opIf(b, 0x40);
+  opI32Const(b, 0); opLocalSet(b, i);
+  opBlock(b, 0x40); opLoop(b, 0x40);
+  opLocalGet(b, i); opLocalGet(b, eabs); opI32GeS(b); opBrIf(b, 1);
+  opLocalGet(b, ftmp); opF64Const(b, 10.0); opF64Mul(b); opLocalSet(b, ftmp);
+  opLocalGet(b, i); opI32Const(b, 1); opI32Add(b); opLocalSet(b, i);
+  opBr(b, 0);
+  opEnd(b); opEnd(b);
+  opLocalGet(b, rounded); opF64ConvertI64S(b);
+  opLocalGet(b, ftmp); opF64Mul(b); opLocalSet(b, ftmp);
+  opElse(b);
+  opI32Const(b, 0); opLocalGet(b, eabs); opI32Sub(b); opLocalSet(b, eabs);
+  opI32Const(b, 0); opLocalSet(b, i);
+  opBlock(b, 0x40); opLoop(b, 0x40);
+  opLocalGet(b, i); opLocalGet(b, eabs); opI32GeS(b); opBrIf(b, 1);
+  opLocalGet(b, ftmp); opF64Const(b, 10.0); opF64Mul(b); opLocalSet(b, ftmp);
+  opLocalGet(b, i); opI32Const(b, 1); opI32Add(b); opLocalSet(b, i);
+  opBr(b, 0);
+  opEnd(b); opEnd(b);
+  opLocalGet(b, rounded); opF64ConvertI64S(b);
+  opLocalGet(b, ftmp); opF64Div(b); opLocalSet(b, ftmp);
+  opEnd(b);
+  opLocalGet(b, ftmp); opLocalGet(b, abs0); opF64Ne(b);
+  opIf(b, 0x40);
+  opLocalGet(b, raw); opLocalSet(b, rounded);
+  opLocalGet(b, rounded); opI64Const(b, 100000000000000000LL); opI64GeS(b);
+  opIf(b, 0x40);
+  opLocalGet(b, rounded); opI64Const(b, 10); opI64DivS(b); opLocalSet(b, rounded);
+  opLocalGet(b, exp); opI32Const(b, 1); opI32Add(b); opLocalSet(b, exp);
+  opEnd(b);
+  opElse(b);
+  /* 16 digit -> 17 digit dengan nol di belakang; nol itu dipotong lagi
+   * oleh loop pembuang nol saat format. */
+  opLocalGet(b, rounded); opI64Const(b, 10); opI64Mul(b); opLocalSet(b, rounded);
+  opEnd(b);
 
-  /* ekstrak 6 digit ke dbuf */
-  opI32Const(b, 8); opCall(b, H_ALLOC); opLocalSet(b, dbuf);
-  opLocalGet(b, rounded); opLocalSet(b, tmp);
-  opI32Const(b, 5); opLocalSet(b, i);
+  /* ekstrak 17 digit ke dbuf */
+  opI32Const(b, 17); opCall(b, H_ALLOC); opLocalSet(b, dbuf);
+  opI32Const(b, 16); opLocalSet(b, i);
   opBlock(b, 0x40); opLoop(b, 0x40);
   opLocalGet(b, i); opI32Const(b, 0); opI32LtS(b); opBrIf(b, 1);
-  opLocalGet(b, tmp); opI32Const(b, 10); opI32RemS(b); opLocalSet(b, digit);
+  opLocalGet(b, rounded); opI64Const(b, 10); opI64RemS(b); opI32WrapI64(b);
+  opLocalSet(b, digit);
   opLocalGet(b, dbuf); opLocalGet(b, i); opI32Add(b);
   opLocalGet(b, digit); opI32Const(b, 48); opI32Add(b); opStore8(b, 0);
-  opLocalGet(b, tmp); opI32Const(b, 10); opI32DivS(b); opLocalSet(b, tmp);
+  opLocalGet(b, rounded); opI64Const(b, 10); opI64DivS(b); opLocalSet(b, rounded);
   opLocalGet(b, i); opI32Const(b, 1); opI32Sub(b); opLocalSet(b, i);
   opBr(b, 0);
   opEnd(b); opEnd(b);
@@ -93,14 +139,14 @@ void buildDecText(WBuf *b) {
   opI32Const(b, 0); opLocalSet(b, frac);
   opLocalGet(b, exp); opI32Const(b, -4); opI32LtS(b);
   opIf(b, 0x40); opI32Const(b, 1); opLocalSet(b, frac); opEnd(b);
-  opLocalGet(b, exp); opI32Const(b, 6); opI32GeS(b);
+  opLocalGet(b, exp); opI32Const(b, 16); opI32GeS(b);
   opIf(b, 0x40); opI32Const(b, 1); opLocalSet(b, frac); opEnd(b);
 
   opLocalGet(b, frac); opIf(b, 0x40);
   /* ===== scientific ===== */
   opI32Const(b, 0); opLocalSet(b, i);
   dtPutDbuf(b, buf, pos, dbuf, i);
-  opI32Const(b, 5); opLocalSet(b, k);
+  opI32Const(b, 16); opLocalSet(b, k);
   opBlock(b, 0x40); opLoop(b, 0x40);
   opLocalGet(b, k); opI32Const(b, 0); opI32LeS(b); opBrIf(b, 1);
   opLocalGet(b, dbuf); opLocalGet(b, k); opI32Add(b); opLoad8U(b, 0);
@@ -162,7 +208,7 @@ void buildDecText(WBuf *b) {
   opBr(b, 0);
   opEnd(b); opEnd(b);
   /* k = end pecahan (buang nol belakang) */
-  opI32Const(b, 5); opLocalSet(b, k);
+  opI32Const(b, 16); opLocalSet(b, k);
   opBlock(b, 0x40); opLoop(b, 0x40);
   opLocalGet(b, k); opLocalGet(b, exp); opI32LeS(b); opBrIf(b, 1);
   opLocalGet(b, dbuf); opLocalGet(b, k); opI32Add(b); opLoad8U(b, 0);
@@ -194,7 +240,7 @@ void buildDecText(WBuf *b) {
   opLocalGet(b, k); opI32Const(b, 1); opI32Add(b); opLocalSet(b, k);
   opBr(b, 0);
   opEnd(b); opEnd(b);
-  opI32Const(b, 5); opLocalSet(b, k);
+  opI32Const(b, 16); opLocalSet(b, k);
   opBlock(b, 0x40); opLoop(b, 0x40);
   opLocalGet(b, k); opI32Const(b, 0); opI32LeS(b); opBrIf(b, 1);
   opLocalGet(b, dbuf); opLocalGet(b, k); opI32Add(b); opLoad8U(b, 0);

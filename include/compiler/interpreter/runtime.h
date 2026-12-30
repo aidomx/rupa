@@ -42,6 +42,9 @@ void valuePrintInterp(RuntimeValue value, struct RuntimeEnv *env, struct Error *
 /* Render-to-buffer untuk print engine (print_format.c): pola 1/2/4
  * merender ke buffer, output akhir ditulis printRenderArgs(). */
 void valuePrintTo(char **buf, size_t *len, size_t *cap, RuntimeValue value);
+/* Format decimal ke teks: digit terpendek yang round-trip (seperti Python
+ * repr), notasi tetap untuk eksponen -4..15, tanpa akhiran `.0`. */
+void valueDecimalText(double value, char *out, size_t cap);
 void printBufAppend(char **buf, size_t *len, size_t *cap, const char *text);
 void printStringInterpTo(char **buf, size_t *len, size_t *cap, const char *str,
                          struct RuntimeEnv *env, struct Error *error);

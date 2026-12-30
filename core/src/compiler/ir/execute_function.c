@@ -608,6 +608,43 @@ RuntimeValue execFunction(IRMachine *m, IRFunction *fn, RuntimeValue *args, int 
         if (i->result) machineSetFast(&frame, i->result, v);
         break;
       }
+      case IR_MEM_NEW: {
+        /* new T()/new T(n)/new T(src,n): blok memori ber-elemen bertipe. */
+        int elemSize = i->data.mem_new.elemSize > 0 ? i->data.mem_new.elemSize : 1;
+        long long count = 1;
+        if (i->data.mem_new.count) {
+          RuntimeValue c = machineGetFast(&frame, i->data.mem_new.count);
+          if (c.type == VALUE_NUMBER && c.as.number > 0) count = c.as.number;
+        }
+        RuntimeValue src = i->data.mem_new.src
+                               ? machineGetFast(&frame, i->data.mem_new.src)
+                               : valueNull();
+        void *handle = NULL;
+        if (src.type == VALUE_PTR && src.as.ptr)
+          handle = gcarray(src.as.ptr, (size_t)count, (size_t)elemSize);
+        else
+          handle = gccalloc((size_t)count, (size_t)elemSize);
+        RuntimeValue v = valueNull();
+        if (handle) {
+          if (i->data.mem_new.typeName && i->data.mem_new.typeName[0])
+            gcregsettype(handle, i->data.mem_new.typeName);
+          v = valuePtr(handle);
+        }
+        if (i->result) machineSetFast(&frame, i->result, v);
+        break;
+      }
+      case IR_MEM_SIZE: {
+        RuntimeValue p = machineGetFast(&frame, i->data.mem_size.pointer);
+        RuntimeValue out = valueNull();
+        if (p.type == VALUE_PTR && p.as.ptr) out = valueNumber((int)gcsize(p.as.ptr));
+        if (i->result) machineSetFast(&frame, i->result, out);
+        break;
+      }
+      case IR_FREE: {
+        RuntimeValue p = machineGetFast(&frame, i->data.free.pointer);
+        if (p.type == VALUE_PTR && p.as.ptr && gcfind(p.as.ptr) >= 0) gcfree(p.as.ptr);
+        break;
+      }
       case IR_CALL:
         if (i->result)
           machineSetFast(&frame, i->result,
@@ -667,7 +704,13 @@ RuntimeValue execFunction(IRMachine *m, IRFunction *fn, RuntimeValue *args, int 
             return valueNull();
           }
         } else if (v.type == VALUE_PTR) {
-          if (!memoryHandleTypeCheck(v, i->data.check.type, m->error)) {
+          /* Struct handle: rewrite memetakan anotasi struct ke check
+           * "object" (irTypeCheckName). Handle bertipe struct terdaftar
+           * lolos check "object"; selain itu pakai memoryHandleTypeCheck. */
+          const char *haveType = v.as.ptr ? gcregtype(v.as.ptr) : NULL;
+          bool structOk = i->data.check.type && !strcmp(i->data.check.type, "object") &&
+                          haveType && analyzerFindStruct(haveType);
+          if (!structOk && !memoryHandleTypeCheck(v, i->data.check.type, m->error)) {
             if (frameTryRecover(&frame, &next)) break;
             machineHalt(&frame);
             machineFree(&frame);

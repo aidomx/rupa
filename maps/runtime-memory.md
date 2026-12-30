@@ -66,6 +66,23 @@ backslash karena `valueString` dulu meng-unescape. Sekarang `json.parse`
 memakai `bade/src/json_parser.c` yang mendukung `\" \\ \/ \b \f \n \r \t
 \uXXXX` (termasuk surrogate pair) dan menolak karakter kontrol mentah.
 
+### 3.1 Kesetaraan numerik lintas tipe
+
+`number` (int64) dan `decimal` (double) dibandingkan sebagai nilai numerik,
+bukan tipe berbeda:
+
+| Operand | Aturan `==` / `!=` | Lokasi |
+|---|---|---|
+| number vs number | int64 exact | `valueEquals` (`value.c`), `rupa_cmp_num` (`codegen/c.c`), payload `I64Eq` Track B |
+| decimal vs decimal | f64 exact (`NaN != NaN`) | `valueEquals`, `rt_eq` Track A, `buildEq` Track B |
+| number vs decimal | hanya sama bila double adalah integer dalam range int64 yang sama; bandingkan int64, bukan cast `(double)number` | `numericEquals` (`value.c`), `constantNumericEquals` (`rewrite_builder.c`), `rt_num_eq` Track A, `emitCrossNumericEq` Track B |
+
+Batas `d < 2^63` dan `d >= -2^63` mencegah integer besar di luar presisi
+double (`2^53+1` vs `2^53.0`) atau di batas int64 salah sama. Equality tidak
+mengalokasikan blok GC — hanya membaca `RuntimeValue` — jadi aman saat
+collector berjalan di proses yang sama; array/object struktural menelusuri
+elemen dengan aturan yang sama.
+
 ## 4. Tabel file terkait
 
 | File | Peran |

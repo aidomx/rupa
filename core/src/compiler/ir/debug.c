@@ -47,6 +47,8 @@ static const char *irOpName(IROpcode op) {
   case IR_ALLOC: return "alloc";
   case IR_REALLOC: return "realloc";
   case IR_FREE: return "free";
+  case IR_MEM_NEW: return "mem_new";
+  case IR_MEM_SIZE: return "mem_size";
   case IR_STRSLOT_GET: return "strslot_get";
   case IR_STRSLOT_SET: return "strslot_set";
   case IR_PROBE_ABSENT: return "probe_absent";
@@ -320,6 +322,28 @@ static void irDisasmInstruction(IRInstruction *i, int pc) {
 
   case IR_FREE:
     irPrintValue(i->data.free.pointer);
+    break;
+
+  case IR_MEM_NEW:
+    irPrintValue(i->result);
+    printf(" <- mem_new(%s, elemsz=%d, type=%d", i->data.mem_new.typeName ? i->data.mem_new.typeName : "?",
+           i->data.mem_new.elemSize, i->data.mem_new.typeId);
+    if (i->data.mem_new.count) {
+      printf(", count=");
+      irPrintValue(i->data.mem_new.count);
+    }
+    if (i->data.mem_new.src) {
+      printf(", src=");
+      irPrintValue(i->data.mem_new.src);
+    }
+    printf(")");
+    break;
+
+  case IR_MEM_SIZE:
+    irPrintValue(i->result);
+    printf(" <- mem_size(");
+    irPrintValue(i->data.mem_size.pointer);
+    printf(")");
     break;
 
   case IR_STRSLOT_GET:

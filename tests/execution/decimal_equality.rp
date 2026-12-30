@@ -1,0 +1,40 @@
+// Kesetaraan numerik lintas tipe number <-> decimal.
+// Decimal hasil aritmetika yang nilainya bulat harus sama dengan number.
+x = 5 / 2 * 2
+assertType(x, "decimal")
+assertEq(x, 5)
+assertEq(5, x)
+assertEq(x == 5, true)
+assertEq(5 == x, true)
+assertEq(x != 5, false)
+assertEq(5 != x, false)
+assertEq(x == 5.0, true)
+
+// Nilai antara tetap tidak sama dengan integer.
+assertEq(5 / 2 == 2, false)
+assertEq(5 / 2 == 2.5, true)
+
+// Integer besar di luar presisi double: equality dihitung exact.
+big = 9007199254740992
+next = 9007199254740993
+d = 9007199254740992.0
+assertEq(big == d, true)
+assertEq(d == big, true)
+assertEq(next == d, false)
+assertEq(d == next, false)
+assertEq(big == next, false)
+assertEq(next != d, true)
+
+// Batas int64 vs double 2^63 tidak boleh dianggap sama.
+max64 = 9223372036854775807
+above = 9223372036854775810.0
+assertEq(max64 == above, false)
+assertEq(above == max64, false)
+
+// Constant folding juga harus exact untuk mixed number/decimal.
+assertEq(9007199254740993 == 9007199254740992.0, false)
+assertEq(9007199254740992 == 9007199254740992.0, true)
+
+// Structural equality tetap menelusuri elemen campuran.
+assertEq([x] == [5], true)
+assertEq([next] == [d], false)

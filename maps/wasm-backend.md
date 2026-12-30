@@ -17,7 +17,9 @@ lowering ke IR murni (`rewrite_class.c`, `rewrite_module.c`); variabel
 string bertipe (`IR_STRSLOT_GET`/`SET`) dan stream `print(stdout, ...)`
 sudah jalan di kedua track. `netFetch` callback + `netAbort` tersedia di
 Track B. `sizeof(Type)` kini di-lower menjadi konstanta angka saat rewrite
-(scalar/struct/class/`T[]`); `sizeof(handle)` dan `new T(n)` masih fallback
+(scalar/struct/class/`T[]`); `sizeof(handle)`, `new T(n)`, dan `del` kini
+didukung Track A lewat opcode `IR_MEM_NEW`/`IR_MEM_SIZE`/`IR_FREE`
+(`tests/wasm/memory.rp`, marker `track-a-only`); Track B masih fallback
 `IR_INTERP`. Promise `: promise`/`async` + plain `await` sudah didukung
 kedua track (`IR_AWAIT`); await beropsi loader/timeout dan legacy
 `async expr` tetap fallback `IR_INTERP`. GC mark-sweep, opsi
@@ -75,8 +77,9 @@ rupa <file.rp> --target wasm32 -o out.wasm [-O..]
 | `IR_STRSLOT_GET`/`IR_STRSLOT_SET` variabel string bertipe | ya | ya |
 | Class/struct/module local (lowering IR murni) | ya (`rewrite_class.c`, `rewrite_module.c`) | ya (sama) |
 | `sizeof(Type)` scalar/struct/`T[]` (konstanta saat rewrite) | ya | ya |
-| `IR_INTERP` `sizeof(handle)`/`new T(n)`/stdlib module tanpa shim/namespace/policy, enum `color`/non-literal | tidak | tidak |
-| `REALLOC`/`FREE` | tidak | tidak |
+| `sizeof(handle)` / `new T(n)` / `del` (blok memori bertipe, field struct, view) | ya (`IR_MEM_NEW`/`IR_MEM_SIZE`/`IR_FREE`, runtime blok bump + free list; `track-a-only`) | tidak (`IR_INTERP`) |
+| `IR_INTERP` `new String()` string slot/stdlib module tanpa shim/namespace/policy, enum `color`/non-literal | tidak | tidak |
+| `REALLOC`/`FREE` | `IR_FREE` ya (melalui `del`); `IR_REALLOC` tidak | tidak |
 | GC mark-sweep | belum (runtime C kecil) | belum (bump heap) |
 | Reactive / promise `await` beropsi loader/timeout + legacy `async expr` | belum | belum |
 | `.rpx` source-to-source renderer untuk `res/view` | tidak | subset; dipanggil eksplisit |
@@ -156,8 +159,10 @@ Class/struct/module lokal di-lower ke IR murni di `rewrite_class.c` /
 - Struct: deklarasi = metadata field; object literal bertipe memakai
   `IR_CHECK` `object`; `new T()` tanpa argumen = object default
   (number 0, boolean false, string "", nested struct, array kosong).
-  `new T(n)` (layout memori C) belum; `sizeof(TypeName)` kini konstanta
-  saat rewrite, sedangkan `sizeof(handle)` tetap fallback `IR_INTERP`.
+  `new T(n)` untuk tipe scalar/struct terdaftar (1–2 argumen) di-lower ke
+  `IR_MEM_NEW` di WASM; `sizeof(identifier)` ke `IR_MEM_SIZE`, `del(x)` ke
+  `IR_FREE` (Track A; Track B belum). `sizeof(TypeName)` tetap konstanta
+  saat rewrite.
 - Module lokal (`import ... from ./file`): file di-parse saat compile,
   body di-inline sekali di scope ber-prefix (nama slot/fungsi internal
   `__mN_*`), export `pub` / `export *` / `export a, b` didukung;
@@ -167,8 +172,8 @@ Class/struct/module lokal di-lower ke IR murni di `rewrite_class.c` /
 
 Belum didukung (ditolak dengan error jelas):
 
-- `IR_REALLOC`, `IR_FREE`
-- `sizeof(handle)`, `new T(n)`, `del`, method built-in non-class (mis. `arr.push`),
+- `IR_REALLOC` (dan `IR_MEM_NEW`/`IR_MEM_SIZE`/`IR_FREE` di Track B)
+- `new String()`, method built-in non-class (mis. `arr.push`),
   destructuring dengan rest/`const`/`pub`, `yield`, await beropsi
   loader/timeout, legacy `async expr`, module stdlib/policy, atau enum
   dengan member bertipe `color`/nilai non-literal yang sengaja fallback
@@ -296,6 +301,7 @@ Belum didukung (ditolak dengan error jelas):
 | `tests/wasm/format.rp` | arith + format string `print` |
 | `tests/wasm/format_ext.rp` | format flags/width/precision, `%c`, `%x/%o`, pecahan, arg lebih/kurang |
 | `tests/wasm/decimal.rp` | decimal, `/`, `%`, divisi nol, konversi teks/format |
+| `tests/wasm/decimal_equality.rp` | kesetaraan numerik number/decimal lintas tipe exact, integer besar, structural array/object |
 | `tests/wasm/loop_binding.rp` | binding implisit `for`/`rev`, probe/unbind, shadowing |
 | `tests/wasm/array_object.rp` | array/object, index/member, length, equality struktural, render |
 | `tests/wasm/global_pub.rp` | top-level global lintas fungsi, shadow lokal, `pub`/`IR_MARK_PUB`, `const` global |
@@ -309,11 +315,12 @@ Belum didukung (ditolak dengan error jelas):
 | `tests/wasm/class.rp` | class: field, construct, this/set/get, method, new, extends/super, `@created` |
 | `tests/wasm/struct.rp` | struct: deklarasi, object literal bertipe, `new T()` default + nested |
 | `tests/wasm/sizeof.rp` | `sizeof(Type)` scalar/struct/nested/`T[]` sebagai konstanta saat rewrite |
+| `tests/wasm/memory.rp` | `new T(n)` scalar/struct, `sizeof(handle)`, index/field, view `new T(src, n)`, `del` (Track A-only) |
 | `tests/wasm/module.rp` + `tests/wasm/modules/` | import lokal, alias, nested import, global modul, modul sekali |
 | `tests/wasm/stdlib.rp` | `import math from rupa`, adapter `rupa.math`, diferensial Track A/B |
 | `tests/wasm/try.rp` | `try/catch` untuk fungsi tak dikenal; kedua track, dibandingkan dengan interpreter |
 | `tests/wasm/async_await.rp` | `: promise`/`async` + plain `await`, handle `{status,data,error}`, diferensial Track A/B |
-| `tests/wasm/unsupported.rp` | `new T(n)` (di luar subset) -> harus gagal dengan error jelas, tanpa file output |
+| `tests/wasm/unsupported.rp` | `new String()` string slot (di luar subset) -> harus gagal dengan error jelas, tanpa file output |
 | `tests/wasm/run_wasm.mjs` | runner Node WASI |
 | `tests/wasm/host/dom_platform.rp` | program builtin host DOM/platform (untuk mock host) |
 | `tests/wasm/host/run_host.mjs` | uji host ABI Track B dengan mock `rupa_host` + WASI di Node (`host ABI OK (21 call, 64 write)`) |
@@ -421,12 +428,13 @@ atau `wasm-c backend: ...` dan tidak menulis file output.
 - `IR_INTERP` mendukung closure tanpa/dengan capture (`tests/wasm/closure.rp`,
   `tests/wasm/closure_capture.rp`). Class/struct/module lokal di-lower ke
   IR murni (`tests/wasm/class.rp`, `tests/wasm/struct.rp`, `tests/wasm/module.rp`).
-  Fitur di luar subset (`sizeof(handle)`, `new T(n)`, await beropsi
-  loader/timeout, legacy `async expr`, stdlib module tanpa adapter,
-  namespace/policy, enum `color`/non-literal, mis.
-  `tests/wasm/unsupported.rp`) dan `IR_REALLOC`/`IR_FREE` tetap fallback
-  `IR_INTERP` dan ditolak jelas di kedua backend. `sizeof(Type)` sudah
-  di-lower menjadi konstanta saat rewrite (`tests/wasm/sizeof.rp`).
+  `sizeof(handle)`/`new T(n)`/`del` didukung Track A (`tests/wasm/memory.rp`),
+  tetapi Track B masih fallback `IR_INTERP` (marker `track-a-only`).
+  Fitur di luar subset (await beropsi loader/timeout, legacy `async expr`,
+  stdlib module tanpa adapter, namespace/policy, enum `color`/non-literal,
+  `new String()` mis. `tests/wasm/unsupported.rp`) dan `IR_REALLOC` tetap
+  fallback `IR_INTERP` dan ditolak jelas. `sizeof(Type)` sudah di-lower
+  menjadi konstanta saat rewrite (`tests/wasm/sizeof.rp`).
   Promise `: promise`/`async` + plain `await` sudah didukung kedua track
   (`tests/wasm/async_await.rp`; Track B memakai `H_PROMISE`/`H_AWAIT`).
   `IR_STRSLOT_GET`/`SET` sudah didukung kedua track (`tests/wasm/string_slot.rp`).
@@ -460,11 +468,11 @@ atau `wasm-c backend: ...` dan tidak menulis file output.
 
 ## Rencana berikutnya
 
-1. Sisa `IR_INTERP`: `sizeof(handle)`/`new T(n)` (layout memori struct),
-   enum `color`/non-literal, module stdlib/namespace/policy,
-   destructure dengan rest, await beropsi loader/timeout, legacy `async expr`.
-2. GC mark-sweep non-moving + `rupa_free`/`rupa_gc` nyata, `REALLOC`/
-   `FREE`.
+1. Sisa `IR_INTERP`: `new T(n)`/`del` di Track B (paritas `tests/wasm/memory.rp`),
+   `new String()` string slot, enum `color`/non-literal, module
+   stdlib/namespace/policy, destructure dengan rest, await beropsi
+   loader/timeout, legacy `async expr`.
+2. GC mark-sweep non-moving + `rupa_free`/`rupa_gc` nyata, `IR_REALLOC`.
 3. Reactive/`modules` di WASM, template `.rpx`, event payload, opsi
    fetch method/header/body, hydration/router client.
 
@@ -496,6 +504,19 @@ Selesai (20 Des 2026): class/struct/module lokal lewat lowering IR murni
 baru `tests/wasm/class.rp`, `struct.rp`, `module.rp`; `unsupported.rp` pindah
 ke `sizeof`.
 
+Selesai (30 Des 2026): blok memori `new T(n)` (scalar/struct), `sizeof(handle)`,
+dan `del` didukung Track A WASM lewat opcode `IR_MEM_NEW`/`IR_MEM_SIZE`/
+`IR_FREE` dan runtime blok `T_PTR` (bump + free list, view `new T(src, n)`,
+tabel layout struct di C hasil generate). Lowering hanya aktif untuk target
+WASM (`rewriteWasmStdlibEnabled`); backend C native dan mesin IR tetap memakai
+trampolin `IR_INTERP`. Uji differential baru `tests/wasm/memory.rp` dengan
+marker `wasm: track-a-only`; `tests/wasm/unsupported.rp` pindah ke
+`new String()` string slot (expect-fail kedua track). `rupa test wasm`
+**31/31 hijau**, `rupa test exec` **58/58**, syntax 75, ast 8, ir 75,
+irexec 75, codegen 28. `tests/wasm/decimal_equality.rp` memastikan
+`==`/`!=` number-decimal exact di Track A/B; jalur interpreter/IR/backend C
+memakai aturan yang sama.
+
 Selesai (26 Des 2026): `try`/`catch` di-lower ke `IR_TRY_*` di
 `rewrite_stmt.c` dan didukung ketiga jalur eksekusi: mesin IR
 (`tryStack`/`frameTryRecover` di `execute_function.c`), backend C native
@@ -524,10 +545,10 @@ backend WASM:
 | Fitur | Titik fallback / alasan | Dampak ke WASM | Keputusan |
 |---|---|---|---|
 | `sizeof(Type)` | `rewrite_expr.c` NODE_CALL `sizeof` sebelumnya trampolin; ukuran layout ada di `analyzerStructSizeOf`/`rupaMemorySizeOf`. | Bisa dihitung saat rewrite karena deklarasi struct/class sudah dipindai `buildClassScan`. | **Didukung**: konstanta `IR_CONST`; layout C-style disamakan dengan interpreter, bukan ukuran sel 16 byte WASM. |
-| `sizeof(handle)` | Ukuran blok baru diketahui dari registry GC saat runtime (`gcsize`). | WASM tidak punya objek `VALUE_PTR`/registry GC native; handle diwakili nilai tag. | Tetap `IR_INTERP` dan ditolak jelas. |
-| `new T(n)`, `del` | `new` nama tipe + alokasi blok C-style (`gcarray`) dan `del` membebaskan blok; butuh model pointer/ukuran elemen + `IR_REALLOC`/`IR_FREE` nyata di runtime WASM. | Runtime WASM saat ini bump heap tanpa free; pointer belum jadi nilai bahasa yang kompatibel. | Belum; terpisah dari `sizeof(Type)`. |
-| `IR_REALLOC`/`IR_FREE` | Belum di-emit lowering saat ini; backend WASM menolak opcode ini. | Butuh free-list/allocator blok dan pemeriksaan ownership. | Belum; masuk rencana GC/allocator. |
-| `try`/`catch` | `rewrite_stmt.c` menghasilkan `IR_TRY_*`; kedua track memakai error-state dan catch handler. | Track A memakai error flag + handler CFG; Track B memakai `g_err` + `H_ERR_SET`/`H_ERR_TAKE`. | Didukung di kedua track; `unsupported.rp` memakai `new T(n)` sebagai expect-fail. |
+| `sizeof(handle)` | Ukuran blok dibaca dari registry GC native (`gcsize`). | WASM tidak punya objek `VALUE_PTR`/registry GC native; handle diwakili nilai tag. | Didukung Track A (`IR_MEM_SIZE` + tabel layout struct); Track B tetap `IR_INTERP`. |
+| `new T(n)`, `del` | `new` nama tipe + alokasi blok C-style (`gcarray`) dan `del` membebaskan blok; butuh model pointer/ukuran elemen + `IR_REALLOC`/`IR_FREE` nyata di runtime WASM. | Runtime WASM saat ini bump heap tanpa free; pointer belum jadi nilai bahasa yang kompatibel. | Didukung Track A (`IR_MEM_NEW`/`IR_FREE`, runtime blok `T_PTR` + view); Track B belum. |
+| `IR_REALLOC`/`IR_FREE` | `IR_FREE` di-emit dari `del`; `IR_REALLOC` belum di-emit lowering saat ini. | Butuh free-list/allocator blok dan pemeriksaan ownership. | Track A mendukung `IR_FREE`; `IR_REALLOC` masih ditolak. |
+| `try`/`catch` | `rewrite_stmt.c` menghasilkan `IR_TRY_*`; kedua track memakai error-state dan catch handler. | Track A memakai error flag + handler CFG; Track B memakai `g_err` + `H_ERR_SET`/`H_ERR_TAKE`. | Didukung di kedua track; `unsupported.rp` kini memakai `new String()` string slot sebagai expect-fail. |
 | Destructuring, `yield` | Trampolin `IR_INTERP`; binding per-entry/rest dan array generator perlu runtime penuh. | Belum ada lowering IR murni. | Belum. |
 | Async/await, promise | Plain `NODE_AWAIT` -> `IR_AWAIT`; fungsi `: promise`/`async` dibungkus handle di backend. `await` beropsi loader/timeout + legacy `async expr` tetap `IR_INTERP`. | Handle `{status,data,error}` native di kedua track; belum ada coroutine/event loop untuk opsi. | Didukung untuk `: promise`/`async` + plain `await` (`tests/wasm/async_await.rp`); opsi tetap belum. |
 | Enum `color`/non-literal | `buildEnumDecl` hanya menurunkan member literal/angka; sisanya trampolin. | Butuh lowering nilai non-literal/color. | Belum. |

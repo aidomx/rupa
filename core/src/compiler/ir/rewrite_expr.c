@@ -227,6 +227,97 @@ static bool buildSizeofValue(IRBuilder *b, Node *node, const AstNode *a, IRValue
   return true;
 }
 
+/* ==================== blok memori (new T / del / sizeof(handle)) ====================
+ * Diturunkan hanya untuk target WASM (rewriteWasmStdlibEnabled); target lain
+ * tetap memakai trampoline IR_INTERP (jalur interpreter). */
+
+static const char *memTypeNormalize(const char *in, char *buf, size_t cap) {
+  static const struct {
+    const char *alias;
+    const char *typeName;
+  } aliases[] = {{"Number", "number"},
+                 {"String", "string"},
+                 {"Boolean", "boolean"},
+                 {"Decimal", "decimal"},
+                 {"Ptr", "ptr"}};
+  for (size_t i = 0; i < sizeof(aliases) / sizeof(aliases[0]); i++)
+    if (!strcmp(in, aliases[i].alias)) {
+      snprintf(buf, cap, "%s", aliases[i].typeName);
+      return buf;
+    }
+  snprintf(buf, cap, "%s", in);
+  return buf;
+}
+
+/* new T(...) -> IR_MEM_NEW. Dipanggil setelah buildNewValue gagal (class /
+ * struct tanpa argumen). Return false bila tipe di luar subset (string, ptr,
+ * T[], tipe tak dikenal) supaya jatuh ke trampoline IR_INTERP. */
+static bool buildMemoryNew(IRBuilder *b, Node *node, const AstNode *a, IRValue **out) {
+  if (!b || !node || !a || a->call.length < 1 || a->call.length > 3) return false;
+  char raw[256], typeName[256];
+  if (!sizeofTypeArgName(node, a->call.args[0], raw, sizeof(raw))) return false;
+  memTypeNormalize(raw, typeName, sizeof(typeName));
+  int elemSize = 0;
+  if (!rupaMemorySizeOf(typeName, &elemSize) || elemSize <= 0) return false;
+  int kind = IR_FIELD_OTHER;
+  int typeId = -1;
+  if (!strcmp(typeName, "number")) {
+    kind = IR_FIELD_NUMBER;
+  } else if (!strcmp(typeName, "decimal")) {
+    kind = IR_FIELD_DECIMAL;
+  } else if (!strcmp(typeName, "boolean")) {
+    kind = IR_FIELD_BOOLEAN;
+  } else {
+    typeId = irStructTypeId(b->module, typeName);
+    if (typeId < 0) return false;
+    kind = IR_FIELD_STRUCT;
+  }
+  IRValue *count = NULL;
+  IRValue *src = NULL;
+  if (a->call.length == 2) {
+    count = buildNode(b, a->call.args[1]);
+  } else if (a->call.length == 3) {
+    src = buildNode(b, a->call.args[1]);
+    count = buildNode(b, a->call.args[2]);
+  }
+  IRValue *res = irTemp(nullType());
+  irEmit(b->block, irMemNew(res, typeName, kind, elemSize, typeId, count, src));
+  if (out) *out = res;
+  return true;
+}
+
+/* del(x, ...) -> IR_FREE per argumen. del([a, b]) tetap trampoline. */
+static bool buildMemoryDel(IRBuilder *b, Node *node, const AstNode *a) {
+  if (!b || !node || !a) return false;
+  for (int i = 0; i < a->call.length; i++) {
+    int argId = a->call.args[i];
+    if (argId < 0 || argId >= node->length) return false;
+    if (node->ast[argId].type == NODE_ARRAY) return false;
+  }
+  for (int i = 0; i < a->call.length; i++) {
+    IRValue *v = buildNode(b, a->call.args[i]);
+    if (!v) return false;
+    irEmit(b->block, irFree(v));
+  }
+  return true;
+}
+
+/* sizeof(handle) -> IR_MEM_SIZE: ukuran blok baru diketahui saat runtime.
+ * Hanya untuk argumen identifier/literal (jalur non-tipe di interpreter). */
+static bool buildSizeofHandle(IRBuilder *b, Node *node, const AstNode *a, IRValue **out) {
+  if (!b || !node || !a || a->call.length != 1) return false;
+  int argId = a->call.args[0];
+  if (argId < 0 || argId >= node->length) return false;
+  AstNode *arg = &node->ast[argId];
+  if (arg->type != NODE_IDENTIFIER && arg->type != NODE_LITERAL_ID) return false;
+  IRValue *v = buildNode(b, argId);
+  if (!v) return false;
+  IRValue *res = irTemp(numberType());
+  irEmit(b->block, irMemSize(res, v));
+  if (out) *out = res;
+  return true;
+}
+
 IRValue *buildNode(IRBuilder *b, int id) {
   if (id < 0 || !b->astRef || id >= b->astRef->length) return irNull(NULL);
 
@@ -383,6 +474,8 @@ IRValue *buildNode(IRBuilder *b, int id) {
     if (isSizeof) {
       IRValue *sv = NULL;
       if (buildSizeofValue(b, node, a, &sv)) return cacheOp(b, id, sv);
+      if (rewriteWasmStdlibEnabled() && buildSizeofHandle(b, node, a, &sv))
+        return cacheOp(b, id, sv);
     }
     /* new/del — type-driven memory: arg pertama `new` nama tipe, tak
      * bisa dievaluasi sebagai ekspresi. Trampoline ke interpretCall. */
@@ -392,7 +485,12 @@ IRValue *buildNode(IRBuilder *b, int id) {
     if (calleeName && !strcmp(calleeName, "new")) {
       IRValue *nv = NULL;
       if (buildNewValue(b, node, id, a, &nv)) return cacheOp(b, id, nv);
+      if (rewriteWasmStdlibEnabled() && buildMemoryNew(b, node, a, &nv))
+        return cacheOp(b, id, nv);
     }
+    if (rewriteWasmStdlibEnabled() && calleeName && !strcmp(calleeName, "del") &&
+        buildMemoryDel(b, node, a))
+      return cacheOp(b, id, irNull(nullType()));
     if (calleeNode->type == NODE_MEMBER) {
       /* Metode string/array: turunkan ke builtin host murni (WASM). */
       IRValue *msRes = NULL;

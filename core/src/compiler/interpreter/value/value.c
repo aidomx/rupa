@@ -1,4 +1,72 @@
 #include <rupa.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+void valueDecimalText(double value, char *out, size_t cap) {
+  if (!out || cap == 0) return;
+  if (isnan(value)) { snprintf(out, cap, "nan"); return; }
+  if (isinf(value)) { snprintf(out, cap, value < 0 ? "-inf" : "inf"); return; }
+  bool neg = signbit(value) != 0;
+  double x = neg ? -value : value;
+  if (x == 0.0) { snprintf(out, cap, "%s0", neg ? "-" : ""); return; }
+
+  /* Cari jumlah digit signifikan terkecil yang masih round-trip ke double
+   * yang sama (%.*e + strtod). Hasilnya sama dengan representasi terpendek
+   * Python (4.285714285714286, 2592000000), bukan %g 6 digit. */
+  char digits[32];
+  int nd = 0, exp10 = 0;
+  for (int p = 1; p <= 17; p++) {
+    char tmp[64];
+    snprintf(tmp, sizeof(tmp), "%.*e", p - 1, x);
+    if (strtod(tmp, NULL) != x) continue;
+    char *e = strchr(tmp, 'e');
+    if (!e) break;
+    exp10 = atoi(e + 1);
+    for (char *q = tmp; q < e; q++)
+      if (*q >= '0' && *q <= '9') digits[nd++] = *q;
+    while (nd > 1 && digits[nd - 1] == '0') nd--;
+    break;
+  }
+  if (nd == 0) { snprintf(out, cap, "%.17g", value); return; }
+  digits[nd] = '\0';
+
+  char buf[64];
+  size_t len = 0;
+  if (neg) buf[len++] = '-';
+  if (exp10 >= -4 && exp10 < 16) {
+    if (exp10 >= 0) {
+      if (exp10 + 1 >= nd) {
+        for (int i = 0; i < nd; i++) buf[len++] = digits[i];
+        for (int i = nd; i <= exp10; i++) buf[len++] = '0';
+      } else {
+        for (int i = 0; i <= exp10; i++) buf[len++] = digits[i];
+        buf[len++] = '.';
+        for (int i = exp10 + 1; i < nd; i++) buf[len++] = digits[i];
+      }
+    } else {
+      buf[len++] = '0';
+      buf[len++] = '.';
+      for (int i = 0; i < -exp10 - 1; i++) buf[len++] = '0';
+      for (int i = 0; i < nd; i++) buf[len++] = digits[i];
+    }
+  } else {
+    buf[len++] = digits[0];
+    if (nd > 1) {
+      buf[len++] = '.';
+      for (int i = 1; i < nd; i++) buf[len++] = digits[i];
+    }
+    buf[len++] = 'e';
+    buf[len++] = exp10 < 0 ? '-' : '+';
+    int ae = exp10 < 0 ? -exp10 : exp10;
+    if (ae >= 100) { buf[len++] = (char)('0' + ae / 100); ae %= 100; }
+    buf[len++] = (char)('0' + ae / 10);
+    buf[len++] = (char)('0' + ae % 10);
+  }
+  buf[len] = '\0';
+  snprintf(out, cap, "%s", buf);
+}
 
 RuntimeValue valueNull(void) {
   return (RuntimeValue){.type = VALUE_NULL};
@@ -172,7 +240,7 @@ void valuePrintTo(char **buf, size_t *len, size_t *cap, RuntimeValue value) {
     printBufAppend(buf, len, cap, piece);
     break;
   case VALUE_DECIMAL:
-    snprintf(piece, sizeof(piece), "%g", value.as.decimal);
+    valueDecimalText(value.as.decimal, piece, sizeof(piece));
     printBufAppend(buf, len, cap, piece);
     break;
   case VALUE_BOOLEAN:
@@ -381,9 +449,12 @@ void valuePrint(RuntimeValue value) {
   case VALUE_NUMBER:
     printf("%lld", value.as.number);
     break;
-  case VALUE_DECIMAL:
-    printf("%g", value.as.decimal);
+  case VALUE_DECIMAL: {
+    char piece[64];
+    valueDecimalText(value.as.decimal, piece, sizeof(piece));
+    printf("%s", piece);
     break;
+  }
   case VALUE_BOOLEAN:
     printf("%s", value.as.boolean ? "true" : "false");
     break;
@@ -450,7 +521,25 @@ bool valueTruthy(RuntimeValue value) {
   }
 }
 
+static bool numericEquals(RuntimeValue left, RuntimeValue right) {
+  if (left.type == VALUE_NUMBER && right.type == VALUE_NUMBER)
+    return left.as.number == right.as.number;
+  if (left.type == VALUE_DECIMAL && right.type == VALUE_DECIMAL)
+    return left.as.decimal == right.as.decimal;
+  /* number 64-bit vs decimal: bandingkan persis tanpa pembulatan ke
+   * double, supaya integer besar di luar presisi 2^53 tidak salah sama. */
+  long long n = left.type == VALUE_NUMBER ? left.as.number : right.as.number;
+  double d = left.type == VALUE_DECIMAL ? left.as.decimal : right.as.decimal;
+  if (!isfinite(d) || d < -9223372036854775808.0 || d >= 9223372036854775808.0)
+    return false;
+  if (floor(d) != d) return false;
+  return (long long)d == n;
+}
+
 bool valueEquals(RuntimeValue left, RuntimeValue right) {
+  bool leftNumeric = left.type == VALUE_NUMBER || left.type == VALUE_DECIMAL;
+  bool rightNumeric = right.type == VALUE_NUMBER || right.type == VALUE_DECIMAL;
+  if (leftNumeric && rightNumeric) return numericEquals(left, right);
   if (left.type != right.type) return false;
   switch (left.type) {
   case VALUE_NULL:

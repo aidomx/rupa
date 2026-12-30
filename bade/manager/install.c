@@ -52,7 +52,8 @@ static void showUsage(void) {
   fprintf(stderr, "  bade add | install <directory>\n");
   fprintf(stderr, "  bade update <name> <path> [version]\n");
   fprintf(stderr, "  bade remove | delete <name>\n");
-  fprintf(stderr, "  bade list\n\n");
+  fprintf(stderr, "  bade list\n");
+  fprintf(stderr, "  bade cache [--clean [--all]]            Cache ~/.rupa\n\n");
   fprintf(stderr, "Archive (ekstensi: tar.gz, tgz, tar, tar.xz, tar.bz2):\n");
   fprintf(stderr, "  ~/.rupa/rupa_modules<ext>\n");
 }
@@ -251,6 +252,10 @@ int badeManage(const char *args[], int length) {
       return 1;
     }
     return archiveRemove(args[argStart]);
+  }
+
+  if (strcmp(command, "cache") == 0) {
+    return stdlibCacheCommand(args + 1, length - 1);
   }
 
   if (strcmp(command, "add") == 0 || strcmp(command, "install") == 0 ||

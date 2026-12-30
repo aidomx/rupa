@@ -93,7 +93,7 @@ static char *textOf(RuntimeValue value) {
     snprintf(buffer, sizeof(buffer), "%lld", value.as.number);
     return strdup(buffer);
   case VALUE_DECIMAL:
-    snprintf(buffer, sizeof(buffer), "%g", value.as.decimal);
+    valueDecimalText(value.as.decimal, buffer, sizeof(buffer));
     return strdup(buffer);
   case VALUE_BOOLEAN:
     return strdup(value.as.boolean ? "true" : "false");

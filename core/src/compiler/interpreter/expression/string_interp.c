@@ -70,7 +70,8 @@ InterpreterResult interpretStringInterp(Node *node, AstNode *ast, RuntimeEnv *en
       }
       case VALUE_DECIMAL: {
         char tmp[64];
-        int n = snprintf(tmp, sizeof(tmp), "%g", r.value.as.decimal);
+        valueDecimalText(r.value.as.decimal, tmp, sizeof(tmp));
+        int n = (int)strlen(tmp);
         ENSURE(n);
         memcpy(buf + len, tmp, n);
         len += n;

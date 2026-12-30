@@ -94,6 +94,10 @@ static bool usesValue(IRInstruction *i, IRValue *v) {
     return i->data.realloc.pointer == v || i->data.realloc.size == v;
   case IR_FREE:
     return i->data.free.pointer == v;
+  case IR_MEM_NEW:
+    return i->data.mem_new.count == v || i->data.mem_new.src == v;
+  case IR_MEM_SIZE:
+    return i->data.mem_size.pointer == v;
   case IR_STRSLOT_GET:
     return i->data.strslot_get.pointer == v;
   case IR_STRSLOT_SET:

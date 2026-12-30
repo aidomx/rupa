@@ -21,6 +21,7 @@ static void showUsage(void) {
   fprintf(stderr, "  bade add | install <package> <path>     Add to ~/.rupa\n");
   fprintf(stderr, "  bade add | install <directory>          Auto-detect name\n");
   fprintf(stderr, "  bade remove <package>                   Remove from ~/.rupa\n");
+  fprintf(stderr, "  bade cache [--clean [--all]]            Clean cache in ~/.rupa\n");
   fprintf(stderr, "\nArchive:\n");
   fprintf(stderr, "  ~/.rupa/rupa_modules<ext>\n");
 }
@@ -183,6 +184,10 @@ int stdlibManage(const char *args[], int length) {
   }
 
   const char *command = args[0];
+
+  if (strcmp(command, "cache") == 0) {
+    return stdlibCacheCommand(args + 1, length - 1);
+  }
 
   if (strcmp(command, "install") == 0 || strcmp(command, "add") == 0) {
     /* -g lama diterima, tetapi semua paket masuk ke ~/.rupa. */

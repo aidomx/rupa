@@ -27,8 +27,7 @@ static RuntimeValue modLoadSource(const char *source, Error *error) {
   RuntimeValue v = valueNull();
   if (!source) return v;
 
-  if (hasDotSlash(source) || hasAtPrefix(source))
-    return loadModuleFileError(source, false, error);
+  if (hasDotSlash(source) || hasAtPrefix(source)) return loadModuleFileError(source, false, error);
 
   if (strncmp(source, "rupa.", 5) == 0) {
     const char *pkg = source + 5;
@@ -68,19 +67,17 @@ static void addImportError(Error *x, int line, int row, const char *fmt, ...) {
   /* Loader sudah melaporkan kegagalan yang sama di lokasi import ini
    * (lex/parse modul). Jangan tambah pesan generik kedua. */
   for (int i = 0; i < x->size; i++)
-    if (x->info[i].code && !strcmp(x->info[i].code, "ImportError") &&
-        x->info[i].line == line && x->info[i].row == row)
+    if (x->info[i].code && !strcmp(x->info[i].code, "ImportError") && x->info[i].line == line &&
+        x->info[i].row == row)
       return;
   static char message[MAX_MESSAGE_LENGTH];
   va_list args;
   va_start(args, fmt);
   vsnprintf(message, sizeof(message), fmt, args);
   va_end(args);
-  addError(x, (ErrorInfo){.code = "ImportError",
-                          .message = message,
-                          .line = line,
-                          .row = row,
-                          .type = ERR});
+  addError(x,
+           (ErrorInfo){
+               .code = "ImportError", .message = message, .line = line, .row = row, .type = ERR});
 }
 
 /* Build a filtered copy of module object entries per `-> { name: private }`. */
@@ -122,9 +119,12 @@ static void modBind(RuntimeEnv *e, const char *name, RuntimeValue v) {
 static bool modSourceIsTreeNav(const char *src) {
   if (!src) return false;
   const char *p = src;
-  if (p[0] == '@') p += 1;
-  else if (p[0] == '.' && p[1] == '.' && p[2] == '/') p += 3;
-  else if (p[0] == '.' && p[1] == '/') p += 2;
+  if (p[0] == '@')
+    p += 1;
+  else if (p[0] == '.' && p[1] == '.' && p[2] == '/')
+    p += 3;
+  else if (p[0] == '.' && p[1] == '/')
+    p += 2;
   return strchr(p, '.') != NULL;
 }
 
@@ -197,6 +197,7 @@ static InterpreterResult interpretModImport(Node *n, int id, RuntimeEnv *e, Erro
         pkg = loadModuleFileError(pkg_path, false, x);
         ok = (pkg.type == VALUE_OBJECT);
       }
+      /*if (!strcmp(en->name, "math")) fprintf(stderr, "[dbg] math path=%s ok=%d type=%d count=%d\n", pkg_path ? pkg_path : "NULL", ok, pkg.type, stdlibModuleCount());*/
       if (!ok) {
         const char *ns_path = stdlibFindNamespace(en->name);
         if (ns_path) {
@@ -207,7 +208,8 @@ static InterpreterResult interpretModImport(Node *n, int id, RuntimeEnv *e, Erro
       }
       if (!ok) ok = stdlibGetModule(en->name, &pkg); /* native module (.o) */
       if (!ok) {
-        addImportError(x, IMP_LOC, "Stdlib package or namespace '%s' not found in 'rupa'", en->name);
+        addImportError(x, IMP_LOC, "Stdlib package or namespace '%s' not found in 'rupa'",
+                       en->name);
         continue;
       }
       if (ok) {
@@ -231,14 +233,14 @@ static InterpreterResult interpretModImport(Node *n, int id, RuntimeEnv *e, Erro
     if (en->type == MOD_WILD) {
       RuntimeValue whole = modLoadSource(mod->source, x);
       if (whole.type != VALUE_OBJECT) {
-        addImportError(
-            x, IMP_LOC, "Module '%s' not found, empty, or does not export anything", mod->source);
+        addImportError(x, IMP_LOC, "Module '%s' not found, empty, or does not export anything",
+                       mod->source);
         continue;
       }
       if (modObjectPublicCount(whole) == 0) {
-        addImportError(
-            x, IMP_LOC,
-            "Module '%s' does not export anything — mark declarations with `pub`", mod->source);
+        addImportError(x, IMP_LOC,
+                       "Module '%s' does not export anything — mark declarations with `pub`",
+                       mod->source);
         continue;
       }
       if (en->key) {
@@ -282,8 +284,7 @@ static InterpreterResult interpretModImport(Node *n, int id, RuntimeEnv *e, Erro
 
     /* Enum dari file sumber wajib lewat `import:enum`, bukan import biasa. */
     if (modSourceHasEnum(mod->source, en->name)) {
-      addImportError(x, IMP_LOC,
-                     "'%s' is an enum — import it with `import:enum %s from %s`",
+      addImportError(x, IMP_LOC, "'%s' is an enum — import it with `import:enum %s from %s`",
                      en->name, en->name, mod->source);
       continue;
     }
@@ -292,8 +293,7 @@ static InterpreterResult interpretModImport(Node *n, int id, RuntimeEnv *e, Erro
      * package, bukan bind null yang gagal sebagai TypeError saat dipanggil. */
     if (modObjectIsPrivate(mv, en->name) && !modObjectInternal(mv, g_source_file_path)) {
       if (modSourceHasStruct(mod->source, en->name))
-        addImportError(x, IMP_LOC,
-                       "'%s' is a struct — import it with `import:struct %s from %s`",
+        addImportError(x, IMP_LOC, "'%s' is a struct — import it with `import:struct %s from %s`",
                        en->name, en->name, mod->source);
       else
         addImportError(x, IMP_LOC,
@@ -312,8 +312,7 @@ static InterpreterResult interpretModImport(Node *n, int id, RuntimeEnv *e, Erro
        * menemukan member di sana. */
       modBind(e, bindName, modValueForCaller(mv, g_source_file_path));
     } else if (modSourceHasStruct(mod->source, en->name)) {
-      addImportError(x, IMP_LOC,
-                     "'%s' is a struct — import it with `import:struct %s from %s`",
+      addImportError(x, IMP_LOC, "'%s' is a struct — import it with `import:struct %s from %s`",
                      en->name, en->name, mod->source);
     } else {
       addImportError(x, IMP_LOC, "Member '%s' not found in module '%s'", pathStr, mod->source);
@@ -418,13 +417,12 @@ static void computeExportBindings(RuntimeEnv *env, struct AstMod *mod,
          * yang tidak di-export tidak boleh diam-diam menjadi whole
          * module (design/import_export.txt). */
         addImportError(error, 0, 0,
-                       "Export failed for '%s' from '%s' — member not found in parent index",
-                       ns, mod->source);
+                       "Export failed for '%s' from '%s' — member not found in parent index", ns,
+                       mod->source);
         return;
       }
-      RuntimeValue obj = (mod->policyCount > 0 && mod->policies)
-                             ? modFilterPolicies(mod, published)
-                             : published;
+      RuntimeValue obj =
+          (mod->policyCount > 0 && mod->policies) ? modFilterPolicies(mod, published) : published;
       modAppendEntry(out, ns, obj);
     }
     return;

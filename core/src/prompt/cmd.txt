@@ -145,6 +145,10 @@ Import one:      import math from rupa
 Import several:  import os, math from rupa
 Inspect exports: modhelp("math")
 
+Cache:           rupa cache [--clean [--all]]
+                 (--clean hanya ~/.rupa/extracted; --all ikut reset arsip
+                  modul dan menghapus paket hasil add/install)
+
 Available modules:
 ---endmodule
 

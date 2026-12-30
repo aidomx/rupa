@@ -189,6 +189,54 @@ static void classScanName(IRBuilder *b, Node *node, const AstNode *a, int id) {
       ci->unsupported = true;
 }
 
+/* Daftarkan layout struct ke IRModule (tabel field: offset, ukuran, jenis)
+ * untuk blok memori `new T(n)` dan akses field lewat handle pointer di
+ * backend WASM. Sumber kebenaran tetap registry analyzer (padding C-style
+ * sama dengan interpreter). */
+static void classRegisterMemLayouts(IRBuilder *b) {
+  if (!b || !b->module) return;
+  for (int i = 0; i < b->classCount; i++) {
+    ClassInfo *ci = b->classes[i];
+    if (!ci || ci->isClass) continue;
+    int size = 0;
+    if (analyzerStructSizeOf(ci->name, &size)) irModuleEnsureStruct(b->module, ci->name, size);
+  }
+  for (int i = 0; i < b->classCount; i++) {
+    ClassInfo *ci = b->classes[i];
+    if (!ci || ci->isClass) continue;
+    for (int f = 0; f < ci->fieldCount; f++) {
+      int offset = 0;
+      char ftype[256];
+      if (!analyzerFieldOffset(ci->name, ci->fields[f].name, &offset, ftype, sizeof(ftype)))
+        continue;
+      int kind = IR_FIELD_OTHER;
+      int fsize = 0;
+      int typeId = -1;
+      if (!strcmp(ftype, "number")) {
+        kind = IR_FIELD_NUMBER;
+        fsize = 8;
+      } else if (!strcmp(ftype, "decimal")) {
+        kind = IR_FIELD_DECIMAL;
+        fsize = 8;
+      } else if (!strcmp(ftype, "boolean")) {
+        kind = IR_FIELD_BOOLEAN;
+        fsize = 1;
+      } else if (!strcmp(ftype, "string")) {
+        kind = IR_FIELD_STRING;
+        fsize = 8;
+      } else {
+        typeId = irStructTypeId(b->module, ftype);
+        if (typeId >= 0 && analyzerStructSizeOf(ftype, &fsize) && fsize > 0)
+          kind = IR_FIELD_STRUCT;
+        else
+          typeId = -1;
+      }
+      if (kind == IR_FIELD_OTHER) continue;
+      irStructAddField(b->module, ci->name, ci->fields[f].name, offset, fsize, kind, typeId);
+    }
+  }
+}
+
 static void classScanStruct(IRBuilder *b, Node *node, const AstNode *a, int id);
 
 /* `import:struct AType from ./a` — daftarkan struct dari AST file lain ke
@@ -230,6 +278,7 @@ bool buildStructImport(IRBuilder *b, Node *modNode, const char *const *names, in
     ClassInfo *ci = n ? classLookup(b, n) : NULL;
     if (!ci || ci->isClass) return false;
   }
+  classRegisterMemLayouts(b);
   return true;
 }
 
@@ -389,6 +438,7 @@ void buildClassScan(IRBuilder *b, Node *node, int programRoot) {
       analyzerDeclareClass(ci->name, fields, ci->fieldCount);
     if (fields) gcfree(fields);
   }
+  classRegisterMemLayouts(b);
 }
 
 /* Nama tipe untuk IR_CHECK. Struct/class terdaftar menjadi check object

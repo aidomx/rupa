@@ -325,7 +325,7 @@ static bool emitWholeModule(Cg *cg, CgErr *err, const char *sourcePath) {
   }
   {
     WBuf b; wbInit(&b); buildEq(&b);
-    addCodeBody(&code, &b, 16, 0); wbFree(&b);
+    addCodeBodyF(&code, &b, 16, 1, 1); wbFree(&b);
   }
   {
     WBuf b; wbInit(&b); buildCmp(&b);
@@ -445,7 +445,7 @@ static bool emitWholeModule(Cg *cg, CgErr *err, const char *sourcePath) {
   }
   {
     WBuf b; wbInit(&b); buildDecText(&b);
-    addCodeBodyF(&code, &b, 12, 1, 1); wbFree(&b);
+    addCodeBodyF(&code, &b, 12, 2, 3); wbFree(&b);
   }
   {
     WBuf b; wbInit(&b); buildFmtStr(&b);

@@ -1,0 +1,47 @@
+// wasm: track-a-only
+// Blok memori new T(n): alokasi bertipe, index, field struct, sizeof(handle),
+// dan del. Track B belum mendukung (lihat maps/wasm-backend.md).
+
+Mixed {
+  tag: boolean
+  score: number
+}
+
+m: Mixed = new Mixed(2)
+m[0].tag = true
+m[0].score = 7
+m[1].score = 9
+println(m[0].tag, " ", m[0].score, " ", m[1].score, " ", m[1].tag)
+
+Point {
+  x: number
+  y: number
+}
+
+arr: Point = new Point(4)
+arr[0].x = 5
+arr[1].x = 8
+println(arr[0].x, " ", arr[1].x, " ", arr[3].x)
+println(sizeof(arr))
+
+Inner { x: number }
+Outer {
+  inner: Inner
+  y: number
+}
+o: Outer = new Outer()
+o.y = 7
+o.inner.x = 42
+println(o.y, " ", o.inner.x)
+
+buf = new Number(2)
+buf[0] = 5
+buf[1] = 6
+println(buf[0] + buf[1], " ", sizeof(buf))
+
+grown = new Number(buf, 4)
+println(sizeof(grown), " ", grown[0], " ", grown[1])
+
+del(grown)
+del(arr)
+println("ok")
