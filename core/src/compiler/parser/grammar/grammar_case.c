@@ -54,6 +54,11 @@ int grammarParseCase(Request *r, int a, int b, int limit, int *pos) {
       return -1;
 
     struct AstCaseEntry e = {.pattern = -1, .body = -1, .wildcard = false};
+    /* Alternatif `p1 | p2 | ...` (satu body): tiap segmen di depth 0 dipisah
+     * PIPE menjadi pola sendiri. Semua pola berbagi body yang sama. */
+    enum { CASE_MAX_ALT = 64 };
+    int patIds[CASE_MAX_ALT];
+    int patCount = 0;
     if (colon == i + 1 &&
         ((t->data[i].type == KEYWORD || t->data[i].type == LITERAL_ID ||
           t->data[i].type == IDENTIFIER) &&
@@ -61,9 +66,27 @@ int grammarParseCase(Request *r, int a, int b, int limit, int *pos) {
       e.wildcard = true;
       wildcardSeen = true;
     } else {
-      e.pattern = grammarParseExpr(r, i, colon);
-      if (e.pattern < 0)
-        return -1;
+      int segStart = i, d = 0;
+      for (int j = i; j <= colon; j++) {
+        if (j < colon) {
+          TokenType ty = t->data[j].type;
+          if (ty == LPAREN || ty == LBLOCK || ty == LBRACE)
+            d++;
+          else if (ty == RPAREN || ty == RBLOCK || ty == RBRACE)
+            d--;
+        }
+        bool split = (j == colon) || (d == 0 && t->data[j].type == PIPE);
+        if (!split)
+          continue;
+        if (patCount >= CASE_MAX_ALT)
+          return -1;
+        int pid = grammarParseExpr(r, segStart, j);
+        if (pid < 0)
+          return -1;
+        patIds[patCount++] = pid;
+        segStart = j + 1;
+      }
+      e.pattern = patIds[0];
     }
 
     int bodyStart = colon + 1;
@@ -109,8 +132,17 @@ int grammarParseCase(Request *r, int a, int b, int limit, int *pos) {
     }
     if (e.body < 0)
       return -1;
-    entries = gcrealloc(entries, sizeof(*entries) * (count + 1));
-    entries[count++] = e;
+    if (e.wildcard) {
+      entries = gcrealloc(entries, sizeof(*entries) * (count + 1));
+      entries[count++] = e;
+    } else {
+      for (int k = 0; k < patCount; k++) {
+        struct AstCaseEntry ek = e;
+        ek.pattern = patIds[k];
+        entries = gcrealloc(entries, sizeof(*entries) * (count + 1));
+        entries[count++] = ek;
+      }
+    }
     i = next;
   }
   *pos = close + 1;

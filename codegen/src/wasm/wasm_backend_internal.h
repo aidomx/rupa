@@ -39,6 +39,9 @@
 /* Closure: payload i64 = ((uint64_t)envPtr << 32) | tableIndex. tableIndex
  * adalah indeks entri tabel funcref (= USER_BASE + k), envPtr 0 bila tanpa capture. */
 #define TAG_FN 7
+/* Blok memori `new T(n)`: payload i64 = alamat header RBlock di linear
+ * memory (kind/elemSize/count/typeId/isView/freed/data). */
+#define TAG_PTR 8
 
 /* Imported function indices. */
 #define IMP_FD_WRITE 0
@@ -192,7 +195,15 @@ extern uint32_t gWasmImportMap[IMP_COUNT];
  * H_DOM_TOGGLE_CLASS (dst, vNode, vName, vOn)->() classList.toggle. */
 #define H_DOM_CHECKED (gWasmImportBase + 84)
 #define H_DOM_TOGGLE_CLASS (gWasmImportBase + 85)
-#define HELPER_COUNT 86
+/* Blok memori Track B: H_MEM_NEW (dst, kind, elemSize, typeId, countCell,
+ * srcCell)->(); H_MEM_SIZE (dst, ptrCell)->(); H_MEM_FREE (ptrCell)->();
+ * H_FIELD_FIND (typeId, keyPtr, keyLen)->fieldEntryPtr (0 = tidak ada). */
+#define H_MEM_NEW (gWasmImportBase + 86)
+#define H_MEM_SIZE (gWasmImportBase + 87)
+#define H_MEM_FREE (gWasmImportBase + 88)
+#define H_FIELD_FIND (gWasmImportBase + 89)
+#define H_MEM_VIEW (gWasmImportBase + 90)
+#define HELPER_COUNT 91
 #define USER_BASE (gWasmImportBase + HELPER_COUNT)
 
 /* Tabel handler event di heap: dialokasikan saat domOn pertama. */
@@ -244,6 +255,15 @@ typedef struct RtLayout {
   uint32_t addrStatusSuccess, lenStatusSuccess;
   uint32_t addrStatusError, lenStatusError;
   uint32_t addrStatusAwait, lenStatusAwait;
+  uint32_t addrErrCount, lenErrCount;
+  uint32_t addrErrBounds, lenErrBounds;
+  uint32_t addrErrPointer, lenErrPointer;
+  uint32_t addrErrIndex, lenErrIndex;
+  uint32_t addrErrExpectsNumber, lenErrExpectsNumber;
+  uint32_t addrErrExpectsBool, lenErrExpectsBool;
+  uint32_t addrErrExpectsStruct, lenErrExpectsStruct;
+  uint32_t addrErrUnknownField, lenErrUnknownField;
+  uint32_t addrErrOutOfMemory, lenErrOutOfMemory;
   WBuf buffer; /* data mulai RUNTIME_BASE */
 } RtLayout;
 
@@ -308,6 +328,8 @@ typedef struct Cg {
   ConstList consts;
   RtLayout rt;
   uint32_t staticBase;
+  uint32_t structTableAddr;
+  uint32_t structTableCount;
   GlobalVar *globals;
   size_t globalCount;
   size_t globalCap;
@@ -439,10 +461,10 @@ void buildObjGet(WBuf *b);
 void buildObjSet(WBuf *b);
 void buildArrNew(WBuf *b);
 void buildObjNew(WBuf *b);
-void buildIndexGet(WBuf *b);
-void buildIndexSet(WBuf *b);
+void buildIndexGet(WBuf *b, RtLayout *rt);
+void buildIndexSet(WBuf *b, RtLayout *rt);
 void buildMemberGet(WBuf *b, RtLayout *rt);
-void buildMemberSet(WBuf *b);
+void buildMemberSet(WBuf *b, RtLayout *rt);
 /* Metode string/array (helper murni, tanpa import host baru). */
 void buildStrSlice(WBuf *b);
 void buildStrCase(WBuf *b, bool lower);
@@ -450,6 +472,13 @@ void buildStrTrim(WBuf *b);
 void buildStrMatch(WBuf *b, int mode);
 void buildArrPush(WBuf *b);
 void buildArrPop(WBuf *b);
+void buildMemNew(WBuf *b, RtLayout *rt);
+void buildMemSize(WBuf *b);
+void buildMemFree(WBuf *b);
+void buildMemView(WBuf *b);
+void buildFieldFind(WBuf *b, uint32_t tableAddr, uint32_t tableCount);
+void emitByteCopy(WBuf *b, uint32_t dst, uint32_t src, uint32_t len,
+                  uint32_t i);
 void buildRender(WBuf *b, RtLayout *rt);
 void buildTruthy(WBuf *b);
 void buildEq(WBuf *b);

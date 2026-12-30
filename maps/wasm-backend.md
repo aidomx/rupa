@@ -18,9 +18,12 @@ string bertipe (`IR_STRSLOT_GET`/`SET`) dan stream `print(stdout, ...)`
 sudah jalan di kedua track. `netFetch` callback + `netAbort` tersedia di
 Track B. `sizeof(Type)` kini di-lower menjadi konstanta angka saat rewrite
 (scalar/struct/class/`T[]`); `sizeof(handle)`, `new T(n)`, dan `del` kini
-didukung Track A lewat opcode `IR_MEM_NEW`/`IR_MEM_SIZE`/`IR_FREE`
-(`tests/wasm/memory.rp`, marker `track-a-only`); Track B masih fallback
-`IR_INTERP`. Promise `: promise`/`async` + plain `await` sudah didukung
+didukung kedua track (Track A dan Track B) lewat opcode
+`IR_MEM_NEW`/`IR_MEM_SIZE`/`IR_FREE` (`tests/wasm/memory.rp`). Track B
+memakai nilai `TAG_PTR` (payload alamat header blok 32 byte di linear
+memory), tabel field struct 32 byte/entri di data segment, view
+`new T(src, n)`, dan `del` menandai blok `freed` (bump heap tanpa
+free-list). Promise `: promise`/`async` + plain `await` sudah didukung
 kedua track (`IR_AWAIT`); await beropsi loader/timeout dan legacy
 `async expr` tetap fallback `IR_INTERP`. GC mark-sweep, opsi
 method/header/body fetch, reactive runtime, descriptor template `.rpx`, dan
@@ -71,15 +74,15 @@ rupa <file.rp> --target wasm32 -o out.wasm [-O..]
 | Enum konstan (lowering object + member + binding) | ya | ya |
 | Top-level global lintas fungsi | ya (`static Val gv_N`) | ya (sel global data) |
 | `IR_INTERP` closure (tanpa/dengan capture) + indirect call | ya (`T_FN`, dispatch `cl_N`, env `Val *`) | ya (`TAG_FN`, tabel funcref + `call_indirect`, env sel 16 byte) |
-| Host ABI DOM/platform/network (`rupa_host`) | tidak | ya (hanya helper yang dipakai, maks 31 import termasuk `net_fetch`/`net_abort` + 68 helper + bridge) |
+| Host ABI DOM/platform/network (`rupa_host`) | tidak | ya (hanya helper yang dipakai, maks 31 import termasuk `net_fetch`/`net_abort` + 91 helper + bridge) |
 | `random()`/`nowMs()`/timer/microtask/storage/nav/log/netFetch/netAbort | tidak | ya (helper host Track B + export `rupa_resume`) |
 | Stream `print(stdout, ...)`/`print(stderr, ...)` | ya | ya |
 | `IR_STRSLOT_GET`/`IR_STRSLOT_SET` variabel string bertipe | ya | ya |
 | Class/struct/module local (lowering IR murni) | ya (`rewrite_class.c`, `rewrite_module.c`) | ya (sama) |
 | `sizeof(Type)` scalar/struct/`T[]` (konstanta saat rewrite) | ya | ya |
-| `sizeof(handle)` / `new T(n)` / `del` (blok memori bertipe, field struct, view) | ya (`IR_MEM_NEW`/`IR_MEM_SIZE`/`IR_FREE`, runtime blok bump + free list; `track-a-only`) | tidak (`IR_INTERP`) |
+| `sizeof(handle)` / `new T(n)` / `del` (blok memori bertipe, field struct, view) | ya (`IR_MEM_NEW`/`IR_MEM_SIZE`/`IR_FREE`, runtime blok `T_PTR` bump + free list) | ya (`IR_MEM_NEW`/`IR_MEM_SIZE`/`IR_FREE`, blok `TAG_PTR` 32 byte, tabel field struct di data segment, view, `del` via flag `freed`) |
 | `IR_INTERP` `new String()` string slot/stdlib module tanpa shim/namespace/policy, enum `color`/non-literal | tidak | tidak |
-| `REALLOC`/`FREE` | `IR_FREE` ya (melalui `del`); `IR_REALLOC` tidak | tidak |
+| `REALLOC`/`FREE` | `IR_FREE` ya (melalui `del`); `IR_REALLOC` tidak | `IR_FREE` ya (melalui `del`, tandai `freed`); `IR_REALLOC` tidak |
 | GC mark-sweep | belum (runtime C kecil) | belum (bump heap) |
 | Reactive / promise `await` beropsi loader/timeout + legacy `async expr` | belum | belum |
 | `.rpx` source-to-source renderer untuk `res/view` | tidak | subset; dipanggil eksplisit |
@@ -161,8 +164,8 @@ Class/struct/module lokal di-lower ke IR murni di `rewrite_class.c` /
   (number 0, boolean false, string "", nested struct, array kosong).
   `new T(n)` untuk tipe scalar/struct terdaftar (1–2 argumen) di-lower ke
   `IR_MEM_NEW` di WASM; `sizeof(identifier)` ke `IR_MEM_SIZE`, `del(x)` ke
-  `IR_FREE` (Track A; Track B belum). `sizeof(TypeName)` tetap konstanta
-  saat rewrite.
+  `IR_FREE` (kedua track WASM). `sizeof(TypeName)` tetap konstanta saat
+  rewrite.
 - Module lokal (`import ... from ./file`): file di-parse saat compile,
   body di-inline sekali di scope ber-prefix (nama slot/fungsi internal
   `__mN_*`), export `pub` / `export *` / `export a, b` didukung;
@@ -172,7 +175,7 @@ Class/struct/module lokal di-lower ke IR murni di `rewrite_class.c` /
 
 Belum didukung (ditolak dengan error jelas):
 
-- `IR_REALLOC` (dan `IR_MEM_NEW`/`IR_MEM_SIZE`/`IR_FREE` di Track B)
+- `IR_REALLOC`
 - `new String()`, method built-in non-class (mis. `arr.push`),
   destructuring dengan rest/`const`/`pub`, `yield`, await beropsi
   loader/timeout, legacy `async expr`, module stdlib/policy, atau enum
@@ -185,8 +188,10 @@ Belum didukung (ditolak dengan error jelas):
 - Model nilai: sel 16 byte di linear memory `{tag i32, len i32,
   payload i64}`; tag 0=null, 1=number (i64), 2=boolean (i64 0/1),
   3=string (ptr + panjang), 4=array, 5=object, 6=decimal (bit f64 di
-  payload), 7=closure (`((envPtr << 32) | tableIndex)`). Konversi NUM→f64
-  memakai `f64.convert_i64_s`, DEC→f64 memakai `f64.reinterpret_i64`.
+  payload), 7=closure (`((envPtr << 32) | tableIndex)`), 8=pointer blok
+  memori (`TAG_PTR`, payload alamat header 32 byte di linear memory).
+  Konversi NUM→f64 memakai `f64.convert_i64_s`, DEC→f64 memakai
+  `f64.reinterpret_i64`.
 - Closure: `IR_INTERP` menulis `TAG_FN` dengan payload
   `(envPtr << 32) | tableIndex`; `IR_CALL` dinamis memakai `call_indirect`
   lewat tabel funcref (`table` section) dan tipe user per jumlah argumen.
@@ -199,7 +204,14 @@ Belum didukung (ditolak dengan error jelas):
   store/result bernama menandai present, `IR_UNBIND` kondisional
   membersihkan sel/lock/presence.
 - Heap dinamis: bump heap (`global g_heap`, mulai 256 KiB); memory awal
-  16 halaman (1 MiB), bisa `memory.grow`.
+  16 halaman (1 MiB), bisa `memory.grow`. Blok memori `new T(n)` memakai
+  header 32 byte `{kind@0, elemSize@4, count@8, typeId@12, isView@16,
+  freed@20, data@24}`; `kind` 0=number, 1=decimal, 2=boolean, 3=string,
+  4=struct. Data elemen dialokasikan terpisah dan di-nol-kan. `del`
+  menandai `freed`, `count=0`, `data=0` (belum ada free-list). View
+  `new T(src, n)` menyalin byte sepanjang blok lama/baru yang terkecil
+  dan mewarisi `typeId` bila blok baru tidak menyetelnya; field struct
+  bertipe struct dibaca sebagai view (`H_MEM_VIEW`) dengan `count=1`.
 - Konstanta: sel statis di data segment (mulai offset 1024).
 - Global modul: top-level variable yang direferensikan fungsi lain
   mendapat sel 16 byte di data segment (nol = tag null) dan tidak
@@ -207,7 +219,7 @@ Belum didukung (ditolak dengan error jelas):
   non-entry memakai sel lokal + presence: baca fallback ke sel global
   selama lokal belum present, store selalu ke sel lokal lalu menandai
   present. `__program` menulis langsung ke sel global.
-- Helper (68 fungsi, indeks `gWasmImportBase+0..67`):
+- Helper (91 fungsi, indeks `gWasmImportBase+0..90`):
   - 36 inti+format: `truthy`, `eq` (termasuk equality struktural
     array/object), `cmp`, `alloc`, `text`, `add`, `write`, `die`, `putval`,
     `print`, `sub`, `mul`, `neg`, `not`, `setbool`, `arr_new`, `obj_new`,
@@ -228,6 +240,17 @@ Belum didukung (ditolak dengan error jelas):
     `random`, `timer_set`, `timer_clear`, `queue_microtask`.
   - 2 network (`wasm_runtime_host.c`): `net_fetch` (hasil id request),
     `net_abort` (batalkan request). Total platform+network 13.
+  - 25 helper lain: konversi `toNumber`/`toString` (2), metode
+    string/array `H_STR_*`/`H_ARR_*` (9), error/try-state
+    `err_set`/`err_take` (2), `await`/`promise` (2), audio (3),
+    `dom_checked`/`dom_toggle_class` (2), serta blok memori (5:
+    `mem_new`, `mem_size`, `mem_free`, `field_find`, `mem_view`).
+    Helper memori dan tabel field bervolume 32 byte/entri (field
+    `typeId@0, namePtr@4, nameLen@8, offset@12, kind@16, size@20,
+    fieldTypeId@24, pad@28`) berada di `wasm_runtime_memory.c` dan
+    didaftarkan di function section (`TY_SIX_I32_VOID`,
+    `TY_TWO_I32_VOID`, `TY_ONE_I32_VOID`, `TY_THREE_I32_RET`,
+    `TY_FOUR_I32_VOID`).
 - Tipe tetap module: 13 (`TY_FIXED_COUNT`), termasuk
   `TY_SIX_I32_VOID` untuk helper format `(dst, arg, spec, flags,
   width, prec) -> ()` dan `TY_VOID_RET_F64` untuk `()->f64`
@@ -315,7 +338,7 @@ Belum didukung (ditolak dengan error jelas):
 | `tests/wasm/class.rp` | class: field, construct, this/set/get, method, new, extends/super, `@created` |
 | `tests/wasm/struct.rp` | struct: deklarasi, object literal bertipe, `new T()` default + nested |
 | `tests/wasm/sizeof.rp` | `sizeof(Type)` scalar/struct/nested/`T[]` sebagai konstanta saat rewrite |
-| `tests/wasm/memory.rp` | `new T(n)` scalar/struct, `sizeof(handle)`, index/field, view `new T(src, n)`, `del` (Track A-only) |
+| `tests/wasm/memory.rp` | `new T(n)` scalar/struct, `sizeof(handle)`, index/field, view `new T(src, n)`, `del` (Track A + Track B) |
 | `tests/wasm/module.rp` + `tests/wasm/modules/` | import lokal, alias, nested import, global modul, modul sekali |
 | `tests/wasm/stdlib.rp` | `import math from rupa`, adapter `rupa.math`, diferensial Track A/B |
 | `tests/wasm/try.rp` | `try/catch` untuk fungsi tak dikenal; kedua track, dibandingkan dengan interpreter |
@@ -336,10 +359,11 @@ Belum didukung (ditolak dengan error jelas):
 |---|---|
 | `core/src/prompt/runner.c` | `--target wasm32` memilih `BACKEND_WASM`; `--target wasm32-c` memilih `BACKEND_WASM_C`; target lain ditolak |
 | `codegen/src/backend.c` | dispatch `BackendKind` ke C atau WASM |
-| `wasm_backend_internal.h`, `wasm_emit.c` | kontrak internal, tipe nilai 16 byte `{tag,len,payload}` + encoder WBuf/instruksi, konstanta 68 helper/13 tipe |
+| `wasm_backend_internal.h`, `wasm_emit.c` | kontrak internal, tipe nilai 16 byte `{tag,len,payload}` + encoder WBuf/instruksi, konstanta 91 helper/13 tipe |
 | `Satriafile` (proyek `codegen/`, `cdeps = {bade, core, codegen}`) | Codegen adalah proyek library C sendiri, sejajar `multimedia` (bukan bagian `core`), berisi dispatch + backend C native + backend WASM (`src/wasm/`). Core memanggilnya lewat header global `include/compiler/codegen/`. Dependensi melingkar ditulis sebagai satu grup `cdeps`. Diuji: grup 3 anggota dan grup 9 anggota siklik (keduanya link dan jalan). Urutan anggota memengaruhi link static: dari 6 urutan grup 3 anggota, hanya yang menaruh `core` sebelum `codegen` yang berhasil. Jangan ubah urutan tanpa tes ulang. |
 | `codegen/src/c.c` (`runCC`) | Program hasil codegen ditautkan dengan `libcodegen.a` di dalam `--start-group` bersama `librupa.a`, `libbade.a`, dan `libmultimedia.a`, karena runtime core memanggil backend codegen. Tanpa ini `rupa test codegen` gagal 22/22. |
-| `wasm_runtime_core.c`, `wasm_runtime_format.c`, `wasm_runtime_data.c` | helper runtime inti + format string (`H_FMTSTR/H_FMTINT/H_FMTFLT`) + object/array/member/render; `H_WRITE` global fd |
+| `wasm_runtime_core.c`, `wasm_runtime_format.c`, `wasm_runtime_data.c` | helper runtime inti + format string (`H_FMTSTR/H_FMTINT/H_FMTFLT`) + object/array/member/index/render + `TAG_PTR` index/field; `H_WRITE` global fd |
+| `wasm_runtime_memory.c` | helper blok memori Track B `H_MEM_NEW`/`H_MEM_SIZE`/`H_MEM_FREE`/`H_FIELD_FIND`/`H_MEM_VIEW` (header 32 byte, view, tabel field) |
 | `wasm_runtime_dom.c` | helper DOM dasar + lanjutan (16 helper); node handle integer, handler table heap, konversi teks lewat `H_TEXT` |
 | `wasm_runtime_host.c` | helper platform log/storage/nav/now/random/timer/microtask (11) + network `net_fetch`/`net_abort` (2) |
 | `wasm_frames.c`, `wasm_codegen.c` | frame map + presence binding per nama; probe/unbind loop; `hostBuiltins` (termasuk `netAbort`); deteksi stream `print` via `fnAssignsName`; `IR_STRSLOT_*` |
@@ -428,8 +452,9 @@ atau `wasm-c backend: ...` dan tidak menulis file output.
 - `IR_INTERP` mendukung closure tanpa/dengan capture (`tests/wasm/closure.rp`,
   `tests/wasm/closure_capture.rp`). Class/struct/module lokal di-lower ke
   IR murni (`tests/wasm/class.rp`, `tests/wasm/struct.rp`, `tests/wasm/module.rp`).
-  `sizeof(handle)`/`new T(n)`/`del` didukung Track A (`tests/wasm/memory.rp`),
-  tetapi Track B masih fallback `IR_INTERP` (marker `track-a-only`).
+  `sizeof(handle)`/`new T(n)`/`del` didukung kedua track (`tests/wasm/memory.rp`),
+  termasuk view `new T(src, n)` dan field struct; marker `track-a-only`
+  sudah tidak dipakai di uji memori.
   Fitur di luar subset (await beropsi loader/timeout, legacy `async expr`,
   stdlib module tanpa adapter, namespace/policy, enum `color`/non-literal,
   `new String()` mis. `tests/wasm/unsupported.rp`) dan `IR_REALLOC` tetap
@@ -468,9 +493,8 @@ atau `wasm-c backend: ...` dan tidak menulis file output.
 
 ## Rencana berikutnya
 
-1. Sisa `IR_INTERP`: `new T(n)`/`del` di Track B (paritas `tests/wasm/memory.rp`),
-   `new String()` string slot, enum `color`/non-literal, module
-   stdlib/namespace/policy, destructure dengan rest, await beropsi
+1. Sisa `IR_INTERP`: `new String()` string slot, enum `color`/non-literal,
+   module stdlib/namespace/policy, destructure dengan rest, await beropsi
    loader/timeout, legacy `async expr`.
 2. GC mark-sweep non-moving + `rupa_free`/`rupa_gc` nyata, `IR_REALLOC`.
 3. Reactive/`modules` di WASM, template `.rpx`, event payload, opsi
@@ -505,12 +529,16 @@ baru `tests/wasm/class.rp`, `struct.rp`, `module.rp`; `unsupported.rp` pindah
 ke `sizeof`.
 
 Selesai (30 Des 2026): blok memori `new T(n)` (scalar/struct), `sizeof(handle)`,
-dan `del` didukung Track A WASM lewat opcode `IR_MEM_NEW`/`IR_MEM_SIZE`/
-`IR_FREE` dan runtime blok `T_PTR` (bump + free list, view `new T(src, n)`,
-tabel layout struct di C hasil generate). Lowering hanya aktif untuk target
-WASM (`rewriteWasmStdlibEnabled`); backend C native dan mesin IR tetap memakai
-trampolin `IR_INTERP`. Uji differential baru `tests/wasm/memory.rp` dengan
-marker `wasm: track-a-only`; `tests/wasm/unsupported.rp` pindah ke
+dan `del` didukung Track A dan Track B WASM lewat opcode `IR_MEM_NEW`/
+`IR_MEM_SIZE`/`IR_FREE`. Track A memakai blok `T_PTR` C-style (bump +
+free list, tabel layout struct di C hasil generate); Track B memakai
+nilai `TAG_PTR` dengan header blok 32 byte di linear memory, tabel field
+struct 32 byte/entri di data segment, helper `H_MEM_NEW`/`H_MEM_SIZE`/
+`H_MEM_FREE`/`H_FIELD_FIND`/`H_MEM_VIEW`, serta field struct sebagai
+view. Lowering hanya aktif untuk target WASM (`rewriteWasmStdlibEnabled`);
+backend C native dan mesin IR tetap memakai trampolin `IR_INTERP`. Uji
+differential `tests/wasm/memory.rp` kini berjalan di kedua track tanpa
+marker `wasm: track-a-only`; `tests/wasm/unsupported.rp` memakai
 `new String()` string slot (expect-fail kedua track). `rupa test wasm`
 **31/31 hijau**, `rupa test exec` **58/58**, syntax 75, ast 8, ir 75,
 irexec 75, codegen 28. `tests/wasm/decimal_equality.rp` memastikan
@@ -545,9 +573,9 @@ backend WASM:
 | Fitur | Titik fallback / alasan | Dampak ke WASM | Keputusan |
 |---|---|---|---|
 | `sizeof(Type)` | `rewrite_expr.c` NODE_CALL `sizeof` sebelumnya trampolin; ukuran layout ada di `analyzerStructSizeOf`/`rupaMemorySizeOf`. | Bisa dihitung saat rewrite karena deklarasi struct/class sudah dipindai `buildClassScan`. | **Didukung**: konstanta `IR_CONST`; layout C-style disamakan dengan interpreter, bukan ukuran sel 16 byte WASM. |
-| `sizeof(handle)` | Ukuran blok dibaca dari registry GC native (`gcsize`). | WASM tidak punya objek `VALUE_PTR`/registry GC native; handle diwakili nilai tag. | Didukung Track A (`IR_MEM_SIZE` + tabel layout struct); Track B tetap `IR_INTERP`. |
-| `new T(n)`, `del` | `new` nama tipe + alokasi blok C-style (`gcarray`) dan `del` membebaskan blok; butuh model pointer/ukuran elemen + `IR_REALLOC`/`IR_FREE` nyata di runtime WASM. | Runtime WASM saat ini bump heap tanpa free; pointer belum jadi nilai bahasa yang kompatibel. | Didukung Track A (`IR_MEM_NEW`/`IR_FREE`, runtime blok `T_PTR` + view); Track B belum. |
-| `IR_REALLOC`/`IR_FREE` | `IR_FREE` di-emit dari `del`; `IR_REALLOC` belum di-emit lowering saat ini. | Butuh free-list/allocator blok dan pemeriksaan ownership. | Track A mendukung `IR_FREE`; `IR_REALLOC` masih ditolak. |
+| `sizeof(handle)` | Ukuran blok dibaca dari registry GC native (`gcsize`). | WASM tidak punya registry GC native; handle diwakili nilai tag/pointer blok. | Didukung kedua track (`IR_MEM_SIZE`: Track A membaca `elemSize*count` blok `T_PTR`; Track B `H_MEM_SIZE` membaca header blok `TAG_PTR`). |
+| `new T(n)`, `del` | `new` nama tipe + alokasi blok C-style (`gcarray`) dan `del` membebaskan blok; butuh model pointer/ukuran elemen + `IR_FREE` nyata di runtime WASM. | Runtime WASM Track A/B punya bump heap; Track B belum punya free-list. | Didukung kedua track (`IR_MEM_NEW`/`IR_FREE`, `T_PTR`/`TAG_PTR` + view + field struct). `del` Track A membebaskan data, Track B menandai `freed` dan mengosongkan `data`/`count`. |
+| `IR_REALLOC`/`IR_FREE` | `IR_FREE` di-emit dari `del`; `IR_REALLOC` belum di-emit lowering saat ini. | Butuh free-list/allocator blok dan pemeriksaan ownership. | Kedua track mendukung `IR_FREE`; `IR_REALLOC` masih ditolak. |
 | `try`/`catch` | `rewrite_stmt.c` menghasilkan `IR_TRY_*`; kedua track memakai error-state dan catch handler. | Track A memakai error flag + handler CFG; Track B memakai `g_err` + `H_ERR_SET`/`H_ERR_TAKE`. | Didukung di kedua track; `unsupported.rp` kini memakai `new String()` string slot sebagai expect-fail. |
 | Destructuring, `yield` | Trampolin `IR_INTERP`; binding per-entry/rest dan array generator perlu runtime penuh. | Belum ada lowering IR murni. | Belum. |
 | Async/await, promise | Plain `NODE_AWAIT` -> `IR_AWAIT`; fungsi `: promise`/`async` dibungkus handle di backend. `await` beropsi loader/timeout + legacy `async expr` tetap `IR_INTERP`. | Handle `{status,data,error}` native di kedua track; belum ada coroutine/event loop untuk opsi. | Didukung untuk `: promise`/`async` + plain `await` (`tests/wasm/async_await.rp`); opsi tetap belum. |
@@ -565,7 +593,7 @@ Selesai (19 Des 2026): Track B host ABI DOM + platform
 Current`, `nowMs`, `random`, `timerSet/Clear`, `queueMicrotask`) lewat
 import `rupa_host` kondisional (saat itu 2 import untuk WASI murni, 30
 untuk program host; kini hanya helper yang dipakai, maks 31 `rupa_host` + 2 WASI), `wasm_runtime_host.c`,
-helper 63/tipe 13 (kini 68 helper), bridge
+helper 63/tipe 13 (kini 91 helper), bridge
 `runtime/web/host.js.template` lengkap, uji mock `tests/wasm/host/`
 (`run_host.mjs` 21 call/54 write saat itu; kini 21 call/64 write,
 `run_bridge.mjs` lulus), contoh counter

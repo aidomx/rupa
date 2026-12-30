@@ -61,6 +61,24 @@ void rtInit(RtLayout *rt) {
       rtAppendString(rt, "TypeError: expected array\n", &rt->lenErrArray);
   rt->addrConstErr = rtAppendString(
       rt, "ConstError: cannot reassign const variable\n", &rt->lenConstErr);
+  rt->addrErrCount = rtAppendString(
+      rt, "TypeError: count must be a positive number\n", &rt->lenErrCount);
+  rt->addrErrBounds = rtAppendString(
+      rt, "RangeError: index out of bounds\n", &rt->lenErrBounds);
+  rt->addrErrPointer = rtAppendString(
+      rt, "MemoryError: pointer not owned by GC\n", &rt->lenErrPointer);
+  rt->addrErrIndex = rtAppendString(
+      rt, "TypeError: index must be a number\n", &rt->lenErrIndex);
+  rt->addrErrExpectsNumber = rtAppendString(
+      rt, "TypeError: expects a number\n", &rt->lenErrExpectsNumber);
+  rt->addrErrExpectsBool = rtAppendString(
+      rt, "TypeError: expects a boolean\n", &rt->lenErrExpectsBool);
+  rt->addrErrExpectsStruct = rtAppendString(
+      rt, "TypeError: expects a struct\n", &rt->lenErrExpectsStruct);
+  rt->addrErrUnknownField = rtAppendString(
+      rt, "TypeError: unknown field\n", &rt->lenErrUnknownField);
+  rt->addrErrOutOfMemory = rtAppendString(
+      rt, "MemoryError: out of memory\n", &rt->lenErrOutOfMemory);
   rt->addrStatusSuccess =
       rtAppendString(rt, "SUCCESS", &rt->lenStatusSuccess);
   rt->addrStatusError = rtAppendString(rt, "ERROR", &rt->lenStatusError);
@@ -314,9 +332,158 @@ void buildObjNew(WBuf *b) {
   opLocalGet(b, 0); opLocalGet(b, o); opI64ExtendI32U(b); opStoreI64(b, 8);
 }
 
+/* ==================== blok memori TAG_PTR ==================== */
+
+/* Kondisi di stack; bila benar -> H_DIE(msg) lalu unreachable. */
+static void emitFailIf(WBuf *b, uint32_t addr, uint32_t len) {
+  opIf(b, 0x40);
+  opI32Const(b, (int32_t)addr);
+  opI32Const(b, (int32_t)len);
+  opCall(b, H_DIE);
+  opUnreachable(b);
+  opEnd(b);
+}
+
+/* Blok tidak valid bila 0, freed != 0, atau data == 0. */
+static void emitPtrAlive(WBuf *b, RtLayout *rt, uint32_t block) {
+  opLocalGet(b, block);
+  opI32Eqz(b);
+  emitFailIf(b, rt->addrErrPointer, rt->lenErrPointer);
+  opLocalGet(b, block);
+  opLoadI32(b, 20);
+  emitFailIf(b, rt->addrErrPointer, rt->lenErrPointer);
+  opLocalGet(b, block);
+  opLoadI32(b, 24);
+  opI32Eqz(b);
+  emitFailIf(b, rt->addrErrPointer, rt->lenErrPointer);
+}
+
+static void emitStoreCellHeader(WBuf *b, uint32_t dst, int tag) {
+  opLocalGet(b, dst);
+  opI32Const(b, tag);
+  opStoreI32(b, 0);
+  opLocalGet(b, dst);
+  opI32Const(b, 0);
+  opStoreI32(b, 4);
+}
+
+/* Simpan elemen pointer ke dst dari alamat lokal `p` sesuai kind blok. */
+static void emitPtrReadAt(WBuf *b, RtLayout *rt, uint32_t dst,
+                          uint32_t block, uint32_t p) {
+  /* kind 0 number */
+  opLocalGet(b, block);
+  opLoadI32(b, 0);
+  opI32Const(b, 0);
+  opI32Eq(b);
+  opIf(b, 0x40);
+  emitStoreCellHeader(b, dst, TAG_NUM);
+  opLocalGet(b, dst);
+  opLocalGet(b, p);
+  opLoadI64(b, 0);
+  opStoreI64(b, 8);
+  opReturn(b);
+  opEnd(b);
+  /* kind 1 decimal */
+  opLocalGet(b, block);
+  opLoadI32(b, 0);
+  opI32Const(b, 1);
+  opI32Eq(b);
+  opIf(b, 0x40);
+  emitStoreCellHeader(b, dst, TAG_DEC);
+  opLocalGet(b, dst);
+  opLocalGet(b, p);
+  opLoadI64(b, 0);
+  opStoreI64(b, 8);
+  opReturn(b);
+  opEnd(b);
+  /* kind 2 boolean */
+  opLocalGet(b, block);
+  opLoadI32(b, 0);
+  opI32Const(b, 2);
+  opI32Eq(b);
+  opIf(b, 0x40);
+  emitStoreCellHeader(b, dst, TAG_BOOL);
+  opLocalGet(b, dst);
+  opLocalGet(b, p);
+  opLoad8U(b, 0);
+  opI64ExtendI32U(b);
+  opStoreI64(b, 8);
+  opReturn(b);
+  opEnd(b);
+  /* kind 4 struct -> view */
+  opLocalGet(b, block);
+  opLoadI32(b, 0);
+  opI32Const(b, 4);
+  opI32Eq(b);
+  opIf(b, 0x40);
+  opLocalGet(b, dst);
+  opLocalGet(b, p);
+  opLocalGet(b, block);
+  opLoadI32(b, 12);
+  opLocalGet(b, block);
+  opLoadI32(b, 4);
+  opCall(b, H_MEM_VIEW);
+  opReturn(b);
+  opEnd(b);
+  emitNullCell(b, dst);
+  (void)rt;
+}
+
+/* Validasi val numerik (NUM/DEC); kondisi gagal memanggil emitFailIf. */
+static void emitRequireNumber(WBuf *b, RtLayout *rt, uint32_t val) {
+  opLocalGet(b, val);
+  opLoadI32(b, 0);
+  opI32Const(b, TAG_NUM);
+  opI32Eq(b);
+  opLocalGet(b, val);
+  opLoadI32(b, 0);
+  opI32Const(b, TAG_DEC);
+  opI32Eq(b);
+  opI32Or(b);
+  opI32Eqz(b);
+  emitFailIf(b, rt->addrErrExpectsNumber, rt->lenErrExpectsNumber);
+}
+
+/* Push nilai val (NUM/DEC) sebagai i64 (desimal ditruncate). */
+static void emitNumberToI64(WBuf *b, uint32_t val) {
+  opLocalGet(b, val);
+  opLoadI32(b, 0);
+  opI32Const(b, TAG_DEC);
+  opI32Eq(b);
+  opIf(b, 0x7e);
+  opLocalGet(b, val);
+  opLoadI64(b, 8);
+  opF64ReinterpretI64(b);
+  opI64TruncF64S(b);
+  opElse(b);
+  opLocalGet(b, val);
+  opLoadI64(b, 8);
+  opEnd(b);
+}
+
+/* Push nilai val (NUM/DEC) sebagai bit i64 f64. */
+static void emitNumberToF64Bits(WBuf *b, uint32_t val) {
+  opLocalGet(b, val);
+  opLoadI32(b, 0);
+  opI32Const(b, TAG_DEC);
+  opI32Eq(b);
+  opIf(b, 0x7e);
+  opLocalGet(b, val);
+  opLoadI64(b, 8);
+  opElse(b);
+  opLocalGet(b, val);
+  opLoadI64(b, 8);
+  opF64ConvertI64S(b);
+  opI64ReinterpretF64(b);
+  opEnd(b);
+}
+
 /* H_INDEX_GET: (dst, base, idx)->() */
-void buildIndexGet(WBuf *b) {
+void buildIndexGet(WBuf *b, RtLayout *rt) {
+  /* param 0..2; i32 lokal 3..10; i64 lokal 11 */
   uint32_t baseTag = 3, n = 4, arr = 5, items = 6, addr = 7;
+  uint32_t block = 8, p = 9;
+  uint32_t idx64 = 11;
   opLocalGet(b, 1); opLoadI32(b, 0); opLocalSet(b, baseTag);
   opLocalGet(b, baseTag); opI32Const(b, TAG_ARR); opI32Eq(b);
   opIf(b, 0x40);
@@ -350,13 +517,129 @@ void buildIndexGet(WBuf *b) {
   opReturn(b);
   opEnd(b);
   opEnd(b);
+  /* TAG_PTR: blok memori new T(n) */
+  opLocalGet(b, baseTag); opI32Const(b, TAG_PTR); opI32Eq(b);
+  opIf(b, 0x40);
+  opLocalGet(b, 1); opLoadI64(b, 8); opI32WrapI64(b); opLocalSet(b, block);
+  emitPtrAlive(b, rt, block);
+  opLocalGet(b, 2); opLoadI32(b, 0); opI32Const(b, TAG_NUM); opI32Ne(b);
+  emitFailIf(b, rt->addrErrIndex, rt->lenErrIndex);
+  opLocalGet(b, 2); opLoadI64(b, 8); opLocalSet(b, idx64);
+  opLocalGet(b, idx64); opI64Const(b, 0); opI64LtS(b);
+  emitFailIf(b, rt->addrErrBounds, rt->lenErrBounds);
+  opLocalGet(b, idx64);
+  opLocalGet(b, block); opLoadI32(b, 8); opI64ExtendI32U(b);
+  opI64GeS(b);
+  emitFailIf(b, rt->addrErrBounds, rt->lenErrBounds);
+  opLocalGet(b, block); opLoadI32(b, 24);
+  opLocalGet(b, idx64); opI32WrapI64(b);
+  opLocalGet(b, block); opLoadI32(b, 4);
+  opI32Mul(b);
+  opI32Add(b);
+  opLocalSet(b, p);
+  emitPtrReadAt(b, rt, 0, block, p);
+  opReturn(b);
+  opEnd(b);
   emitNullCell(b, 0);
 }
 
+/* Tulis elemen pointer pada alamat p sesuai kind blok; srcBlock/srcData/
+ * len/i lokal scratch. */
+static void emitPtrWriteAt(WBuf *b, RtLayout *rt, uint32_t block,
+                           uint32_t p, uint32_t val, uint32_t srcBlock,
+                           uint32_t srcData, uint32_t len, uint32_t i) {
+  /* kind 0 number */
+  opLocalGet(b, block);
+  opLoadI32(b, 0);
+  opI32Const(b, 0);
+  opI32Eq(b);
+  opIf(b, 0x40);
+  emitRequireNumber(b, rt, val);
+  opLocalGet(b, p);
+  emitNumberToI64(b, val);
+  opStoreI64(b, 0);
+  opReturn(b);
+  opEnd(b);
+  /* kind 1 decimal */
+  opLocalGet(b, block);
+  opLoadI32(b, 0);
+  opI32Const(b, 1);
+  opI32Eq(b);
+  opIf(b, 0x40);
+  emitRequireNumber(b, rt, val);
+  opLocalGet(b, p);
+  emitNumberToF64Bits(b, val);
+  opStoreI64(b, 0);
+  opReturn(b);
+  opEnd(b);
+  /* kind 2 boolean */
+  opLocalGet(b, block);
+  opLoadI32(b, 0);
+  opI32Const(b, 2);
+  opI32Eq(b);
+  opIf(b, 0x40);
+  opLocalGet(b, val);
+  opLoadI32(b, 0);
+  opI32Const(b, TAG_BOOL);
+  opI32Ne(b);
+  emitFailIf(b, rt->addrErrExpectsBool, rt->lenErrExpectsBool);
+  opLocalGet(b, p);
+  opLocalGet(b, val);
+  opLoadI64(b, 8);
+  opI32WrapI64(b);
+  opStore8(b, 0);
+  opReturn(b);
+  opEnd(b);
+  /* kind 4 struct */
+  opLocalGet(b, block);
+  opLoadI32(b, 0);
+  opI32Const(b, 4);
+  opI32Eq(b);
+  opIf(b, 0x40);
+  opLocalGet(b, val);
+  opLoadI32(b, 0);
+  opI32Const(b, TAG_PTR);
+  opI32Ne(b);
+  emitFailIf(b, rt->addrErrExpectsStruct, rt->lenErrExpectsStruct);
+  opLocalGet(b, val);
+  opLoadI64(b, 8);
+  opI32WrapI64(b);
+  opLocalSet(b, srcBlock);
+  opLocalGet(b, srcBlock);
+  opI32Eqz(b);
+  emitFailIf(b, rt->addrErrExpectsStruct, rt->lenErrExpectsStruct);
+  opLocalGet(b, srcBlock);
+  opLoadI32(b, 20);
+  emitFailIf(b, rt->addrErrExpectsStruct, rt->lenErrExpectsStruct);
+  opLocalGet(b, srcBlock);
+  opLoadI32(b, 24);
+  opI32Eqz(b);
+  emitFailIf(b, rt->addrErrExpectsStruct, rt->lenErrExpectsStruct);
+  opLocalGet(b, srcBlock);
+  opLoadI32(b, 12);
+  opLocalGet(b, block);
+  opLoadI32(b, 12);
+  opI32Ne(b);
+  emitFailIf(b, rt->addrErrExpectsStruct, rt->lenErrExpectsStruct);
+  opLocalGet(b, srcBlock);
+  opLoadI32(b, 24);
+  opLocalSet(b, srcData);
+  opLocalGet(b, block);
+  opLoadI32(b, 4);
+  opLocalSet(b, len);
+  emitByteCopy(b, p, srcData, len, i);
+  opReturn(b);
+  opEnd(b);
+  opReturn(b);
+}
+
 /* H_INDEX_SET: (base, idx, val)->() */
-void buildIndexSet(WBuf *b) {
+void buildIndexSet(WBuf *b, RtLayout *rt) {
+  /* param 0..2; i32 lokal 3..17; i64 lokal 18 */
   uint32_t baseTag = 3, n = 4, arr = 5, len = 6, cap = 7, items = 8,
            newcap = 9, newitems = 10, i = 11;
+  uint32_t block = 12, p = 13, srcBlock = 14, srcData = 15;
+  uint32_t idx64 = 18;
   opLocalGet(b, 0); opLoadI32(b, 0); opLocalSet(b, baseTag);
   opLocalGet(b, baseTag); opI32Const(b, TAG_ARR); opI32Eq(b);
   opLocalGet(b, 1); opLoadI32(b, 0); opI32Const(b, TAG_NUM); opI32Eq(b);
@@ -412,6 +695,29 @@ void buildIndexSet(WBuf *b) {
   opEnd(b);
   opEnd(b);
   opEnd(b);
+  /* TAG_PTR */
+  opLocalGet(b, baseTag); opI32Const(b, TAG_PTR); opI32Eq(b);
+  opIf(b, 0x40);
+  opLocalGet(b, 0); opLoadI64(b, 8); opI32WrapI64(b); opLocalSet(b, block);
+  emitPtrAlive(b, rt, block);
+  opLocalGet(b, 1); opLoadI32(b, 0); opI32Const(b, TAG_NUM); opI32Ne(b);
+  emitFailIf(b, rt->addrErrIndex, rt->lenErrIndex);
+  opLocalGet(b, 1); opLoadI64(b, 8); opLocalSet(b, idx64);
+  opLocalGet(b, idx64); opI64Const(b, 0); opI64LtS(b);
+  emitFailIf(b, rt->addrErrBounds, rt->lenErrBounds);
+  opLocalGet(b, idx64);
+  opLocalGet(b, block); opLoadI32(b, 8); opI64ExtendI32U(b);
+  opI64GeS(b);
+  emitFailIf(b, rt->addrErrBounds, rt->lenErrBounds);
+  opLocalGet(b, block); opLoadI32(b, 24);
+  opLocalGet(b, idx64); opI32WrapI64(b);
+  opLocalGet(b, block); opLoadI32(b, 4);
+  opI32Mul(b);
+  opI32Add(b);
+  opLocalSet(b, p);
+  emitPtrWriteAt(b, rt, block, p, 2, srcBlock, srcData, len, i);
+  opReturn(b);
+  opEnd(b);
   opLocalGet(b, baseTag); opI32Const(b, TAG_OBJ); opI32Eq(b);
   opLocalGet(b, 1); opLoadI32(b, 0); opI32Const(b, TAG_STR); opI32Eq(b);
   opI32And(b);
@@ -426,7 +732,7 @@ void buildIndexSet(WBuf *b) {
 
 /* H_MEMBER_GET: (dst, base, keyPtr, keyLen)->() */
 void buildMemberGet(WBuf *b, RtLayout *rt) {
-  uint32_t baseTag = 4, arr = 5;
+  uint32_t baseTag = 4, arr = 5, block = 6, entry = 7, p = 8, kind = 9;
   opLocalGet(b, 1); opLoadI32(b, 0); opLocalSet(b, baseTag);
   opLocalGet(b, baseTag); opI32Const(b, TAG_OBJ); opI32Eq(b);
   opIf(b, 0x40);
@@ -434,6 +740,66 @@ void buildMemberGet(WBuf *b, RtLayout *rt) {
   opLocalGet(b, 1); opLoadI64(b, 8); opI32WrapI64(b);
   opLocalGet(b, 2); opLocalGet(b, 3);
   opCall(b, H_OBJ_GET);
+  opReturn(b);
+  opEnd(b);
+  /* TAG_PTR: field struct pada blok kind 4. */
+  opLocalGet(b, baseTag); opI32Const(b, TAG_PTR); opI32Eq(b);
+  opIf(b, 0x40);
+  opLocalGet(b, 1); opLoadI64(b, 8); opI32WrapI64(b); opLocalSet(b, block);
+  emitPtrAlive(b, rt, block);
+  opLocalGet(b, block); opLoadI32(b, 0); opI32Const(b, 4); opI32Ne(b);
+  opIf(b, 0x40);
+  emitNullCell(b, 0);
+  opReturn(b);
+  opEnd(b);
+  opLocalGet(b, block); opLoadI32(b, 12);
+  opLocalGet(b, 2); opLocalGet(b, 3);
+  opCall(b, H_FIELD_FIND);
+  opLocalTee(b, entry);
+  opI32Eqz(b);
+  emitFailIf(b, rt->addrErrUnknownField, rt->lenErrUnknownField);
+  opLocalGet(b, block); opLoadI32(b, 24);
+  opLocalGet(b, entry); opLoadI32(b, 12);
+  opI32Add(b);
+  opLocalSet(b, p);
+  opLocalGet(b, entry); opLoadI32(b, 16); opLocalSet(b, kind);
+  /* kind 0: number */
+  opLocalGet(b, kind); opI32Const(b, 0); opI32Eq(b);
+  opIf(b, 0x40);
+  opLocalGet(b, 0); opI32Const(b, TAG_NUM); opStoreI32(b, 0);
+  opLocalGet(b, 0); opI32Const(b, 0); opStoreI32(b, 4);
+  opLocalGet(b, 0); opLocalGet(b, p); opLoadI64(b, 0); opStoreI64(b, 8);
+  opReturn(b);
+  opEnd(b);
+  /* kind 1: decimal */
+  opLocalGet(b, kind); opI32Const(b, 1); opI32Eq(b);
+  opIf(b, 0x40);
+  opLocalGet(b, 0); opI32Const(b, TAG_DEC); opStoreI32(b, 0);
+  opLocalGet(b, 0); opI32Const(b, 0); opStoreI32(b, 4);
+  opLocalGet(b, 0); opLocalGet(b, p); opLoadI64(b, 0); opStoreI64(b, 8);
+  opReturn(b);
+  opEnd(b);
+  /* kind 2: boolean */
+  opLocalGet(b, kind); opI32Const(b, 2); opI32Eq(b);
+  opIf(b, 0x40);
+  opLocalGet(b, 0); opI32Const(b, TAG_BOOL); opStoreI32(b, 0);
+  opLocalGet(b, 0); opI32Const(b, 0); opStoreI32(b, 4);
+  opLocalGet(b, 0);
+  opLocalGet(b, p); opLoad8U(b, 0); opI64ExtendI32U(b);
+  opStoreI64(b, 8);
+  opReturn(b);
+  opEnd(b);
+  /* kind 4: struct -> view */
+  opLocalGet(b, kind); opI32Const(b, 4); opI32Eq(b);
+  opIf(b, 0x40);
+  opLocalGet(b, 0);
+  opLocalGet(b, p);
+  opLocalGet(b, entry); opLoadI32(b, 24);
+  opLocalGet(b, entry); opLoadI32(b, 20);
+  opCall(b, H_MEM_VIEW);
+  opReturn(b);
+  opEnd(b);
+  emitNullCell(b, 0);
   opReturn(b);
   opEnd(b);
   opLocalGet(b, baseTag); opI32Const(b, TAG_ARR); opI32Eq(b);
@@ -456,12 +822,86 @@ void buildMemberGet(WBuf *b, RtLayout *rt) {
 }
 
 /* H_MEMBER_SET: (base, keyPtr, keyLen, val)->() */
-void buildMemberSet(WBuf *b) {
-  opLocalGet(b, 0); opLoadI32(b, 0); opI32Const(b, TAG_OBJ); opI32Eq(b);
+void buildMemberSet(WBuf *b, RtLayout *rt) {
+  uint32_t baseTag = 4, block = 5, entry = 6, p = 7, kind = 8,
+           srcBlock = 9, srcData = 10, len = 11, i = 12;
+  opLocalGet(b, 0); opLoadI32(b, 0); opLocalSet(b, baseTag);
+  opLocalGet(b, baseTag); opI32Const(b, TAG_OBJ); opI32Eq(b);
   opIf(b, 0x40);
   opLocalGet(b, 0); opLoadI64(b, 8); opI32WrapI64(b);
   opLocalGet(b, 1); opLocalGet(b, 2); opLocalGet(b, 3);
   opCall(b, H_OBJ_SET);
+  opReturn(b);
+  opEnd(b);
+  opLocalGet(b, baseTag); opI32Const(b, TAG_PTR); opI32Eq(b);
+  opIf(b, 0x40);
+  opLocalGet(b, 0); opLoadI64(b, 8); opI32WrapI64(b); opLocalSet(b, block);
+  emitPtrAlive(b, rt, block);
+  opLocalGet(b, block); opLoadI32(b, 0); opI32Const(b, 4); opI32Ne(b);
+  opIf(b, 0x40);
+  opReturn(b);
+  opEnd(b);
+  opLocalGet(b, block); opLoadI32(b, 12);
+  opLocalGet(b, 1); opLocalGet(b, 2);
+  opCall(b, H_FIELD_FIND);
+  opLocalTee(b, entry);
+  opI32Eqz(b);
+  emitFailIf(b, rt->addrErrUnknownField, rt->lenErrUnknownField);
+  opLocalGet(b, block); opLoadI32(b, 24);
+  opLocalGet(b, entry); opLoadI32(b, 12);
+  opI32Add(b);
+  opLocalSet(b, p);
+  opLocalGet(b, entry); opLoadI32(b, 16); opLocalSet(b, kind);
+  /* kind 0: number */
+  opLocalGet(b, kind); opI32Const(b, 0); opI32Eq(b);
+  opIf(b, 0x40);
+  emitRequireNumber(b, rt, 3);
+  opLocalGet(b, p);
+  emitNumberToI64(b, 3);
+  opStoreI64(b, 0);
+  opReturn(b);
+  opEnd(b);
+  /* kind 1: decimal */
+  opLocalGet(b, kind); opI32Const(b, 1); opI32Eq(b);
+  opIf(b, 0x40);
+  emitRequireNumber(b, rt, 3);
+  opLocalGet(b, p);
+  emitNumberToF64Bits(b, 3);
+  opStoreI64(b, 0);
+  opReturn(b);
+  opEnd(b);
+  /* kind 2: boolean */
+  opLocalGet(b, kind); opI32Const(b, 2); opI32Eq(b);
+  opIf(b, 0x40);
+  opLocalGet(b, 3); opLoadI32(b, 0); opI32Const(b, TAG_BOOL); opI32Ne(b);
+  emitFailIf(b, rt->addrErrExpectsBool, rt->lenErrExpectsBool);
+  opLocalGet(b, p);
+  opLocalGet(b, 3); opLoadI64(b, 8); opI32WrapI64(b);
+  opStore8(b, 0);
+  opReturn(b);
+  opEnd(b);
+  /* kind 4: struct */
+  opLocalGet(b, kind); opI32Const(b, 4); opI32Eq(b);
+  opIf(b, 0x40);
+  opLocalGet(b, 3); opLoadI32(b, 0); opI32Const(b, TAG_PTR); opI32Ne(b);
+  emitFailIf(b, rt->addrErrExpectsStruct, rt->lenErrExpectsStruct);
+  opLocalGet(b, 3); opLoadI64(b, 8); opI32WrapI64(b); opLocalSet(b, srcBlock);
+  opLocalGet(b, srcBlock); opI32Eqz(b);
+  emitFailIf(b, rt->addrErrExpectsStruct, rt->lenErrExpectsStruct);
+  opLocalGet(b, srcBlock); opLoadI32(b, 20);
+  emitFailIf(b, rt->addrErrExpectsStruct, rt->lenErrExpectsStruct);
+  opLocalGet(b, srcBlock); opLoadI32(b, 24); opI32Eqz(b);
+  emitFailIf(b, rt->addrErrExpectsStruct, rt->lenErrExpectsStruct);
+  opLocalGet(b, srcBlock); opLoadI32(b, 12);
+  opLocalGet(b, entry); opLoadI32(b, 24);
+  opI32Ne(b);
+  emitFailIf(b, rt->addrErrExpectsStruct, rt->lenErrExpectsStruct);
+  opLocalGet(b, srcBlock); opLoadI32(b, 24); opLocalSet(b, srcData);
+  opLocalGet(b, entry); opLoadI32(b, 20); opLocalSet(b, len);
+  emitByteCopy(b, p, srcData, len, i);
+  opReturn(b);
+  opEnd(b);
+  opReturn(b);
   opEnd(b);
 }
 

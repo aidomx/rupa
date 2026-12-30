@@ -12,6 +12,9 @@ Rupa adalah bahasa pemrograman _general-purpose_ yang dapat digunakan untuk berb
 
 Panduan ini akan membawamu dari nol sampai menjalankan program Rupa pertamamu — install `satria`, build dari source, sampai menulis kode. Butuh referensi lengkap? Kunjungi **[dokumentasi resmi Rupa](https://aidomx.github.io/rupa/)**.
 
+### Catatan
+Panduan masih ditulis dalam bahasa `Indonesia`, dukungan untuk bahasa lain akan menyusul.
+
 ---
 
 ## Install satria

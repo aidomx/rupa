@@ -14,16 +14,21 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `lstat()` sehingga symlink tidak pernah diikuti keluar `~/.rupa`. `rupa
   cache` tidak mem-bootstrap arsip lebih dulu, jadi status/clean melihat cache
   apa adanya.
-- **Blok memori `new T(n)` di backend WASM Track A (`--target wasm32-c`)** —
+- **Blok memori `new T(n)` di backend WASM Track A dan Track B** —
   `new T(n)` untuk tipe scalar/struct terdaftar (1–2 argumen, termasuk view
-  `new T(src, n)`), `sizeof(handle)`, dan `del(x)` kini di-lower ke opcode IR
-  `IR_MEM_NEW`/`IR_MEM_SIZE`/`IR_FREE` dan berjalan di runtime Track A (blok
-  bertipe `T_PTR`, bump + free list, tabel layout struct di C hasil generate).
-  Lowering hanya aktif untuk target WASM; backend C native dan mesin IR tetap
-  memakai trampolin `IR_INTERP`. Track B (`--target wasm32`) masih menolak
-  opcode ini. Uji differential baru `tests/wasm/memory.rp` (marker
-  `wasm: track-a-only`); `tests/wasm/unsupported.rp` sekarang memakai
-  `new String()` string slot sebagai expect-fail kedua track.
+  `new T(src, n)`), `sizeof(handle)`, index/field struct, dan `del(x)` kini
+  di-lower ke opcode IR `IR_MEM_NEW`/`IR_MEM_SIZE`/`IR_FREE` dan berjalan di
+  kedua track WASM. Track A (`--target wasm32-c`) memakai blok `T_PTR`
+  C-style (bump + free list, tabel layout struct di C hasil generate);
+  Track B (`--target wasm32`) memakai nilai `TAG_PTR` dengan header blok 32
+  byte di linear memory, tabel field struct 32 byte/entri di data segment,
+  view `new T(src, n)`, field struct sebagai view, dan helper `H_MEM_NEW`/
+  `H_MEM_SIZE`/`H_MEM_FREE`/`H_FIELD_FIND`/`H_MEM_VIEW` (`del` menandai
+  `freed`/`count=0`/`data=0`; free-list belum). Lowering hanya aktif untuk
+  target WASM; backend C native dan mesin IR tetap memakai trampolin
+  `IR_INTERP`. `tests/wasm/memory.rp` sekarang berjalan diferensial di kedua
+  track tanpa marker `wasm: track-a-only`; `tests/wasm/unsupported.rp`
+  memakai `new String()` string slot sebagai expect-fail kedua track.
 - **Perbaikan `push` array di interpreter** — `push` tidak lagi
   `gcrealloc` buffer bersama; slot kosong cadangan ditandai sentinel sehingga
   alias array tidak ikut rusak/segfault.

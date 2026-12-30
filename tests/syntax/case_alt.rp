@@ -1,0 +1,12 @@
+// case dengan alternatif `p1 | p2`: satu body untuk beberapa pola.
+cond = "A"
+case cond {
+  "a" | "A": print(true)
+  "b": print(false)
+  default: print("other")
+}
+n = 2
+case n {
+  1 | 2 | 3: print("small")
+  default: print("big")
+}

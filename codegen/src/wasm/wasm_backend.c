@@ -224,8 +224,42 @@ static bool emitWholeModule(Cg *cg, CgErr *err, const char *sourcePath) {
       }
     }
   }
+  /* Tabel field struct runtime: satu entri 32 byte per field. Nama field
+   * ditambahkan ke data runtime lebih dulu, lalu tabel ditempatkan setelah
+   * string runtime dan sebelum sel konstanta. */
+  uint32_t totalFields = 0;
+  for (int s = 0; s < ir->structCount; s++)
+    totalFields += (uint32_t)ir->structs[s].fieldCount;
+  uint32_t *fNameAddr = NULL, *fNameLen = NULL;
+  if (totalFields) {
+    fNameAddr = calloc(totalFields, sizeof(uint32_t));
+    fNameLen = calloc(totalFields, sizeof(uint32_t));
+    if (!fNameAddr || !fNameLen) {
+      free(fNameAddr);
+      free(fNameLen);
+      cgErrSet(err, "wasm backend: kehabisan memori");
+      return false;
+    }
+    uint32_t fi = 0;
+    for (int s = 0; s < ir->structCount; s++) {
+      IRStructInfo *si = &ir->structs[s];
+      for (int f = 0; f < si->fieldCount; f++, fi++) {
+        const char *fn = si->fields[f].name ? si->fields[f].name : "";
+        fNameAddr[fi] = rtAppendString(&cg->rt, fn, &fNameLen[fi]);
+      }
+    }
+  }
   uint32_t cursor = RUNTIME_BASE + (uint32_t)cg->rt.buffer.len;
   cursor = (cursor + 7u) & ~7u;
+  if (totalFields) {
+    cg->structTableAddr = cursor;
+    cg->structTableCount = totalFields;
+    cursor += totalFields * 32u;
+    cursor = (cursor + 7u) & ~7u;
+  } else {
+    cg->structTableAddr = 0;
+    cg->structTableCount = 0;
+  }
   cg->staticBase = cursor;
   for (size_t i = 0; i < cg->consts.count; i++) {
     cg->consts.items[i].cell = cursor;
@@ -253,6 +287,35 @@ static bool emitWholeModule(Cg *cg, CgErr *err, const char *sourcePath) {
   }
   if (cg->rt.buffer.len)
     memcpy(data, cg->rt.buffer.data, cg->rt.buffer.len);
+  if (totalFields) {
+    uint32_t fi = 0;
+    for (int s = 0; s < ir->structCount; s++) {
+      IRStructInfo *si = &ir->structs[s];
+      for (int f = 0; f < si->fieldCount; f++, fi++) {
+        IRStructField *fld = &si->fields[f];
+        unsigned char *e = data + (cg->structTableAddr - RUNTIME_BASE) +
+                           (size_t)fi * 32u;
+        int32_t v0 = si->typeId;
+        int32_t v1 = (int32_t)fNameAddr[fi];
+        int32_t v2 = (int32_t)fNameLen[fi];
+        int32_t v3 = fld->offset;
+        int32_t v4 = fld->kind;
+        int32_t v5 = fld->size;
+        int32_t v6 = fld->typeId;
+        int32_t v7 = 0;
+        memcpy(e + 0, &v0, 4);
+        memcpy(e + 4, &v1, 4);
+        memcpy(e + 8, &v2, 4);
+        memcpy(e + 12, &v3, 4);
+        memcpy(e + 16, &v4, 4);
+        memcpy(e + 20, &v5, 4);
+        memcpy(e + 24, &v6, 4);
+        memcpy(e + 28, &v7, 4);
+      }
+    }
+  }
+  free(fNameAddr);
+  free(fNameLen);
   for (size_t i = 0; i < cg->consts.count; i++) {
     Const *c = &cg->consts.items[i];
     uint32_t off = c->cell - RUNTIME_BASE;
@@ -404,20 +467,20 @@ static bool emitWholeModule(Cg *cg, CgErr *err, const char *sourcePath) {
     addCodeBody(&code, &b, 3, 0); wbFree(&b);
   }
   {
-    WBuf b; wbInit(&b); buildIndexGet(&b);
-    addCodeBody(&code, &b, 5, 0); wbFree(&b);
+    WBuf b; wbInit(&b); buildIndexGet(&b, &cg->rt);
+    addCodeBodyF(&code, &b, 8, 1, 0); wbFree(&b);
   }
   {
-    WBuf b; wbInit(&b); buildIndexSet(&b);
-    addCodeBody(&code, &b, 9, 0); wbFree(&b);
+    WBuf b; wbInit(&b); buildIndexSet(&b, &cg->rt);
+    addCodeBodyF(&code, &b, 15, 1, 0); wbFree(&b);
   }
   {
     WBuf b; wbInit(&b); buildMemberGet(&b, &cg->rt);
-    addCodeBody(&code, &b, 2, 0); wbFree(&b);
+    addCodeBody(&code, &b, 6, 0); wbFree(&b);
   }
   {
-    WBuf b; wbInit(&b); buildMemberSet(&b);
-    addCodeBody(&code, &b, 0, 0); wbFree(&b);
+    WBuf b; wbInit(&b); buildMemberSet(&b, &cg->rt);
+    addCodeBody(&code, &b, 9, 0); wbFree(&b);
   }
   {
     WBuf b; wbInit(&b); buildRender(&b, &cg->rt);
@@ -701,6 +764,28 @@ static bool emitWholeModule(Cg *cg, CgErr *err, const char *sourcePath) {
   {
     WBuf b; wbInit(&b);
     if (WASM_HOST_USED(IMP_DOM_TOGGLE_CLASS)) buildDomToggleClass(&b); else opUnreachable(&b);
+    addCodeBody(&code, &b, 1, 0); wbFree(&b);
+  }
+  /* Helper blok memori Track B (urutan sama dengan macro H_MEM_*). */
+  {
+    WBuf b; wbInit(&b); buildMemNew(&b, &cg->rt);
+    addCodeBody(&code, &b, 9, 0); wbFree(&b);
+  }
+  {
+    WBuf b; wbInit(&b); buildMemSize(&b);
+    addCodeBody(&code, &b, 1, 0); wbFree(&b);
+  }
+  {
+    WBuf b; wbInit(&b); buildMemFree(&b);
+    addCodeBody(&code, &b, 1, 0); wbFree(&b);
+  }
+  {
+    WBuf b; wbInit(&b);
+    buildFieldFind(&b, cg->structTableAddr, cg->structTableCount);
+    addCodeBody(&code, &b, 2, 0); wbFree(&b);
+  }
+  {
+    WBuf b; wbInit(&b); buildMemView(&b);
     addCodeBody(&code, &b, 1, 0); wbFree(&b);
   }
 
@@ -1039,6 +1124,11 @@ static bool emitWholeModule(Cg *cg, CgErr *err, const char *sourcePath) {
     wbU32(&s, TY_ONE_I32_VOID);  /* audio_stop_loop: (dst) */
     wbU32(&s, TY_TWO_I32_VOID);  /* dom_checked: (dst, node) */
     wbU32(&s, TY_FOUR_I32_VOID); /* dom_toggle_class: (dst,node,name,on) */
+    wbU32(&s, TY_SIX_I32_VOID);  /* mem_new */
+    wbU32(&s, TY_TWO_I32_VOID);  /* mem_size */
+    wbU32(&s, TY_ONE_I32_VOID);  /* mem_free */
+    wbU32(&s, TY_THREE_I32_RET); /* field_find */
+    wbU32(&s, TY_FOUR_I32_VOID); /* mem_view */
     fidx = 0;
     for (IRFunction *f = ir->first_function; f; f = f->next, fidx++)
       wbU32(&s, userTypes[(uint32_t)f->param_count]);

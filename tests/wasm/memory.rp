@@ -1,6 +1,5 @@
-// wasm: track-a-only
 // Blok memori new T(n): alokasi bertipe, index, field struct, sizeof(handle),
-// dan del. Track B belum mendukung (lihat maps/wasm-backend.md).
+// dan del (Track A dan Track B).
 
 Mixed {
   tag: boolean

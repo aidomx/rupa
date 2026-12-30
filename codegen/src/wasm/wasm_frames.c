@@ -201,6 +201,13 @@ void collectFrameFunc(FrameMap *m, IRFunction *fn, bool *ok) {
       case IR_ALLOC:
         collectFrameValue(m, i->data.alloc.count, ok);
         break;
+      case IR_REALLOC:
+        collectFrameValue(m, i->data.realloc.pointer, ok);
+        collectFrameValue(m, i->data.realloc.size, ok);
+        break;
+      case IR_FREE:
+        collectFrameValue(m, i->data.free.pointer, ok);
+        break;
       case IR_MEM_NEW:
         collectFrameValue(m, i->data.mem_new.count, ok);
         collectFrameValue(m, i->data.mem_new.src, ok);
@@ -284,6 +291,13 @@ void collectConstsFunc(ConstList *cl, IRFunction *fn) {
         break;
       case IR_ALLOC:
         collectConstsValue(cl, i->data.alloc.count);
+        break;
+      case IR_REALLOC:
+        collectConstsValue(cl, i->data.realloc.pointer);
+        collectConstsValue(cl, i->data.realloc.size);
+        break;
+      case IR_FREE:
+        collectConstsValue(cl, i->data.free.pointer);
         break;
       case IR_MEM_NEW:
         collectConstsValue(cl, i->data.mem_new.count);

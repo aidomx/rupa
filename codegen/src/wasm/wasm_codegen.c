@@ -1103,7 +1103,7 @@ void emitFunction(Cg *cg, IRFunction *fn, uint32_t fnIdx, bool isEntry,
       case IR_CHECK: {
         const char *tn = i->data.check.type ? i->data.check.type : "";
         uint32_t expected = 0, msgAddr = 0, msgLen = 0;
-        bool isNumber = false;
+        bool isNumber = false, isObject = false;
         if (!strcmp(tn, "number")) {
           isNumber = true;
           expected = TAG_NUM; msgAddr = cg->rt.addrErrNumber;
@@ -1118,6 +1118,7 @@ void emitFunction(Cg *cg, IRFunction *fn, uint32_t fnIdx, bool isEntry,
           expected = TAG_STR; msgAddr = cg->rt.addrErrString;
           msgLen = cg->rt.lenErrString;
         } else if (!strcmp(tn, "object")) {
+          isObject = true;
           expected = TAG_OBJ; msgAddr = cg->rt.addrErrString;
           msgLen = cg->rt.lenErrString;
         } else if (!strcmp(tn, "null")) {
@@ -1146,6 +1147,16 @@ void emitFunction(Cg *cg, IRFunction *fn, uint32_t fnIdx, bool isEntry,
           emitValPtr(cg, &b, &fm, baseLocal, i->data.check.value, err, fnName);
           opLoadI32(&b, 0);
           opI32Const(&b, TAG_DEC);
+          opI32Eq(&b);
+          opI32Or(&b);
+        } else if (isObject) {
+          emitValPtr(cg, &b, &fm, baseLocal, i->data.check.value, err, fnName);
+          opLoadI32(&b, 0);
+          opI32Const(&b, TAG_OBJ);
+          opI32Eq(&b);
+          emitValPtr(cg, &b, &fm, baseLocal, i->data.check.value, err, fnName);
+          opLoadI32(&b, 0);
+          opI32Const(&b, TAG_PTR);
           opI32Eq(&b);
           opI32Or(&b);
         } else {
@@ -1420,6 +1431,43 @@ void emitFunction(Cg *cg, IRFunction *fn, uint32_t fnIdx, bool isEntry,
         emitPresenceMark(&b, &fm, baseLocal, i->result);
         break;
       }
+      case IR_MEM_NEW: {
+        if (i->result)
+          emitDstPtr(cg, &b, &fm, baseLocal, i->result, err, fnName);
+        else
+          opI32Const(&b, SCRATCH_DISCARD);
+        opI32Const(&b, i->data.mem_new.elemKind);
+        opI32Const(&b, i->data.mem_new.elemSize);
+        opI32Const(&b, i->data.mem_new.typeId);
+        if (i->data.mem_new.count)
+          emitValPtr(cg, &b, &fm, baseLocal, i->data.mem_new.count, err,
+                     fnName);
+        else
+          opI32Const(&b, 0);
+        if (i->data.mem_new.src)
+          emitValPtr(cg, &b, &fm, baseLocal, i->data.mem_new.src, err, fnName);
+        else
+          opI32Const(&b, 0);
+        opCall(&b, H_MEM_NEW);
+        emitPresenceMark(&b, &fm, baseLocal, i->result);
+        break;
+      }
+      case IR_MEM_SIZE: {
+        if (i->result)
+          emitDstPtr(cg, &b, &fm, baseLocal, i->result, err, fnName);
+        else
+          opI32Const(&b, SCRATCH_DISCARD);
+        emitValPtr(cg, &b, &fm, baseLocal, i->data.mem_size.pointer, err,
+                   fnName);
+        opCall(&b, H_MEM_SIZE);
+        emitPresenceMark(&b, &fm, baseLocal, i->result);
+        break;
+      }
+      case IR_FREE: {
+        emitValPtr(cg, &b, &fm, baseLocal, i->data.free.pointer, err, fnName);
+        opCall(&b, H_MEM_FREE);
+        break;
+      }
       case IR_MEMBER_GET: {
         RtKey *k = rtFindKey(&cg->rt, i->data.member_get.member);
         if (!k) {
@@ -1597,7 +1645,7 @@ void emitFunction(Cg *cg, IRFunction *fn, uint32_t fnIdx, bool isEntry,
           cgErrSet(err,
                    "wasm backend: opcode 'interp' di fungsi '%s' belum didukung "
                    "(di luar subset IR murni: await beropsi loader/timeout, "
-                   "legacy async expr, new String()/string-slot, new T(n) (Track B), stdlib non-host, "
+                   "legacy async expr, new String()/string-slot, stdlib non-host, "
                    "destructure dengan rest/const/pub)",
                    fnName);
           break;
@@ -1647,7 +1695,7 @@ void emitFunction(Cg *cg, IRFunction *fn, uint32_t fnIdx, bool isEntry,
       case IR_TRY_CATCH:
         emitTryCatchBind(&b, cg, &fm, baseLocal, i->data.try_catch.name, err, fnName);
         break;
-      case IR_REALLOC: case IR_FREE:
+      case IR_REALLOC:
         cgErrSet(err,
                  "wasm backend: opcode '%s' di fungsi '%s' belum didukung",
                  irOpName2(i->op), fnName);

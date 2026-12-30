@@ -65,6 +65,10 @@ class/struct dasar (field, construct, method, `this`, `new`,
 `extends`/`super`/`@created`), import modul lokal relatif
 (`import x from ./file`, `pub`/`export *`/`export a, b`, alias `as`),
 serta variabel string bertipe (`IR_STRSLOT_GET`/`IR_STRSLOT_SET`).
+Blok memori `new T(n)` (scalar/struct, view `new T(src, n)`), index/field
+struct, `sizeof(handle)`, dan `del` didukung kedua track lewat
+`IR_MEM_NEW`/`IR_MEM_SIZE`/`IR_FREE` (Track A blok `T_PTR`; Track B blok
+`TAG_PTR` 32 byte + tabel field struct di data segment).
 Juga didukung: `try`/`catch`, `sizeof(Type)`, `: promise`/`async` +
 plain `await` (handle `{status,data,error}`), destructure tanpa
 `...rest`/`const`/`pub`, pemanggilan closure lewat nilai (`obj.fn()`,
@@ -73,10 +77,10 @@ variabel, atau param yang di-capture), `rupa.math` lewat adapter
 (`signal`, `computed`, `effect`, `batch`, `untrack`, `scope`,
 `onCleanup`, `resource`).
 
-Fitur di luar subset (`sizeof(handle)`, `new T(n)`, await beropsi
-loader/timeout, legacy `async expr`, modul stdlib `rupa.*` tanpa adapter,
-namespace/policy, enum `color`/non-literal, `IR_REALLOC`/`IR_FREE`) ditolak
-dengan pesan error yang menyebut opcode dan fungsi, tanpa menulis file output.
+Fitur di luar subset (await beropsi loader/timeout, legacy `async expr`,
+modul stdlib `rupa.*` tanpa adapter, namespace/policy, enum
+`color`/non-literal, `IR_REALLOC`) ditolak dengan pesan error yang menyebut
+opcode dan fungsi, tanpa menulis file output.
 
 ## Host ABI
 

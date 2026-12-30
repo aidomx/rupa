@@ -23,11 +23,19 @@ rupa <file.rp> --target wasm32 -o app.wasm
 
 nilai (16 byte):
   +0 tag i32 | +4 len i32 | +8 payload i64
-  null=0 num=1(bool i64) bool=2 str=3 arr=4 obj=5 dec=6 fn=7
+  null=0 num=1(i64) bool=2(i64) str=3(ptr+len) arr=4 obj=5 dec=6 fn=7
+  ptr=8 (TAG_PTR, payload alamat header blok memori 32 byte)
+
+blok memori (TAG_PTR, header 32 byte):
+  +0 kind (0 num,1 dec,2 bool,3 str,4 struct) | +4 elemSize | +8 count
+  +12 typeId | +16 isView | +20 freed | +24 data | +28 pad
+  data elemen dialokasikan terpisah (zeroed); view struct count=1;
+  tabel field struct 32 byte/entri di data segment:
+  typeId@0 namePtr@4 nameLen@8 offset@12 kind@16 size@20 fieldTypeId@24
 
 alokasi:
   bump heap g_heap (256 KiB+) -> alloc(16) -> ptr sel / data
-  (rencana) free-list + mark-sweep dari shadow stack & sel global
+  `del` menandai blok freed/count=0/data=0 (free-list + GC belum)
 ```
 
 ## Tabel titik keputusan
@@ -43,7 +51,8 @@ alokasi:
 | `wasm_frames.c` | konstanta di data segment, sel global modul, frame map + presence |
 | `wasm_runtime_core.c` | helper nilai/aritmetika/print/alloc (`alloc` bump heap) |
 | `wasm_runtime_format.c` | helper decimal + format string |
-| `wasm_runtime_data.c` | object/array/member/index/render (layout string) |
+| `wasm_runtime_data.c` | object/array/member/index/render + index/field `TAG_PTR` (layout string) |
+| `wasm_runtime_memory.c` | blok memori `TAG_PTR`: `H_MEM_NEW`/`H_MEM_SIZE`/`H_MEM_FREE`/`H_FIELD_FIND`/`H_MEM_VIEW` |
 | `wasm_c_backend.c` | Track A: `struct Val`, runtime C standalone, closure `T_FN` |
 | `ir/rewrite_stmt.c` | enum konstan di-lower ke object + member IR murni |
 
@@ -57,7 +66,8 @@ alokasi:
 | `codegen/src/wasm/wasm_frames.c` | frame map, presence, konstanta, global modul |
 | `codegen/src/wasm/wasm_runtime_core.c` | helper inti (nilai, aritmetika, print, alloc) |
 | `codegen/src/wasm/wasm_runtime_format.c` | helper decimal + format |
-| `codegen/src/wasm/wasm_runtime_data.c` | helper object/array/member/index/render |
+| `codegen/src/wasm/wasm_runtime_data.c` | helper object/array/member/index/render + `TAG_PTR` |
+| `codegen/src/wasm/wasm_runtime_memory.c` | helper blok memori Track B (alokasi/view/field/`del`) |
 | `codegen/src/wasm/wasm_codegen.c` | codegen IR + closure/environment |
 | `codegen/src/wasm/wasm_c_backend.c` | Track A C standalone |
 | `include/runtime/wasm/host.h` | kontrak import/export host |
@@ -68,7 +78,7 @@ alokasi:
 
 ```sh
 satria -w -j4 --dev
-./bin/rupa test wasm                # 19/19 (18 differential + expect-fail)
+./bin/rupa test wasm                # 31/31 (30 differential + expect-fail)
 node tests/wasm/host/run_host.mjs   # host ABI OK (22 call, 72 write)
 node tests/wasm/host/run_bridge.mjs
 node tests/wasm/host/bench_boundary.mjs
@@ -80,7 +90,8 @@ node tests/wasm/host/bench_update.mjs
 - Belum ada GC mark-sweep/free-list: heap Track B hanya bump allocator;
   `rupa_free`/`rupa_gc` stub. Shadow stack + frame per fungsi sudah ada;
   closure capture memakai environment di heap.
-- `IR_REALLOC`/`IR_FREE` belum didukung dan ditolak jelas.
+- `IR_REALLOC` belum didukung dan ditolak jelas; `IR_FREE` (`del`) didukung
+  kedua track (Track B menandai header blok `freed` tanpa free-list).
   `IR_STRSLOT_GET`/`IR_STRSLOT_SET` (variabel string bertipe) sudah
   didukung kedua track; `IR_STRSLOT_SET` menulis melalui atau me-rebind
   sel nilai bila write gagal (`tests/wasm/string_slot.rp`). Stream
@@ -89,7 +100,7 @@ node tests/wasm/host/bench_update.mjs
 - String/object/array belum punya intern/hash index; operasi pertumbuhan
   dinamis dasar lewat helper. Host ABI menambah import `rupa_host` hanya
   untuk helper yang dipakai (maksimum 31; total maksimum 33 dengan 2 WASI);
-  helper 68. `len(array)` membaca panjang aktual di header (`+0`), bukan
+  helper 91. `len(array)` membaca panjang aktual di header (`+0`), bukan
   kapasitas (`+4`), sehingga append berulang benar.
 - Track A memakai runtime C standalone (belum memakai librupa/GC native),
   sudah mendukung stream print + string slot.
