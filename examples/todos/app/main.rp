@@ -18,30 +18,21 @@ const SESSION_TTL = 3600
 
 /* --- Session & role --------------------------------------------------- */
 
+checkUser(username, password) {
+  return (username == ADMIN_USER && password == ADMIN_PASSWORD) ? ADMIN_USER : (username == USER_NAME && password == USER_PASSWORD) ? USER_NAME : null
+}
+
 accountFor(username, password) {
-  if isNull(username) || isNull(password) {
-    return null
-  }
-  u = username.trim()
-  if u == ADMIN_USER && password == ADMIN_PASSWORD {
-    return ADMIN_USER
-  }
-  if u == USER_NAME && password == USER_PASSWORD {
-    return USER_NAME
-  }
-  return null
+  return (isNull(username) || isNull(password)) ? null : checkUser(username.trim(), password)
 }
 
 currentUser() {
   token = cookieValue(req.headers, SESSION_COOKIE)
-  if isNull(token) {
+  if isNull(token):
     return null
-  }
+
   data = readSession(token)
-  if isNull(data) {
-    return null
-  }
-  return data.user
+  return isNull(data) ? null : data.user
 }
 
 isAdmin(user) {
@@ -50,13 +41,13 @@ isAdmin(user) {
 
 loginUser(username, password) {
   user = accountFor(username, password)
-  if isNull(user) {
+  if isNull(user):
     return null
-  }
+
   token = createSession(user, SESSION_TTL)
-  if isNull(token) {
+  if isNull(token):
     return null
-  }
+
   res.setHeader("Set-Cookie", setCookieHeader(SESSION_COOKIE, token, SESSION_TTL))
   return user
 }
@@ -72,20 +63,14 @@ renderContent(c, user, error) {
 
   auth = r.id.loginForm.html
   if !isNull(user) {
-    role = "User"
-    if admin {
-      role = "Admin"
-    }
+    role = !admin ? "User" : "Admin"
     auth = renderAll(r.id.account, {
       username: user,
       role: role
     })
   }
 
-  form = ""
-  if admin {
-    form = r.id.form.html
-  }
+  form = !admin ? "" : r.id.form.html
 
   return renderAll(r.id.content, {
     auth: auth,
@@ -110,114 +95,127 @@ publishContent(user, error) {
   return null
 }
 
-/* Handler marker: form mengirim event=@todoAdd / @todoToggle / @todoDelete
- * lewat browser runtime DOM; hasilnya patch HTML konten tanpa reload.
- * Selain admin, handler menolak perubahan (server-side, bukan hanya UI). */
-@onclick: todoAdd
+/* Satu aturan untuk aksi worklist: hanya admin, diperiksa di server. */
+canEdit() {
+  return isAdmin(currentUser())
+}
+
+/* Setelah aksi worklist, patch ulang konten dari keadaan terbaru. */
+refresh() {
+  return publishContent(currentUser(), "")
+}
+
+/* Jawaban aksi: JSON patch untuk browser, redirect untuk form biasa. */
+respond() {
+  if strings.contains(req.headers, "application/json") {
+    return {
+      status: 200,
+      location: "",
+      contentType: "application/json; charset=utf-8",
+      body: dom.responseJson()
+    }
+  }
+  return {
+    status: 303,
+    location: "/",
+    contentType: "text/html; charset=utf-8",
+    body: ""
+  }
+}
+
+denied() {
+  return {
+    status: 403,
+    location: "",
+    contentType: "text/plain; charset=utf-8",
+    body: "Hanya admin yang boleh mengubah worklist."
+  }
+}
+
+/* Handler @post: form event=@todoAdd dkk. dikirim ke sini oleh server;
+ * payload = field form. Kode halaman tidak dijalankan untuk aksi ini. */
+@post: todoAdd
 handleAdd(e: Event) {
-  if !isAdmin(currentUser()) {
-    return null
-  }
+  if !canEdit():
+    return denied()
+
   addTodo(e.worklist)
-  publishContent(currentUser(), "")
+  refresh()
+  return respond()
 }
 
-@onclick: todoToggle
+@post: todoToggle
 handleToggle(e: Event) {
-  if !isAdmin(currentUser()) {
-    return null
-  }
+  if !canEdit():
+    return denied()
+
   toggleTodo(e.id)
-  publishContent(currentUser(), "")
+  refresh()
+  return respond()
 }
 
-@onclick: todoDelete
+@post: todoDelete
 handleDelete(e: Event) {
-  if !isAdmin(currentUser()) {
-    return null
-  }
+  if !canEdit():
+    return denied()
+
   deleteTodo(e.id)
-  publishContent(currentUser(), "")
+  refresh()
+  return respond()
+}
+
+/* Semua POST ke halaman masuk ke sini (marker @route "POST"). Field form
+ * ada di `e` (FormEvent: sementara memakai Event). */
+@route: "POST"
+handlePost(e: Event) {
+  event = e.event
+  user = currentUser()
+
+  /* Login/logout mengganti cookie session lalu patch seluruh konten
+   * supaya form/aksi admin muncul atau hilang tanpa reload. */
+  case event {
+    "@login": {
+      newUser = loginUser(e.username, e.password)
+      isNull(newUser) ? publishContent(user, "Username atau password salah.") : publishContent(newUser, "")
+      return postResponse()
+    }
+
+    "@logout": {
+      logoutUser()
+      publishContent(null, "")
+      return postResponse()
+    }
+  }
+  return postResponse()
+}
+
+/* Browser DOM meminta JSON (patch HTML); fallback tanpa JS redirect. */
+postResponse() {
+  if strings.contains(req.headers, "application/json") {
+    return {
+      status: 200,
+      location: "",
+      contentType: "application/json; charset=utf-8",
+      body: dom.responseJson()
+    }
+  }
+  return {
+    status: 303,
+    location: "/",
+    contentType: "text/html; charset=utf-8",
+    body: ""
+  }
 }
 
 pub class main {
   construct() {
     c = openDb()
-    if !c.ok {
+    if !c.ok:
       return this.errorPage(c.error)
-    }
 
     schema = ensureSchema(c)
-    if !schema.ok {
-      return this.errorPage(schema.error)
-    }
 
-    if req.method == "POST" {
-      return this.handlePost()
-    }
-    return this.page(c, currentUser(), "")
-  }
-
-  public handlePost() {
-    event = req.form.event
-    user = currentUser()
-
-    /* Login/logout mengganti cookie session lalu patch seluruh konten
-     * supaya form/aksi admin muncul atau hilang tanpa reload. */
-    if event == "@login" {
-      newUser = loginUser(req.form.username, req.form.password)
-      if isNull(newUser) {
-        publishContent(user, "Username atau password salah.")
-      } else {
-        publishContent(newUser, "")
-      }
-      return this.postResponse()
-    }
-
-    if event == "@logout" {
-      logoutUser()
-      publishContent(null, "")
-      return this.postResponse()
-    }
-
-    /* Hanya admin yang boleh menambah/mengubah/menghapus worklist. */
-    if event == "@todoAdd" || event == "@todoToggle" || event == "@todoDelete" {
-      if !isAdmin(user) {
-        return {
-          status: 403,
-          location: "",
-          contentType: "text/plain; charset=utf-8",
-          body: "Hanya admin yang boleh mengubah worklist."
-        }
-      }
-    }
-
-    dom.dispatch(event, "click", {
-      type: "click",
-      marker: event,
-      id: req.form.id,
-      worklist: req.form.worklist
-    })
-
-    return this.postResponse()
-  }
-
-  /* Browser DOM meminta JSON (patch HTML); fallback tanpa JS redirect. */
-  postResponse() {
-    if strings.contains(req.headers, "application/json") {
-      return {
-        status: 200,
-        location: "",
-        contentType: "application/json; charset=utf-8",
-        body: dom.responseJson()
-      }
-    }
-    return {
-      status: 303,
-      location: "/",
-      contentType: "text/html; charset=utf-8",
-      body: ""
-    }
+    return !schema.ok ? this.errorPage(schema.error) : this.page(c, currentUser(), "")
   }
 
   public page(c, user, error) {

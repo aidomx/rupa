@@ -4,6 +4,7 @@ author: -
 version: "1.0"
 
 target: web
+wasm: true
 arch: unknown
 debug: true
 release: false
