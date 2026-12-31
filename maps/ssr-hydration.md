@@ -105,3 +105,14 @@ satria -w -j4 --dev
   head server dibentuk layout/meta/styles/favicon (`rupadocs/res/syntax/view.md`).
 - Dokumentasi `router.md`/`app.md` sudah ada; sidebar docs terbentuk
   otomatis dari `resources.pages` (tidak perlu edit config sidebar).
+\n\n## Catatan 31 Des 2026: dev dengan wasm
+- `go dev` dengan `wasm: true` tidak lagi menyajikan `dist/index.html` untuk halaman
+  SSR. Wasm dibangun ke `dist`; bridge belum disuntikkan ke HTML SSR.
+- Kegagalan build wasm di dev menjadi peringatan (`go.c`); SSR tetap dilayani.
+- POST ke halaman diperiksa dulu oleh `pageDispatchPost` (page.c) untuk `@post`.\n
+
+## Catatan 31 Des 2026: dispatch route POST
+- `pageDispatchPost` (page.c) mencoba `@post: <target>` dulu, lalu `@route: "POST"`
+  (atau `@request`). Handler route menerima `req.form` dan menjawab; `construct()` tidak
+  lagi memeriksa method.
+- Alias `@request` belum diuji.

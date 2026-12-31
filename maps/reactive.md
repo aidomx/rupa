@@ -2,8 +2,9 @@
 
 Alur reactive core `modules/reactive` (`rupa.reactive`). Status: API
 sinkron lengkap (signal, computed, effect, batch, untrack, scope,
-resource, onCleanup), teruji di interpreter dan backend native; belum
-di-link ke WASM karena import package `rupa.*` masih `IR_INTERP`.
+resource, onCleanup), teruji di interpreter, backend native, dan WASM
+Track B lewat adapter `modules/reactive/wasm.rp` (`tests/wasm/reactive.rp`);
+`resource` belum tersedia di WASM dan impor stdlib umum masih terbatas.
 Leak test mount/unmount 1000x + update 100k ada di
 `tests/stress/leak.rp` (heap stabil, listener form dilepas). Dokumentasi
 pengguna: `rupadocs/res/syntax/reactive.md` dan
@@ -92,8 +93,14 @@ satria -w -j4 --dev
 - Cleanup lewat nilai balik callback belum didukung karena bug interpreter
   pada closure yang mengembalikan closure.
 - Belum ada deep equality (`==` struktural dipakai untuk object).
-- Belum bisa di-link ke WASM: import package `rupa.*` masih `IR_INTERP`.
+- Sudah bisa di-link ke WASM Track B lewat `modules/reactive/wasm.rp`;
+  `resource` belum tersedia di WASM.
 - Test sudah mencakup diamond dependency, nested effect (dispose anak saat
   re-run/dispose induk), batch bersarang, scope bersarang, dan leak test
   1000x mount/unmount + update 100k (heap stabil ~6 MB; ~80 detik di
   interpreter); belum ada async cancel atau keyed reorder DOM nyata.
+\n\n## Catatan 31 Des 2026: koreksi status WASM
+- Dokumen sebelumnya menyebut primitive reaktif tidak bisa di-link ke WASM karena
+  `IR_INTERP`. Itu tidak berlaku untuk Track B: signal, computed, effect, batch
+  berjalan dan hasilnya sama dengan interpreter (`tests/wasm/reactive.rp`).
+- Track A belum: `arrPush` tidak tersedia di runtime C, sehingga effect gagal.\n

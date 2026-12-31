@@ -233,3 +233,6 @@ curl -s http://127.0.0.1:8080/manifest.json   # dev=true, reload=true saat go de
 - Audit memindai `.js/.mjs/.cjs` rekursif di root proyek dan `--audit-js`
   menggagalkan build bila ada; template bridge juga ditolak bila memuat
   `eval(`/`Function(`.
+\n\n## Catatan 31 Des 2026: status alert
+- `alert` ada di runtime browser (`modules/dom/browser.rp`), tetapi belum menjadi import
+  host ABI wasm. Segmen client yang memanggil `alert` belum bisa dikompilasi.\n

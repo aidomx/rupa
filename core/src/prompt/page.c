@@ -516,6 +516,55 @@ static void pageApplyReturnedBody(RuntimeValue res, RuntimeValue returned) {
 /* Jalankan satu file halaman. `entry` NULL/kosong = main() / class main
  * construct(); selain itu nama method `main.<entry>` atau fungsi top-level
  * `<entry>`. */
+/* POST dengan field `event` yang cocok dengan handler `@post: <target>` (registry
+ * `(target, "post")`): handler itu yang menjawab dan kode halaman tidak dijalankan.
+ * Payload = req.form; objek balikan handler dipakai sebagai respons. */
+static bool pageDispatchPost(RuntimeValue req, RuntimeValue res, Error *error) {
+  RuntimeValue method = valueNull();
+  if (!valueObjectGet(req, "method", &method) || method.type != VALUE_STRING ||
+      !method.as.string || strcmp(method.as.string, "POST") != 0)
+    return false;
+  RuntimeValue form = valueNull();
+  if (!valueObjectGet(req, "form", &form) || form.type != VALUE_OBJECT) return false;
+  RuntimeValue evField = valueNull();
+  if (!valueObjectGet(form, "event", &evField) || evField.type != VALUE_STRING ||
+      !evField.as.string)
+    return false;
+  const char *target = evField.as.string;
+  if (target[0] == '@') target++;
+  int count = eventRegistryCount();
+  /* 1) `@post: <target>` cocok dengan field event. */
+  if (target[0]) {
+    for (int i = 0; i < count; i++) {
+      const char *marker = NULL, *event = NULL;
+      RuntimeValue handler = valueNull();
+      bool css = false;
+      if (!eventRegistryGet(i, &marker, &event, &handler, &css)) continue;
+      if (!marker || !event || strcmp(event, "post") != 0 || strcmp(marker, target) != 0)
+        continue;
+      if (handler.type != VALUE_FUNCTION || !handler.as.function) return false;
+      RuntimeValue returned = pageCallEntry(handler, valueNull(), form, res, error);
+      pageApplyReturnedBody(res, returned);
+      return true;
+    }
+  }
+  /* 2) `@route: "POST"` (atau `@request: "POST"`): semua POST dengan method itu. */
+  for (int i = 0; i < count; i++) {
+    const char *marker = NULL, *event = NULL;
+    RuntimeValue handler = valueNull();
+    bool css = false;
+    if (!eventRegistryGet(i, &marker, &event, &handler, &css)) continue;
+    if (!marker || !event) continue;
+    if (strcmp(event, "route") != 0 && strcmp(event, "request") != 0) continue;
+    if (strcmp(marker, method.as.string) != 0) continue;
+    if (handler.type != VALUE_FUNCTION || !handler.as.function) return false;
+    RuntimeValue returned = pageCallEntry(handler, valueNull(), form, res, error);
+    pageApplyReturnedBody(res, returned);
+    return true;
+  }
+  return false;
+}
+
 static bool pageExecute(const char *path, const char *entry, RuntimeValue req,
                         RuntimeValue res, Error *error) {
   Error *local_error = error ? error : createError(10);
@@ -696,6 +745,10 @@ page_call_entry:
       pageApplyReturnedBody(res, returned);
     }
   } else if (has_main) {
+    if (pageDispatchPost(req, res, local_error)) {
+      if (own_error) local_error = NULL;
+      return true;
+    }
     RuntimeValue returned = valueNull();
     bool has_entry = false;
 

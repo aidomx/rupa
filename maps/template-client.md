@@ -163,3 +163,8 @@ node tests/wasm/host/run_rpx_codegen.mjs
 - `dom.on`/`dom.off` butuh host yang menyediakan `off` untuk melepas
   listener; adapter tanpa `off` (host lama) hanya menghentikan effect.
 - Leak test mount/unmount 1000x + update 100k lulus (`tests/stress/leak.rp`, heap stabil).
+\n\n## Catatan 31 Des 2026: jalur @post dan alert (design/clientssr.md §10)
+- Handler `@post: <target>` (statement.c: prefix `on` dibuang) diambil oleh
+  `pageDispatchPost` (page.c) bila POST membawa field `event` yang cocok. Kode halaman
+  tidak dijalankan; objek balikan handler menjadi respons (403 untuk penolakan).
+- `alert` ada di runtime browser (`modules/dom/browser.rp`), belum di host ABI wasm.\n
