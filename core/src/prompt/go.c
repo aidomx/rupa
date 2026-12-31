@@ -1,4 +1,5 @@
 #include <rupa.h>
+#include "prompt/client_segment.h"
 #include <stdarg.h>
 #include <fcntl.h>
 
@@ -1159,9 +1160,10 @@ static bool goWriteFile(const char *path, const void *data, size_t len) {
   return ok;
 }
 
-/* Pipeline frontend yang sama dengan goRunFile, lalu backend Track B
+/* Pipeline frontend untuk satu source client, lalu backend Track B
  * menulis .wasm. Output hanya ditulis backend bila seluruh IR didukung. */
-static int goCompileWasmEntry(const char *path, const char *output) {
+static int goCompileWasmSourceText(const char *source, const char *sourcePath,
+                                   const char *output) {
   State *state = createGlobalState(1, false);
   if (!state || !state->buffer) {
     fprintf(stderr, "rupa go: failed to create state\n");
@@ -1176,37 +1178,15 @@ static int goCompileWasmEntry(const char *path, const char *output) {
   analyzerReset();
 
   Buffer *buffer = state->buffer;
-  if (!readfile(path, buffer)) {
-    fprintf(stderr, "rupa go: cannot read file %s\n", path);
+  size_t len = source ? strlen(source) : 0;
+  if (len > (size_t)INT_MAX - 1 || !bufferReserve(buffer, len + 1)) {
+    fprintf(stderr, "rupa go: source segmen WASM terlalu besar\n");
     return 1;
   }
-  char *rpxError = NULL;
-  char *rpxSource = wasmRpxExpandSource(goProjectRoot(), &rpxError);
-  if (!rpxSource) {
-    fprintf(stderr, "rupa go: template WASM gagal: %s\n",
-            rpxError ? rpxError : "unknown error");
-    free(rpxError);
-    return 1;
-  }
-  size_t rpxLen = strlen(rpxSource);
-  if (rpxLen) {
-    size_t oldLen = (size_t)buffer->length;
-    if (oldLen > (size_t)INT_MAX - 2 ||
-        rpxLen > (size_t)INT_MAX - oldLen - 2 ||
-        !bufferReserve(buffer, oldLen + rpxLen + 2)) {
-      fprintf(stderr, "rupa go: source template WASM terlalu besar\n");
-      free(rpxSource);
-      free(rpxError);
-      return 1;
-    }
-    buffer->value[oldLen++] = '\n';
-    memcpy(buffer->value + oldLen, rpxSource, rpxLen);
-    buffer->length = (int)(oldLen + rpxLen);
-    buffer->value[buffer->length] = '\0';
-  }
-  free(rpxSource);
-  free(rpxError);
-  setSourceFilePath(path);
+  if (len) memcpy(buffer->value, source, len);
+  buffer->value[len] = '\0';
+  buffer->length = (int)len;
+  setSourceFilePath(sourcePath && *sourcePath ? sourcePath : "<client>");
   resetUnsafeHtmlMode();
 
   addToHistory(state);
@@ -1236,9 +1216,74 @@ static int goCompileWasmEntry(const char *path, const char *output) {
     return 1;
   }
 
-  int status = compileIRWithBackend(ir, node, path, output, BACKEND_WASM);
+  int status = compileIRWithBackend(ir, node,
+                                    sourcePath && *sourcePath ? sourcePath : "<client>",
+                                    output, BACKEND_WASM);
   irModuleFree(ir);
   return status;
+}
+
+/* Gabungkan segmen aktif + calon dalam urutan tetap menjadi satu source. */
+static char *goSegmentsJoin(const ClientSegmentList *segs, const int *active,
+                            int activeCount, int candidate) {
+  size_t cap = 1;
+  for (int i = 0; i < activeCount; i++) {
+    const char *s = segs->items[active[i]].source;
+    if (s) cap += strlen(s) + 2;
+  }
+  if (candidate >= 0 && segs->items[candidate].source)
+    cap += strlen(segs->items[candidate].source) + 2;
+  char *out = malloc(cap);
+  if (!out) return NULL;
+  out[0] = '\0';
+  for (int i = 0; i < activeCount; i++) {
+    const char *s = segs->items[active[i]].source;
+    if (!s) continue;
+    strcat(out, s);
+    strcat(out, "\n");
+  }
+  if (candidate >= 0 && segs->items[candidate].source) {
+    strcat(out, segs->items[candidate].source);
+    strcat(out, "\n");
+  }
+  return out;
+}
+
+/* Kompilasi segmen client satu per satu secara inkremental. Segmen yang
+ * gagal menjadi diagnostik dan dilewati; wasm akhir berisi semua segmen
+ * yang berhasil (satu wasm per halaman). Gagal total hanya bila tidak ada
+ * satu pun segmen yang berhasil. */
+static int goCompileWasmSegments(const ClientSegmentList *segs, const char *output) {
+  if (!segs || segs->count <= 0) {
+    fprintf(stderr, "rupa go: tidak ada segmen client untuk dikompilasi\n");
+    return 1;
+  }
+  int *active = calloc((size_t)segs->count, sizeof(*active));
+  if (!active) return 1;
+  int activeCount = 0;
+  for (int i = 0; i < segs->count; i++) {
+    char *combined = goSegmentsJoin(segs, active, activeCount, i);
+    if (!combined) {
+      free(active);
+      return 1;
+    }
+    int rc = goCompileWasmSourceText(combined, segs->items[i].path, output);
+    free(combined);
+    if (rc == 0) {
+      active[activeCount++] = i;
+    } else {
+      fprintf(stderr,
+              "rupa go: diagnostik segmen %s:%d: gagal dikompilasi ke wasm; "
+              "segmen dilewati, bagian lain tetap dipakai\n",
+              segs->items[i].path, segs->items[i].startLine);
+    }
+  }
+  free(active);
+  if (activeCount == 0) {
+    fprintf(stderr, "rupa go: tidak ada segmen client yang berhasil dikompilasi\n");
+    return 1;
+  }
+  return 0;
 }
 
 /* Cari template bridge: env RUPA_WEB_TEMPLATE, lalu asset yang di-embed
@@ -1882,7 +1927,28 @@ static int goWasmEmit(const GoSpec *spec, const char *entry, const char *dest,
     return 1;
   }
 
-  if (goCompileWasmEntry(entry, wasmTmp) != 0) {
+  ClientSegmentList segs = {0};
+  if (clientSegmentsFromFile(entry, &segs) != 0 || segs.count == 0) {
+    fprintf(stderr, "rupa go: gagal membaca segmen client: %s\n", entry);
+    clientSegmentsFree(&segs);
+    free(tpl);
+    return 1;
+  }
+  char *rpxError = NULL;
+  char *rpxSource = wasmRpxExpandSource(goProjectRoot(), &rpxError);
+  if (!rpxSource) {
+    fprintf(stderr,
+            "rupa go: diagnostik segmen template WASM gagal: %s\n",
+            rpxError ? rpxError : "unknown error");
+  } else if (rpxSource[0]) {
+    clientSegmentsAdd(&segs, "res/view/*.rpx", 1, rpxSource);
+  }
+  free(rpxSource);
+  free(rpxError);
+
+  int compileStatus = goCompileWasmSegments(&segs, wasmTmp);
+  clientSegmentsFree(&segs);
+  if (compileStatus != 0) {
     fprintf(stderr, "rupa go: gagal compile wasm: %s\n", entry);
     remove(wasmTmp);
     free(tpl);
@@ -2538,19 +2604,24 @@ int goCompile(const char *paths[], int length) {
       bool ssrHydrate = clientEntry != NULL && wasmServePath != NULL;
 
       status = goWasmEmit(&spec, wasmEntry, wasmDest, true, false, opt.auditJs);
-      if (status != 0) return status;
+      if (status != 0) {
+        /* Kegagalan wasm bersifat lokal (design/clientssr.md §3.2): server SSR
+         * tetap jalan; diagnostik segmen sudah dicetak oleh goWasmEmit. */
+        fprintf(stderr, "rupa go: wasm tidak dibangun; halaman tetap dilayani SSR\n");
+        status = 0;
+      }
       int port = atoi(spec.settings.port ? spec.settings.port : "8000");
       if (port <= 0 || port > 65535) port = 8000;
 
       if (!ssrHydrate) {
-        printf("serve: http://127.0.0.1:%d (web wasm — %s)\n", port, wasmDest);
-        if (spec.hot.reload) {
-          printf("watch: aktif — perubahan .rp/.rpx/spec/aset memicu rebuild + "
-                 "reload\n");
-          goWasmWatchStart(&spec, wasmEntry, wasmDest);
-        }
-        return httpRunDefaultDev(NULL, wasmDest, port, spec.hot.reload);
-      }
+        /* Tanpa serve.rp/app/client.rp: halaman tetap SSR (mode per halaman,
+         * design/clientssr.md §3.1). Wasm sudah dibangun ke dist; bridge belum
+         * disuntikkan ke HTML SSR, jadi halaman memakai jalur default (dom.js +
+         * POST /event). Shell klien tidak dilayani di sini: itu membuat halaman
+         * kosong. */
+        printf("wasm: build -> %s (tidak disuntikkan ke SSR; halaman dirender SSR)\n",
+               wasmDest);
+      } else {
 
       /* SSR + hydrate: halaman dirender serve.rp + rupa.view; client.rp
        * hanya hydrate DOM yang sudah ada. Hot reload memakai watcher
@@ -2578,6 +2649,7 @@ int goCompile(const char *paths[], int length) {
       }
       return serveRun(wasmServePath, opt.path, port, opt.detail || specDebug,
                       spec.hot.reload, hotPaths, hotCount);
+      }
     }
     if (staticSite) {
       int port = atoi(spec.settings.port ? spec.settings.port : "8000");

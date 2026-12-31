@@ -625,3 +625,9 @@ bisa dikompilasi oleh Zig 0.17.1 untuk `wasm32-wasi`. Track B belum didukung.
 Verifikasi manual: Zig 0.17.1 → WASM → Node WASI untuk error type-check, nested
 catch, rethrow dari catch ke outer catch, catch tanpa binding, return normal,
 dan error tak tertangkap.
+\n\n## Catatan 31 Des 2026: segmen client
+- `client_segment.c` memecah file dengan marker `@on<event>` menjadi segmen handler.
+- `goWasmEmit` mengompilasi segmen secara inkremental; segmen yang gagal dilewati dengan
+  diagnostik `path:baris`. Satu wasm per halaman.
+- Track B mendukung reactive (`tests/wasm/reactive.rp`). Track A belum mendukung
+  `arrPush` pada reactive.\n
