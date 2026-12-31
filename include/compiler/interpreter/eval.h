@@ -56,6 +56,10 @@ InterpreterResult interpretAwait(Node *node, AstNode *ast, RuntimeEnv *env,
 /* Handle async/promise `{status, data, error}`. Dipakai interpretAsync
  * dan pembungkus hasil fungsi `: promise` (interpreter + IR). */
 RuntimeValue valueAsyncHandle(const char *status, RuntimeValue data, RuntimeValue errVal);
+/* Method `value.promise(handler, timeout?)`: panggil handler dengan
+ * `this` = handle dan parameter resolve/reject. Dipakai member.c. */
+InterpreterResult promiseMethodNative(int argc, RuntimeValue *argv, RuntimeEnv *env,
+                                      Error *error);
 InterpreterResult interpretStruct(Node *node, AstNode *ast, RuntimeEnv *env,
                                    Error *error);
 /* Ekstrak layout field struct dari body block — dipakai interpretStruct

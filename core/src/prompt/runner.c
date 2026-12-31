@@ -48,7 +48,19 @@ void runnerBindArgs(RuntimeEnv *env) {
 /* Posisi (offset di source) delimiter pembuka terakhir yang belum ditutup,
  * atau -1 bila tidak ada. Dipakai agar error "incomplete input" menunjuk
  * baris blok yang belum ditutup, bukan EOF. */
-static int runnerLastUnmatchedOpen(Token *tokens) {
+static int runnerSourcePos(const char *source, int line, int row) {
+  if (!source) return 0;
+  if (line < 1) line = 1;
+  if (row < 1) row = 1;
+  int l = 1, p = 0;
+  while (source[p] && l < line) {
+    if (source[p] == '\n') l++;
+    p++;
+  }
+  return p + row - 1;
+}
+
+static int runnerLastUnmatchedOpen(Token *tokens, const char *source) {
   if (!tokens || !tokens->data) return -1;
   int stackPos[1024];
   unsigned char stackType[1024];
@@ -57,7 +69,8 @@ static int runnerLastUnmatchedOpen(Token *tokens) {
     TokenType t = tokens->data[i].type;
     if (t == LBRACE || t == LBLOCK || t == LPAREN) {
       if (depth < 1024) {
-        stackPos[depth] = tokens->data[i].row;
+        stackPos[depth] =
+            runnerSourcePos(source, tokens->data[i].line, tokens->data[i].row);
         stackType[depth] = (unsigned char)t;
         depth++;
       }
@@ -603,7 +616,7 @@ int run(const char *paths[], int length) {
       if (!state->error || state->error->size == 0) {
         int pos = state->input->cursor;
         if (flags && flags->isWaiting) {
-          int openPos = runnerLastUnmatchedOpen(tokens);
+          int openPos = runnerLastUnmatchedOpen(tokens, state->input->content);
           if (openPos >= 0) pos = openPos;
         }
         addSourceErrorAt(
@@ -847,16 +860,17 @@ void runnerFileCacheReset(void) {
   fileCacheCount = 0;
 }
 
-void execute(const char *code) {
+/* 0 = sukses, 1 = error lexer/parser/runtime (sudah dicetak). */
+int executeSource(const char *code) {
   if (!code || strlen(code) == 0) {
     fprintf(stderr, "No code provided.\n");
-    return;
+    return 1;
   }
 
   State *state = createGlobalState(10, true);
   if (!state || !state->buffer) {
     fprintf(stderr, "Failed to create state.\n");
-    return;
+    return 1;
   }
 
   state->isRepl = false;
@@ -873,15 +887,17 @@ void execute(const char *code) {
 
   if (len > (size_t)INT_MAX - 1 || !bufferReserve(buffer, len + 1)) {
     fprintf(stderr, "Code is too large.\n");
-    return;
+    return 1;
   }
 
   memcpy(buffer->value, code, len);
   buffer->value[len] = '\0';
   buffer->length = (int)len;
 
-  processInput(state);
+  return processInput(state);
 }
+
+void execute(const char *code) { (void)executeSource(code); }
 
 /* executeStdin — `rupa -e --`: baca seluruh source dari stdin sampai EOF
  * (heredoc/pipe), lalu jalankan lewat execute(). Buffer tumbuh mengikuti
@@ -944,7 +960,7 @@ int executeStdin(void) {
   }
 
   code[len] = '\0';
-  execute(code);
+  int status = executeSource(code);
   free(code);
-  return 0;
+  return status;
 }

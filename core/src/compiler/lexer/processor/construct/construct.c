@@ -243,7 +243,8 @@ int processConstruct(State *state, int start, int end, bool *waiting) {
         /* Keep physical statement boundaries in the token stream.  The smart
          * lexer may consider `:` bodies complete, but the parser still needs
          * NEWLINE to prevent the following statement being absorbed. */
-        addDelim(state->tokens, '\n', NULL, state->input->line, p++);
+        addDelim(state->tokens, '\n', NULL, state->input->line, state->input->row);
+        p++;
         singleStatement = false;
         /* Body `:` sudah selesai di newline ini. Reset expectValue agar
          * newline berikutnya (mis. baris kosong) tidak menunggu value
@@ -306,7 +307,7 @@ int processConstruct(State *state, int start, int end, bool *waiting) {
          * fungsi, dan newline di block = boundary statement. Yang tidak
          * boleh: di dalam [] / () (newline hanya whitespace di sana). */
         if (bareReturn && !state->isRepl && !bracket && !paren) {
-          addDelim(state->tokens, '\n', NULL, state->input->line, p++);
+          { addDelim(state->tokens, '\n', NULL, state->input->line, state->input->row); p++; }
           expectValue = false;
           *waiting = false;
           continue;
@@ -319,7 +320,7 @@ int processConstruct(State *state, int start, int end, bool *waiting) {
         }
         return p;
       }
-      addDelim(state->tokens, '\n', NULL, state->input->line, p++);
+      { addDelim(state->tokens, '\n', NULL, state->input->line, state->input->row); p++; }
       continue;
     }
 
@@ -366,7 +367,7 @@ int processConstruct(State *state, int start, int end, bool *waiting) {
         wordType = LOGICAL_OR;
       }
       if (wordOp) {
-        addToken(state->tokens, createDataToken(wordOp, NULL, wordType, state->input->line, p));
+        addToken(state->tokens, createDataToken(wordOp, NULL, wordType, state->input->line, state->input->row));
         p = q;
         expectValue = true;
         if (singleStatement) statementStarted = true;
@@ -468,7 +469,7 @@ int processConstruct(State *state, int start, int end, bool *waiting) {
       /* Marker method (design/new_class.txt poin 4/5): `@created` —
        * emit AT lalu identifier yang mengikutinya sebagai LITERAL_ID.
        * Grammar (@grammar_marker.c) yang menyusun NODE_MARKER. */
-      addDelim(state->tokens, '@', NULL, state->input->line, p);
+      addDelim(state->tokens, '@', NULL, state->input->line, state->input->row);
       int q = p + 1;
       while (q < end && (s[q] == ' ' || s[q] == '\t' || s[q] == '\r'))
         q++;
@@ -478,7 +479,7 @@ int processConstruct(State *state, int start, int end, bool *waiting) {
       if (we == q) return -1; /* @ tanpa nama */
       char *name = substring(s, q, we);
       if (!name) return -1;
-      addToken(state->tokens, createDataToken(name, NULL, LITERAL_ID, state->input->line, q));
+      addToken(state->tokens, createDataToken(name, NULL, LITERAL_ID, state->input->line, state->input->row + (q - p)));
       gcfree(name);
       p = we;
       expectValue = false;
@@ -510,7 +511,7 @@ int processConstruct(State *state, int start, int end, bool *waiting) {
         char value[32];
         snprintf(value, sizeof(value), "%lld", rgb);
         addToken(state->tokens,
-                 createDataToken(value, NULL, NUMBER, state->input->line, p));
+                 createDataToken(value, NULL, NUMBER, state->input->line, state->input->row));
         expectValue = false;
         p = q;
         continue;

@@ -66,6 +66,18 @@ static int chainPostfix(Request *req, int current, int i, int end) {
  * (memungkinkan else berupa ternary lagi). then: butuh ':' pasangan
  * dalam rentang then (pertimbangkan kedalaman '?'/':' supaya then
  * yang mengandung ternary sendiri tetap benar). */
+/* Laporkan token penyebab di posisi aslinya, lalu tandai GRAMMAR_ERROR
+ * agar pemanggil tidak menambah error generik di awal statement. */
+static int exprSyntaxError(Request *req, int tokenIndex, const char *message) {
+  Token *tokens = req->tokens;
+  if (req->error && tokenIndex >= 0 && tokenIndex < tokens->length) {
+    DataToken *bad = &tokens->data[tokenIndex];
+    addSourceError(req->error, "SyntaxError", message, bad->line, bad->row,
+                   ERR_UNEXPECTED_TOKEN);
+  }
+  return GRAMMAR_ERROR;
+}
+
 static int parseTernary(Request *req, int start, int end) {
   Token *tokens = req->tokens;
   int q = -1;
@@ -93,15 +105,17 @@ static int parseTernary(Request *req, int start, int end) {
       qDepth--;
     }
   }
-  if (colon < 0) return GRAMMAR_NO_MATCH;
-  if (colon == q + 1 || colon + 1 >= end) return GRAMMAR_NO_MATCH;
+  if (colon < 0)
+    return exprSyntaxError(req, q, "ternary '?' requires ':' and an else expression");
+  if (colon == q + 1 || colon + 1 >= end)
+    return exprSyntaxError(req, q, "incomplete ternary expression");
 
   int cond = parseBinary(req, start, q);
-  if (cond < 0) return GRAMMAR_NO_MATCH;
+  if (cond < 0) return cond == GRAMMAR_ERROR ? GRAMMAR_ERROR : exprSyntaxError(req, q, "invalid ternary condition");
   int thenId = parseBinary(req, q + 1, colon);
-  if (thenId < 0) return GRAMMAR_NO_MATCH;
+  if (thenId < 0) return thenId == GRAMMAR_ERROR ? GRAMMAR_ERROR : exprSyntaxError(req, q, "invalid ternary expression");
   int elseId = parseBinary(req, colon + 1, end);
-  if (elseId < 0) return GRAMMAR_NO_MATCH;
+  if (elseId < 0) return elseId == GRAMMAR_ERROR ? GRAMMAR_ERROR : exprSyntaxError(req, q, "invalid ternary expression");
 
   /* Render ke AST ternary pipa yang sudah ada: cond -> then | else
    * (THEN di atas rantai FALLBACK satu segmen) — evaluator & IR
@@ -166,7 +180,7 @@ int parseBinary(Request *req, int start, int end) {
                isToken(tokens, i, QUESTION_MARK)) {
         int ternary = parseTernary(req, start, end);
         if (ternary != GRAMMAR_NO_MATCH) return ternary;
-        break;
+        return exprSyntaxError(req, i, "invalid ternary expression");
       }
     }
   }
@@ -265,11 +279,23 @@ int parseBinary(Request *req, int start, int end) {
     if (call != GRAMMAR_NO_MATCH)
       return call;
 
-    return parseAtom(req, &tokens->data[start]);
+    int atom = parseAtom(req, &tokens->data[start]);
+    /* Token sisa setelah atom (mis. `x = 1 2`) = ekspresi tidak valid;
+     * jangan diam-diam dibuang. */
+    if (atom >= 0 && start + 1 < end) {
+      DataToken *bad = &tokens->data[start + 1];
+      char message[256];
+      snprintf(message, sizeof(message), "unexpected token '%s'",
+               bad->value ? bad->value : "");
+      return exprSyntaxError(req, start + 1, message);
+    }
+    return atom;
   }
 
   int left = parseBinary(req, start, minIndex);
+  if (left < 0) return left == GRAMMAR_ERROR ? GRAMMAR_ERROR : -1;
   int right = parseBinary(req, minIndex + 1, end);
+  if (right < 0) return right == GRAMMAR_ERROR ? GRAMMAR_ERROR : -1;
 
   if (tokens->data[minIndex].type == ARROW)
     return createThen(req->node, left, right);

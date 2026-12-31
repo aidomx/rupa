@@ -74,18 +74,54 @@ Input *addToInput(State *state) {
   return input;
 }
 
-void processInput(State *state) {
-  if (!state) return;
+/* Token menyimpan line (1-based) dan row (1-based kolom). Ubah ke offset
+ * absolut byte untuk addSourceErrorAt. */
+static int inputSourcePos(const char *source, int line, int row) {
+  if (!source) return 0;
+  if (line < 1) line = 1;
+  if (row < 1) row = 1;
+  int l = 1, p = 0;
+  while (source[p] && l < line) {
+    if (source[p] == '\n') l++;
+    p++;
+  }
+  return p + row - 1;
+}
+
+/* Offset delimiter pembuka terakhir yang belum tertutup, atau -1. */
+static int inputLastUnmatchedOpen(Token *tokens, const char *source) {
+  if (!tokens || !tokens->data) return -1;
+  int stackPos[1024];
+  unsigned char stackType[1024];
+  int depth = 0;
+  for (int i = 0; i < tokens->length; i++) {
+    TokenType t = tokens->data[i].type;
+    if (t == LBRACE || t == LBLOCK || t == LPAREN) {
+      if (depth < 1024) {
+        stackPos[depth] = inputSourcePos(source, tokens->data[i].line, tokens->data[i].row);
+        stackType[depth] = (unsigned char)t;
+        depth++;
+      }
+    } else if (t == RBRACE || t == RBLOCK || t == RPAREN) {
+      TokenType want = (t == RBRACE) ? LBRACE : (t == RBLOCK) ? LBLOCK : LPAREN;
+      if (depth > 0 && stackType[depth - 1] == (unsigned char)want) depth--;
+    }
+  }
+  return depth > 0 ? stackPos[depth - 1] : -1;
+}
+
+int processInput(State *state) {
+  if (!state) return 0;
 
   if (state->isRepl) printf("\n");
   ReplState *repl = state->repl;
   Buffer *buffer = repl->buffer;
 
-  if (buffer->length == 0 || isblank(*buffer->value)) return;
+  if (buffer->length == 0 || isblank(*buffer->value)) return 0;
 
   if (strcmp(buffer->value, ".help") == 0) {
     help(true);
-    return;
+    return 0;
   }
 
   if (strcmp(buffer->value, ".clear") == 0) {
@@ -95,7 +131,7 @@ void processInput(State *state) {
     /*clearInput(state->input);*/
     /*clearReplState(repl);*/
     /*clearStateToken(state->tokens);*/
-    return;
+    return 0;
   }
 
   if (strcmp(buffer->value, ".exit") == 0) {
@@ -103,30 +139,41 @@ void processInput(State *state) {
     clearInput(state->input);
     clearReplState(repl);
     clearStateToken(state->tokens);
-    return;
+    return 0;
   }
 
-  if (buffer->value[0] == '.') return;
+  if (buffer->value[0] == '.') return 0;
 
   setIndent(repl);
   // Jika gagal menyimpan pada history hentikan
-  if (!addToHistory(state)) return;
+  if (!addToHistory(state)) return 0;
   // Hentikan jika transfer history pada input besar
   // mengalami kegagalan saat proses transmisi
-  if (!addToInput(state)) return;
+  if (!addToInput(state)) return 0;
 
   lexer(state);
 
   Flags *flags = state->input->flags;
   Token *tokens = state->tokens;
+  int status = 0;
 
   if (!flags->isWaiting && (tokens && tokens->length > 0)) {
-    generateAst(tokens);
+    status = generateAst(tokens);
     /* Statement complete — clear tokens so next line starts fresh.
      * Safe for both REPL multiline and file mode: file calls
      * processInput once with the whole program, REPL calls it
      * per-line. */
     clearStateToken(state->tokens);
+  }
+
+  /* Input tidak lengkap (kurung/brace/string terbuka) pada seluruh-buffer
+   * non-REPL (`rupa -`, `-e`): laporkan error, jangan diam lalu sukses. */
+  if (flags->isWaiting && !state->isRepl &&
+      (!state->error || state->error->size == 0)) {
+    int pos = inputLastUnmatchedOpen(tokens, state->input->content);
+    if (pos < 0) pos = state->input->length > 0 ? state->input->length - 1 : 0;
+    addSourceErrorAt(state->error, "LexerError", "incomplete or invalid input",
+                     state->input->content, pos, ERR_UNEXPECTED_EOF);
   }
 
   /* LexerError (token tak sah, mis. `#` non-hex) = fatal di jalur
@@ -137,7 +184,9 @@ void processInput(State *state) {
   if (state->error && state->error->size > 0) {
     printErrors(state->error);
     state->error->size = 0;
+    status = 1;
   }
 
   resetFlags(flags);
+  return status;
 }

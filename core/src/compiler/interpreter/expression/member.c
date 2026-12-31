@@ -194,6 +194,8 @@ InterpreterResult interpretMemberEx(Node *node, AstNode *ast, RuntimeEnv *env, E
     /* Handle file: f.read / f.read() — method terikat receiver. */
     if (!objFn && fsIsFileHandle(obj.value)) objFn = fsFileMethodFn(key);
     if (!objFn && fetchIsHandle(obj.value)) objFn = fetchHandleMethodFn(key);
+    /* Handle promise/nilai: `value.promise(handler, timeout?)`. */
+    if (!objFn && key && !strcmp(key, "promise")) objFn = promiseMethodNative;
     if (objFn) {
       RuntimeValue method = valueNativeFunction(key, objFn, 1);
       method.as.nativeFunc->hasReceiver = true;
@@ -279,6 +281,16 @@ InterpreterResult interpretMemberEx(Node *node, AstNode *ast, RuntimeEnv *env, E
   }
 
   if (obj.value.type == VALUE_NULL) return resultNormal(valueNull());
+
+  /* Method `.promise(...)` juga tersedia pada nilai biasa (string, angka,
+   * array): nilai dibungkus handle SUCCESS saat dipanggil. */
+  if (key && !strcmp(key, "promise")) {
+    RuntimeValue method = valueNativeFunction(key, promiseMethodNative, 2);
+    method.as.nativeFunc->hasReceiver = true;
+    method.as.nativeFunc->receiver = gcmall(sizeof(RuntimeValue));
+    if (method.as.nativeFunc->receiver) *method.as.nativeFunc->receiver = obj.value;
+    return resultNormal(method);
+  }
 
   static char message[256];
   snprintf(message, sizeof(message), "cannot access property '%s' on value of type '%s'",

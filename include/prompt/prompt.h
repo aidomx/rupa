@@ -43,6 +43,8 @@ extern char *modJoinPath(const char *dir, const char *rel);
 extern int run(const char *paths[], int length);
 extern int profileRun(const char *paths[], int length);
 extern void execute(const char *code);
+/* Sama seperti execute(), tetapi mengembalikan status: 0 sukses, 1 error. */
+extern int executeSource(const char *code);
 /* `rupa -e --`: baca source dari stdin (heredoc/pipe) lalu execute(). */
 extern int executeStdin(void);
 /* Jalankan run() dengan stdout dialihkan ke file (dipakai test_codegen

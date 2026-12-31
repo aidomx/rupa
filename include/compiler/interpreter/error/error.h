@@ -36,5 +36,8 @@ void addSourceErrorAt(Error *error, const char *code, const char *message, const
 void setRuntimeErrorLocation(int line, int row);
 void getRuntimeErrorLocation(int *line, int *row);
 ErrorInfo setErrorInfo(const char *code, char *message, int line, int row, ErrorType type);
+/* Objek error untuk variabel `catch(e)`: {message, code, name, line, row,
+ * column, file}. info NULL = objek default ("Error"). */
+RuntimeValue valueErrorObject(const ErrorInfo *info);
 
 #endif

@@ -92,7 +92,7 @@ int processOperator(State *state, int start, int end, int *next, bool *waiting) 
   if (type == UNKNOWN) type = gettype(op);
   if (type == UNKNOWN) return -1;
 
-  addToken(state->tokens, createDataToken(op, NULL, type, state->input->line, start));
+  addToken(state->tokens, createDataToken(op, NULL, type, state->input->line, state->input->row));
   if (type == ASSIGN || type == CONDITIONAL_ASSIGN || type == QUESTION_MARK)
     state->input->flags->isAssignment = true;
   *next = start + n;

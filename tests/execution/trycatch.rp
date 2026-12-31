@@ -1,15 +1,33 @@
-// Error runtime di dalam try ditangkap; pesannya di-bind ke variable
-// catch. Sisa body try tidak dijalankan setelah error.
+// Error runtime di dalam try ditangkap; detailnya di-bind ke variable
+// catch sebagai object {message, code, name, line, row, column, file}.
 msg = ""
+code = ""
+name = ""
+line = 0
+row = 0
+column = 0
+file = ""
 reached = 0
 try {
   foo()
   reached = 1
 } catch(err) {
-  msg = err
+  msg = err.message
+  code = err.code
+  name = err.name
+  line = err.line
+  row = err.row
+  column = err.column
+  file = err.file
 }
 assertEq(reached, 0)
 assertEq(msg, "'foo' is not a function and cannot be called")
+assertEq(code, "TypeError")
+assertEq(name, "TypeError")
+assertEq(line > 0, true)
+assertEq(row > 0, true)
+assertEq(column, row)
+assertEq(type(file), "string")
 
 // Program lanjut normal setelah catch.
 after = 0
@@ -35,12 +53,15 @@ boom(): number {
 }
 
 inner = ""
+innerCode = ""
 try {
   boom()
 } catch(e) {
-  inner = e
+  inner = e.message
+  innerCode = e.code
 }
 assertEq(inner, "undefinedFn is not defined")
+assertEq(innerCode, "ReferenceError")
 
 // Catch tanpa parameter tetap menelan error.
 ok = 0

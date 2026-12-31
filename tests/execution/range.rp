@@ -41,31 +41,28 @@ for x in range(0, 4): total = total + x
 assertEq(total, 6)
 
 // Validasi argumen.
-err = ""
+err = { message: "" }
 try {
   range(0)
 } catch(e) {
   err = e
 }
-assertEq(err, "range() expects two integer arguments")
-err = ""
+assertEq(err.message, "range() expects two integer arguments")
 try {
   range("0", 2)
 } catch(e) {
   err = e
 }
-assertEq(err, "range() expects two integer arguments")
-err = ""
+assertEq(err.message, "range() expects two integer arguments")
 try {
   range(0, 1, 2)
 } catch(e) {
   err = e
 }
-assertEq(err, "range() expects two integer arguments")
-err = ""
+assertEq(err.message, "range() expects two integer arguments")
 try {
   range(0, 3000000000)
 } catch(e) {
   err = e
 }
-assertEq(err, "range() result is too large")
+assertEq(err.message, "range() result is too large")

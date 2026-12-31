@@ -71,20 +71,28 @@ origDesc = orig.sort("desc")
 assertEq(orig, [2, 3, 1])
 assertEq(origDesc, [3, 2, 1])
 // Urutan tidak dikenal = error jelas.
-sortErr = ""
+sortErr = { message: "", code: "", name: "", line: 0, row: 0, column: 0, file: "" }
 try {
   sort([1, 2], "naik")
 } catch(e) {
   sortErr = e
 }
-assertEq(sortErr, "sort() order must be \"asc\" or \"desc\"")
-methodErr = ""
+
+assertEq(sortErr.message, "sort() order must be \"asc\" or \"desc\"")
+assertEq(sortErr.code, "TypeError")
+assertEq(sortErr.name, "TypeError")
+assertEq(sortErr.line, 76)
+assertEq(sortErr.row, 3)
+assertEq(sortErr.column, 3)
+assertEq(sortErr.file, "tests/execution/array_methods.rp")
+
+methodErr = { message: "" }
 try {
   [1, 2].sort("kiri")
 } catch(e) {
-  methodErr = e
+  methodErr.message = e.message
 }
-assertEq(methodErr, "sort() order must be \"asc\" or \"desc\"")
+assertEq(methodErr.message, "sort() order must be \"asc\" or \"desc\"")
 five = [1, 2, 3, 4, 5]
 assertEq(five.chunk(2), [[1, 2], [3, 4], [5]])
 
@@ -139,4 +147,4 @@ addNested() { nested.items.push("a") }
 addNested()
 assertEq(nested.items, ["a"])
 
-print("array_methods: all assertions passed")
+print("array_methods: all assertions passed\n")

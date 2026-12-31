@@ -95,3 +95,31 @@ slowWork(): promise {
 }
 timedOut = (await slowWork()){noop, 1}
 assertEq(timedOut, "Request timed out")
+
+// Method .promise(handler, timeout?): handler dipanggil dengan this = handle.
+promiseSeen = { count: 0, status: "" }
+promiseOut = getData().promise((resolve, reject) => {
+  promiseSeen.count = promiseSeen.count + 1
+  promiseSeen.status = this.status
+  resolve(this.data)
+}, 5000)
+assertEq(promiseSeen.count, 1)
+assertEq(promiseSeen.status, "SUCCESS")
+assertEq(promiseOut.length, 3)
+
+// Nilai biasa dibungkus handle SUCCESS.
+scaled = (await 5).promise((resolve, reject) => {
+  resolve(this.data * 2)
+})
+assertEq(scaled, 10)
+
+// Tanpa resolve/reject: hasil = data handle (atau error bila ERROR).
+plain = getData().promise((resolve, reject) => { })
+assertEq(plain.length, 3)
+assertEq(failData().promise((resolve, reject) => { }), "missing is not defined")
+
+// Timeout pada .promise membatasi lama handler.
+promiseTimedOut = (await 5).promise((resolve, reject) => {
+  slowWork()
+}, 1)
+assertEq(promiseTimedOut, "Request timed out")

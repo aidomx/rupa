@@ -83,7 +83,7 @@ int processIdentifier(State *state, int start, int end, bool literal, int *next)
     }
 
     DataToken data =
-        createDataToken(id, type, literal ? LITERAL_ID : IDENTIFIER, state->input->line, start);
+        createDataToken(id, type, literal ? LITERAL_ID : IDENTIFIER, state->input->line, state->input->row);
 
     addToken(state->tokens, data);
     state->input->flags->isAnnotionType = true;
@@ -97,7 +97,7 @@ int processIdentifier(State *state, int start, int end, bool literal, int *next)
   if (!value) return -1;
   TokenType type = gettype(value);
   if (literal && !object_property(state) && type == IDENTIFIER) type = LITERAL_ID;
-  DataToken data = createDataToken(value, NULL, type, state->input->line, start);
+  DataToken data = createDataToken(value, NULL, type, state->input->line, state->input->row);
   addToken(state->tokens, data);
   gcfree(value);
   *next = p;

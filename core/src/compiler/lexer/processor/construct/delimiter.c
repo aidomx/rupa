@@ -17,14 +17,14 @@ int processDelimiter(State *state, int start, int end, int *next, int *brace, in
                           state->tokens->data[state->tokens->length - 1].type == KEYWORD;
 
     if (!printArguments && state->tokens->length > 0) state->input->flags->isFunctionCall = true;
-    addDelim(state->tokens, c, NULL, state->input->line, start);
+    addDelim(state->tokens, c, NULL, state->input->line, state->input->row);
     *expectValue = true;
     break;
   }
   case ')':
     if (!*paren) return -1;
     (*paren)--;
-    addDelim(state->tokens, c, NULL, state->input->line, start);
+    addDelim(state->tokens, c, NULL, state->input->line, state->input->row);
     *expectValue = false;
     break;
   case '[':
@@ -33,13 +33,13 @@ int processDelimiter(State *state, int start, int end, int *next, int *brace, in
     if (state->tokens->length > 1 &&
         state->tokens->data[state->tokens->length - 1].type == IDENTIFIER)
       state->input->flags->isSubs = true;
-    addDelim(state->tokens, c, NULL, state->input->line, start);
+    addDelim(state->tokens, c, NULL, state->input->line, state->input->row);
     *expectValue = true;
     break;
   case ']':
     if (!*bracket) return -1;
     (*bracket)--;
-    addDelim(state->tokens, c, NULL, state->input->line, start);
+    addDelim(state->tokens, c, NULL, state->input->line, state->input->row);
     *expectValue = false;
     break;
   case '{':
@@ -47,25 +47,25 @@ int processDelimiter(State *state, int start, int end, int *next, int *brace, in
     state->input->flags->isBlockProgram = true;
     if (state->tokens->length > 0 && state->tokens->data[state->tokens->length - 1].type == RPAREN)
       state->input->flags->isFunctionDecl = true;
-    addDelim(state->tokens, c, NULL, state->input->line, start);
+    addDelim(state->tokens, c, NULL, state->input->line, state->input->row);
     *expectValue = false;
     break;
   case '}':
     if (!*brace) return -1;
     (*brace)--;
-    addDelim(state->tokens, c, NULL, state->input->line, start);
+    addDelim(state->tokens, c, NULL, state->input->line, state->input->row);
     *expectValue = false;
     break;
   case ':':
-    addDelim(state->tokens, c, NULL, state->input->line, start);
+    addDelim(state->tokens, c, NULL, state->input->line, state->input->row);
     *expectValue = true;
     break;
   case ',':
-    addDelim(state->tokens, c, NULL, state->input->line, start);
+    addDelim(state->tokens, c, NULL, state->input->line, state->input->row);
     *expectValue = true;
     break;
   case ';':
-    addDelim(state->tokens, c, NULL, state->input->line, start);
+    addDelim(state->tokens, c, NULL, state->input->line, state->input->row);
     *expectValue = false;
     break;
   default:

@@ -455,8 +455,7 @@ static int loaderRun(const Loader *ld) {
         fprintf(stderr, "Error: -e requires a code argument.\n");
         return 0;
       }
-      execute(ld->exec_code);
-      return 0;
+      return executeSource(ld->exec_code);
 
     case CMD_PROFILE:
       return profileRun(ld->args, ld->argc);

@@ -63,6 +63,40 @@ void addRuntimeError(Error *error, ErrorType type, const char *expected, const c
   addError(error, info);
 }
 
+static void errorObjAdd(struct RuntimeObjectEntry **head, struct RuntimeObjectEntry **tail,
+                        const char *key, RuntimeValue value) {
+  struct RuntimeObjectEntry *e = gcmall(sizeof(*e));
+  if (!e) return;
+  e->key = gcstrdup(key);
+  e->value = value;
+  e->next = NULL;
+  if (*tail) {
+    (*tail)->next = e;
+    *tail = e;
+  } else {
+    *head = *tail = e;
+  }
+}
+
+RuntimeValue valueErrorObject(const ErrorInfo *info) {
+  const char *code = (info && info->code && info->code[0]) ? info->code : "Error";
+  const char *message = (info && info->message && info->message[0]) ? info->message : code;
+  int line = info ? info->line : 0;
+  int row = info ? info->row : 0;
+  const char *file = info ? info->file : NULL;
+
+  struct RuntimeObjectEntry *head = NULL;
+  struct RuntimeObjectEntry *tail = NULL;
+  errorObjAdd(&head, &tail, "message", valueString(message));
+  errorObjAdd(&head, &tail, "code", valueString(code));
+  errorObjAdd(&head, &tail, "name", valueString(code));
+  errorObjAdd(&head, &tail, "line", valueNumber(line));
+  errorObjAdd(&head, &tail, "row", valueNumber(row));
+  errorObjAdd(&head, &tail, "column", valueNumber(row));
+  errorObjAdd(&head, &tail, "file", file ? valueString(file) : valueNull());
+  return valueObject(head);
+}
+
 void printErrors(const Error *error) {
   if (!error) return;
   /* Program output (stdout, line-buffered) harus sudah keluar sebelum

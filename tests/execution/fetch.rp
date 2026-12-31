@@ -50,11 +50,11 @@ serve() {
     } else if path == "/echo" {
       body = "bad-echo"
       if req.startsWith("POST /echo") && req.contains("X-Custom: yes") &&
-         req.contains("Content-Type: application/json") && req.contains("{\"a\":1}") {
+      req.contains("Content-Type: application/json") && req.contains("{\"a\":1}") {
         body = "post-ok"
       } else if req.startsWith("POST /echo") &&
-                req.contains("Content-Type: text/plain;charset=UTF-8") &&
-                req.contains("plain") {
+      req.contains("Content-Type: text/plain;charset=UTF-8") &&
+      req.contains("plain") {
         body = "default-post"
       }
     } else if path == "/slow" {
@@ -63,8 +63,8 @@ serve() {
     }
     if req.startsWith("HEAD "): body = ""
     response = "HTTP/1.1 " + status + "\r\n" + headers +
-               "Content-Length: " + toString(len(body)) +
-               "\r\nConnection: close\r\n\r\n" + body
+    "Content-Length: " + toString(len(body)) +
+    "\r\nConnection: close\r\n\r\n" + body
     try { net.send(client.fd, response) } catch { }
     net.close(client.fd)
     i = i + 1
@@ -107,7 +107,7 @@ assertEq(post.ok, true)
 assertEq(post.text(), "post-ok")
 
 /* Body tanpa method = POST; body teks tanpa Content-Type = text/plain */
-defpost = await fetch(base + "/echo", {body: "plain"})
+defpost = await fetch(base + "/echo", { body: "plain" })
 assertEq(defpost.ok, true)
 assertEq(defpost.text(), "default-post")
 
@@ -118,12 +118,12 @@ assertEq(red.redirected, true)
 assertEq(red.url, base + "/json")
 assertEq(red.json().n, 42)
 
-manual = await fetch(base + "/redirect", {redirect: "manual"})
+manual = await fetch(base + "/redirect", { redirect: "manual" })
 assertEq(manual.status, 302)
 assertEq(manual.ok, false)
 assertEq(manual.redirected, false)
 
-redirErr = await fetch(base + "/redirect", {redirect: "error"})
+redirErr = await fetch(base + "/redirect", { redirect: "error" })
 assertEq(redirErr, "Redirect error")
 
 /* Status non-2xx bukan error jaringan */
@@ -137,7 +137,7 @@ hdr = await fetch(base + "/headers", {headers: {"X-Custom": "abc"}})
 assertEq(hdr.body, "abc")
 
 /* HEAD: body kosong, header tetap terbaca */
-head = await fetch(base + "/json", {method: "HEAD"})
+head = await fetch(base + "/json", { method: "HEAD" })
 assertEq(head.status, 200)
 assertEq(head.ok, true)
 assertEq(head.body, "")
@@ -145,16 +145,16 @@ assertEq(head.headers.get("content-type"), "application/json")
 
 /* json() pada body non-JSON melempar error yang bisa ditangkap */
 badjson = await fetch(base + "/notjson")
-jsonErr = ""
+jsonErr = { message: "" }
 try {
   badjson.json()
 } catch(e) {
   jsonErr = e
 }
-assert(jsonErr.contains("invalid JSON"))
+assert(jsonErr.message, "invalid JSON")
 
 /* Timeout dan error validasi menjadi pesan string setelah await */
-slow = await fetch(base + "/slow", {timeout: 100})
+slow = await fetch(base + "/slow", { timeout: 100 })
 assertEq(slow, "Request timed out")
 
 bad = await fetch("ftp://example.com/x")
@@ -167,4 +167,4 @@ unreach = await fetch("http://127.0.0.1:1/")
 assertEq(type(unreach), "string")
 
 thread.join(serverThread)
-print("fetch: all assertions passed")
+print("fetch: all assertions passed\n")

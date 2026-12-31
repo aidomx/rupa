@@ -938,7 +938,7 @@ static void emitInstruction(CGen *g, IRInstruction *i, const char *env, const ch
     if (i->data.try_catch.name) {
       fputs("  rupa_set(env, ", fp);
       cstr(fp, i->data.try_catch.name);
-      fputs(", valueString(rupa_try_pop(&__try)), false);\n", fp);
+      fputs(", rupa_try_pop(&__try), false);\n", fp);
     } else {
       fputs("  (void)rupa_try_pop(&__try);\n", fp);
     }
@@ -1099,11 +1099,12 @@ static void emitHelpers(CGen *g) {
   fputs("static void rupa_check(RuntimeValue v,const char *type,const char *fn,Error *e){if(fn){analyzerCheckReturnType(fn,type,v,e);}else if(v.type==VALUE_PTR){memoryHandleTypeCheck(v,type,e);}else analyzerCheckType(type,v,e);}\n", fp);
   fputs("static RuntimeValue rupa_absent(RuntimeEnv *env,const char *name){RuntimeValue v=valueNull();return valueBoolean(!semGet(env,name,&v));}\n", fp);
   fputs("static void rupa_unbind(RuntimeEnv *env,const char *name,RuntimeValue cond){if(valueTruthy(cond))semUnsetLocal(env,name);}\n", fp);
-  fputs("typedef struct { int size[16]; int target[16]; int depth; char msg[16][256]; } RupaTry;\n", fp);
-  fputs("static void rupa_try_enter(RupaTry *t, Error *e, int target){ if(t->depth<16){ int d=t->depth++; t->size[d]=e?e->size:0; t->target[d]=target; t->msg[d][0]=0; } }\n", fp);
-  fputs("static int rupa_try_fail(RupaTry *t, Error *e){ if(t->depth<=0) return 0; int k=t->depth-1; if(e&&e->size>t->size[k]){ const char *m=e->info[t->size[k]].message; snprintf(t->msg[k],256,\"%s\", m?m:\"Error\"); e->size=t->size[k]; return 1; } return 0; }\n", fp);
+  fputs("static RuntimeValue rupa_error_obj(const char *code,const char *msg,int line,int row,const char *file){ RuntimeValue o=valueObject(NULL); const char *c=(code&&code[0])?code:\"Error\"; const char *m=(msg&&msg[0])?msg:c; valueObjectSet(&o,\"message\",valueString(m)); valueObjectSet(&o,\"code\",valueString(c)); valueObjectSet(&o,\"name\",valueString(c)); valueObjectSet(&o,\"line\",valueNumber(line)); valueObjectSet(&o,\"row\",valueNumber(row)); valueObjectSet(&o,\"column\",valueNumber(row)); valueObjectSet(&o,\"file\",(file&&file[0])?valueString(file):valueNull()); return o; }\n", fp);
+  fputs("typedef struct { int size[16]; int target[16]; int depth; int line[16]; int row[16]; char msg[16][256]; char code[16][64]; char file[16][256]; } RupaTry;\n", fp);
+  fputs("static void rupa_try_enter(RupaTry *t, Error *e, int target){ if(t->depth<16){ int d=t->depth++; t->size[d]=e?e->size:0; t->target[d]=target; t->msg[d][0]=0; t->code[d][0]=0; t->file[d][0]=0; t->line[d]=0; t->row[d]=0; } }\n", fp);
+  fputs("static int rupa_try_fail(RupaTry *t, Error *e){ if(t->depth<=0) return 0; int k=t->depth-1; if(e&&e->size>t->size[k]){ ErrorInfo *in=&e->info[t->size[k]]; const char *m=(in->message&&in->message[0])?in->message:in->code; snprintf(t->msg[k],256,\"%s\", m?m:\"Error\"); snprintf(t->code[k],64,\"%s\", (in->code&&in->code[0])?in->code:\"Error\"); snprintf(t->file[k],256,\"%s\", in->file?in->file:\"\"); t->line[k]=in->line; t->row[k]=in->row; e->size=t->size[k]; return 1; } return 0; }\n", fp);
   fputs("static int rupa_try_target(RupaTry *t){ return t->depth>0 ? t->target[t->depth-1] : 0; }\n", fp);
-  fputs("static const char *rupa_try_pop(RupaTry *t){ if(t->depth<=0) return \"Error\"; t->depth--; return t->msg[t->depth]; }\n\n", fp);
+  fputs("static RuntimeValue rupa_try_pop(RupaTry *t){ if(t->depth<=0) return rupa_error_obj(\"Error\",\"Error\",0,0,\"\"); int k=--t->depth; RuntimeValue o=rupa_error_obj(t->code[k],t->msg[k],t->line[k],t->row[k],t->file[k]); return o; }\n\n", fp);
 }
 
 static void emitPrototypes(CGen *g) {

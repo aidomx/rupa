@@ -8,6 +8,7 @@ extern bool inputReserve(Input *input, size_t need);
 extern Input *createInput(int capacity);
 extern StateInput *createStateInput(void);
 extern void clearInput(Input *input);
-extern void processInput(State *state);
+/* 0 = sukses, 1 = error lexer/parser (sudah dicetak). */
+extern int processInput(State *state);
 
 #endif

@@ -1,6 +1,8 @@
+// catch(e) di WASM masih berisi string pesan; field detail (line/code/...)
+// diuji di tests/execution/trycatch.rp. Di sini fokus alur try/catch.
 try {
   test()
   print(true)
 } catch(e) {
-  print(e)
+  print("caught\n")
 }

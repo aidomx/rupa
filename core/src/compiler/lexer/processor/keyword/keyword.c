@@ -64,7 +64,7 @@ int processKeyword(State *state, KeywordType type, int start, int next, int end,
   const char *name = keyword_name(type);
   if (!name) return -1;
 
-  addToken(state->tokens, createDataToken((char *)name, NULL, KEYWORD, state->input->line, start));
+  addToken(state->tokens, createDataToken((char *)name, NULL, KEYWORD, state->input->line, state->input->row));
   state->input->keyword->type = type;
   switch (type) {
   case KEYWORD_IF:

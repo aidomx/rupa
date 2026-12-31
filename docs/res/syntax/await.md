@@ -88,6 +88,23 @@ handle = await users        # data-nya, bukan handle
 raw = users                 # handle: users.status / users.data
 ```
 
+## Method `.promise(handler, timeout?)`
+
+`nilai.promise(handler, timeout?)` memanggil `handler` dengan `this` berisi
+handle `{status, data, error}`. Nilai biasa (string, angka, array) dibungkus
+handle `SUCCESS` lebih dulu. Parameter `resolve`/`reject` pada handler memilih
+hasil akhir. Timeout (ms) opsional membatasi lama pemanggilan handler; bila
+terlampaui hasilnya `"Request timed out"`.
+
+```rupa
+res.promise((resolve, reject) => {
+  if this.status == SUCCESS: resolve(this.data)
+}, 5000)
+```
+
+Method ini didukung di interpreter (dan backend C lewat trampoline
+interpreter); backend WASM belum.
+
 ## Penjelasan
 
 `await <expr>` mengevaluasi `<expr>` lalu:

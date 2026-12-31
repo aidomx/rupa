@@ -760,21 +760,18 @@ RuntimeValue execFunction(IRMachine *m, IRFunction *fn, RuntimeValue *args, int 
       case IR_TRY_CATCH: {
         /* Pesan error body (bila ada) menjadi nilai variabel catch;
          * error itu dipotong dari daftar agar tidak dilaporkan lagi. */
-        const char *message = "Error";
+        RuntimeValue errorValue = valueErrorObject(NULL);
         if (frame.tryDepth > 0) {
           int top = frame.tryDepth - 1;
           if (frame.error && frame.error->size > frame.tryStack[top].errSize) {
             ErrorInfo *info = &frame.error->info[frame.tryStack[top].errSize];
-            if (info->message)
-              message = info->message;
-            else if (info->code)
-              message = info->code;
+            errorValue = valueErrorObject(info);
             frame.error->size = frame.tryStack[top].errSize;
           }
           frame.tryDepth--;
         }
         if (i->data.try_catch.name)
-          semSet(frame.env, i->data.try_catch.name, valueString(message));
+          semSet(frame.env, i->data.try_catch.name, errorValue);
         break;
       }
       case IR_RETURN: {

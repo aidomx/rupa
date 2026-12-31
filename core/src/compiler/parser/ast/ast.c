@@ -88,8 +88,8 @@ Request createRequest(Token *tokens, int capacity) {
  *
  * @note Ini adalah fungsi tingkat atas (top-level) untuk parsing.
  */
-void generateAst(Token *tokens) {
-  if (!tokens || tokens->length == 0) return;
+int generateAst(Token *tokens) {
+  if (!tokens || tokens->length == 0) return 0;
 
   /* Error parser ikut terkumpul di error yang sama — sebelumnya
    * createRequest(NULL error) membuat SyntaxError parse hilang diam
@@ -99,13 +99,14 @@ void generateAst(Token *tokens) {
   Node *node = processGenerate(&request);
   if (error->size > 0 || !node || node->length <= 0) {
     printErrors(error);
-    return;
+    return 1;
   }
   /* interpreter() mencetak error runtime sendiri (interpreter.c) —
    * jangan print ulang di sini (duplikat). */
   (void)interpreter(node, error);
 
   (void)node; // GC owns AST lifetime.
+  return 0;
 }
 
 bool hasAstDeclarations(Token *tokens) {

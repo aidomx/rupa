@@ -115,6 +115,113 @@ static void awaitCallLoader(Node *node, int loaderNode, RuntimeEnv *env, Error *
   if (callId >= 0) interpretNode(node, callId, env, error);
 }
 
+/* Panggil handler `.promise(...)`: `this` = handle, parameter posisional
+ * resolve/reject memakai mekanisme AwaitOutcome yang sama dengan loader
+ * await. Handler non-fungsi ditolak dengan TypeError. */
+static InterpreterResult promiseCallHandler(RuntimeValue handler, RuntimeValue handle,
+                                            RuntimeEnv *env, Error *error,
+                                            AwaitOutcome *outcome) {
+  if (handler.type == VALUE_NATIVE_FUNCTION && handler.as.nativeFunc) {
+    RuntimeValue args[2] = {valueNativeFunction("resolve", awaitResolveNative, 1),
+                            valueNativeFunction("reject", awaitRejectNative, 1)};
+    AwaitOutcome *prev = g_awaitOutcome;
+    g_awaitOutcome = outcome;
+    InterpreterResult r = handler.as.nativeFunc->func(2, args, env, error);
+    g_awaitOutcome = prev;
+    return r;
+  }
+  if (handler.type != VALUE_FUNCTION || !handler.as.function) {
+    if (error)
+      addError(error, (ErrorInfo){.code = "TypeError",
+                                  .message = "promise() expects a handler function",
+                                  .line = 0,
+                                  .row = 0,
+                                  .type = ERR_TYPE_MISMATCH});
+    return resultFlow(FLOW_ERROR, valueNull());
+  }
+
+  RuntimeFunction *fn = handler.as.function;
+  RuntimeEnv *local = semCreateEnv(fn->closure ? fn->closure : env);
+  if (!local) {
+    if (error)
+      addError(error, (ErrorInfo){.code = "InternalError",
+                                  .message = "promise() failed to create handler env",
+                                  .line = 0,
+                                  .row = 0,
+                                  .type = ERR_INTERNAL});
+    return resultFlow(FLOW_ERROR, valueNull());
+  }
+  semSet(local, "this", handle);
+  for (int i = 0; i < fn->paramLength; i++) {
+    RuntimeValue v = i == 0   ? valueNativeFunction("resolve", awaitResolveNative, 1)
+                      : i == 1 ? valueNativeFunction("reject", awaitRejectNative, 1)
+                               : valueNull();
+    bool isConst = fn->paramConst && fn->paramConst[i];
+    if (!bindTypedParam(local, fn->node, fn->params[i], v, isConst, error))
+      return resultFlow(FLOW_ERROR, valueNull());
+  }
+
+  AwaitOutcome *prev = g_awaitOutcome;
+  g_awaitOutcome = outcome;
+  InterpreterResult r = interpretNode(fn->node, fn->body, local, error);
+  g_awaitOutcome = prev;
+  return r;
+}
+
+/* Method `value.promise(handler, timeout?)`.
+ *
+ * Receiver handle `{status, data, error}` dipakai apa adanya; nilai biasa
+ * dibungkus handle SUCCESS. Handler dipanggil sekali dengan `this` = handle
+ * dan parameter resolve/reject (seperti loader await). Timeout (ms, opsional)
+ * membatasi lama pemanggilan handler. Hasil: nilai resolve/reject bila
+ * dipanggil, data (SUCCESS) atau error (ERROR) dari handle. */
+InterpreterResult promiseMethodNative(int argc, RuntimeValue *argv, RuntimeEnv *env,
+                                      Error *error) {
+  if (argc < 2) {
+    if (error)
+      addError(error, (ErrorInfo){.code = "TypeError",
+                                  .message = "promise() expects a handler function",
+                                  .line = 0,
+                                  .row = 0,
+                                  .type = ERR_TYPE_MISMATCH});
+    return resultFlow(FLOW_ERROR, valueNull());
+  }
+
+  RuntimeValue receiver = argv[0];
+  RuntimeValue handler = argv[1];
+  int timeoutMs = -1;
+  if (argc >= 3) {
+    if (argv[2].type == VALUE_NUMBER)
+      timeoutMs = (int)argv[2].as.number;
+    else if (argv[2].type == VALUE_DECIMAL)
+      timeoutMs = (int)argv[2].as.decimal;
+  }
+
+  RuntimeValue status, data, err;
+  RuntimeValue handle = receiver;
+  if (!isAsyncHandle(receiver, &status, &data, &err))
+    handle = valueAsyncHandle("SUCCESS", receiver, valueNull());
+
+  long start = awaitNowMs();
+  AwaitOutcome outcome = {.resolved = false, .rejected = false, .value = valueNull()};
+  InterpreterResult r = promiseCallHandler(handler, handle, env, error, &outcome);
+  if (r.flow == FLOW_ERROR) return r;
+  long elapsed = awaitNowMs() - start;
+
+  RuntimeValue out;
+  if (timeoutMs > 0 && elapsed >= timeoutMs) {
+    out = valueString("Request timed out");
+  } else if (outcome.resolved || outcome.rejected) {
+    out = outcome.value;
+  } else if (isAsyncHandle(handle, &status, &data, &err)) {
+    bool isError = status.as.string && !strcmp(status.as.string, "ERROR");
+    out = isError ? err : data;
+  } else {
+    out = receiver;
+  }
+  return resultNormal(out);
+}
+
 InterpreterResult interpretAwait(Node *node, AstNode *ast, RuntimeEnv *env, Error *error) {
   if (!node || !ast || ast->type != NODE_AWAIT) return resultNormal(valueNull());
 

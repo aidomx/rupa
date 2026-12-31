@@ -455,18 +455,17 @@ InterpreterResult interpretStatement(Node *n, int id, RuntimeEnv *e, Error *x) {
     bool failed = (r.flow == FLOW_ERROR) || (x && x->size > errBefore);
     if (!failed) return r;
 
-    static char message[MAX_MESSAGE_LENGTH];
+    RuntimeValue errorValue = valueNull();
     if (x && x->size > errBefore) {
       ErrorInfo *info = &x->info[errBefore];
-      const char *msg = info->message ? info->message : info->code;
-      snprintf(message, sizeof(message), "%s", msg ? msg : "Error");
+      errorValue = valueErrorObject(info);
       x->size = errBefore; /* error sudah ditangani catch */
     } else {
-      snprintf(message, sizeof(message), "Error");
+      errorValue = valueErrorObject(NULL);
     }
 
     if (a->asTry.errorVar)
-      semSet(e, a->asTry.errorVar, valueString(message));
+      semSet(e, a->asTry.errorVar, errorValue);
     return interpretNode(n, a->asTry.handler, e, x);
   }
   case NODE_BREAK:
