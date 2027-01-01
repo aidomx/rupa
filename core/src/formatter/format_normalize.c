@@ -108,7 +108,8 @@ bool fmtSourceConfigCompliant(const char *src, size_t len, const FormatterConfig
 
   FmtIndentState indent = {0};
   int lineNo = 0;
-  int colonDepth = 0;
+  int colonIndent[FMT_DELIM_MAX];
+  int colonCount = 0;
   int emptyRun = 0;
   bool inString = false;
   char quote = 0;
@@ -180,6 +181,7 @@ bool fmtSourceConfigCompliant(const char *src, size_t len, const FormatterConfig
       }
 
       bool blank = p >= (int)i;
+      int origIndent = p - lineStart;
 
       if (blank) {
         emptyRun++;
@@ -187,7 +189,10 @@ bool fmtSourceConfigCompliant(const char *src, size_t len, const FormatterConfig
       } else {
         emptyRun = 0;
 
-        int expectedDepth = indent.level + colonDepth;
+        /* Block `:` indentasi selesai saat baris kembali ke kolom <= header. */
+        while (colonCount > 0 && origIndent <= colonIndent[colonCount - 1]) colonCount--;
+
+        int expectedDepth = indent.level + colonCount;
 
         if (src[p] == '}' || src[p] == ']') {
           expectedDepth = expectedDepth > 0 ? expectedDepth - 1 : 0;
@@ -198,8 +203,9 @@ bool fmtSourceConfigCompliant(const char *src, size_t len, const FormatterConfig
         if (spaces != expectedDepth * c->indentWidth) return false;
       }
 
-      if (indent.brackets == 0) {
-        colonDepth = fmtLineEndsWithColon(src, (size_t)lineStart, i) ? colonDepth + 1 : 0;
+      if (!blank && indent.brackets == 0 &&
+          fmtLineEndsWithColon(src, (size_t)lineStart, i)) {
+        if (colonCount < FMT_DELIM_MAX) colonIndent[colonCount++] = origIndent;
       }
       lineStart = (int)i + 1;
       lineNo++;
@@ -335,7 +341,8 @@ char *fmtNormalizeSource(const char *src, size_t len, const FormatterConfig *c, 
   bool esc = false;
   bool lineComment = false;
   bool blockComment = false;
-  int colonDepth = 0;
+  int colonIndent[FMT_DELIM_MAX];
+  int colonCount = 0;
 
   char quote = 0;
 
@@ -381,13 +388,16 @@ char *fmtNormalizeSource(const char *src, size_t len, const FormatterConfig *c, 
     emptyRun = 0;
 
     /*
-     * Body colon-form (`for x < 3:` / `if x:`) mengindentasi SATU
-     * statement berikutnya; rantai header bersarang menambah satu level
-     * per baris (`for i < 3:` lalu `for j < 2:` → 2 level). Bracket
-     * multi-baris (`[...]`) ikut menambah satu level indentasi; beberapa
-     * delimiter pada baris yang sama hanya dihitung satu level.
+     * Body colon-form (`for x < 3:` / `if x:`) mengindentasi body-nya.
+     * Satu header bisa punya satu statement di baris yang sama atau block
+     * indentasi beberapa baris; block berakhir saat baris kembali ke kolom
+     * <= header. Bracket multi-baris (`[...]`) ikut menambah satu level
+     * indentasi; beberapa delimiter pada baris yang sama hanya dihitung
+     * satu level.
      */
-    int expected = indent.level + colonDepth;
+    int origIndent = (int)(p - line);
+    while (colonCount > 0 && origIndent <= colonIndent[colonCount - 1]) colonCount--;
+    int expected = indent.level + colonCount;
 
     if (work[p] == '}' || work[p] == ']') expected = expected > 0 ? expected - 1 : 0;
 
@@ -525,8 +535,9 @@ char *fmtNormalizeSource(const char *src, size_t len, const FormatterConfig *c, 
      * Deteksi header colon-form untuk baris berikutnya. Baris continuation
      * di dalam `[...]` dan isi blok komentar tidak dihitung.
      */
-    if (indent.brackets == 0 && !lineInsideBlockComment) {
-      colonDepth = fmtLineEndsWithColon(work, line, end) ? colonDepth + 1 : 0;
+    if (indent.brackets == 0 && !lineInsideBlockComment &&
+        fmtLineEndsWithColon(work, line, end)) {
+      if (colonCount < FMT_DELIM_MAX) colonIndent[colonCount++] = origIndent;
     }
 
     line = end + (end < normalizedLen ? 1 : 0);

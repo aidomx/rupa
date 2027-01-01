@@ -506,10 +506,11 @@ InterpreterResult interpretCall(Node *node, AstNode *ast, RuntimeEnv *env, Error
             }
             return resultFlow(FLOW_ERROR, valueNull());
           }
-        } else if (result.value.type != VALUE_NULL) {
+        } else {
           /* Kontrak return-type non-void: sejajar jalur IR (IR_CHECK di
            * buildReturn + closure path execCall) — pesan error presisi
-           * via analyzerCheckReturnType. */
+           * via analyzerCheckReturnType. `return null` / bare return
+           * pada tipe non-nullable ditolak. */
           if (!analyzerCheckReturnType(fname, typeName, result.value, error))
             return resultFlow(FLOW_ERROR, valueNull());
         }
@@ -527,22 +528,51 @@ InterpreterResult interpretCall(Node *node, AstNode *ast, RuntimeEnv *env, Error
     }
     return resultNormal(result.value);
   }
-  if (function->hasYield && result.flow == FLOW_NORMAL)
-    return resultNormal(yieldedArray(local));
+  if (result.flow == FLOW_NORMAL && function->hasYield) {
+    RuntimeValue yielded = yieldedArray(local);
+    if (function->returnType >= 0 && function->returnType < node->length) {
+      char typeName[256];
+      if (formatAstTypeName(function->node, function->returnType, typeName,
+                            sizeof(typeName)) &&
+          strcmp(typeName, "void") != 0 && strcmp(typeName, "promise") != 0) {
+        const char *fname = NULL;
+        if (function->name >= 0 && function->name < function->node->length) {
+          AstNode *nn = &function->node->ast[function->name];
+          if (nn->type == NODE_IDENTIFIER) fname = nn->identifier.name;
+          else if (nn->type == NODE_LITERAL_ID) fname = nn->string.value;
+        }
+        if (!analyzerCheckReturnType(fname, typeName, yielded, error))
+          return resultFlow(FLOW_ERROR, valueNull());
+      }
+    }
+    return resultNormal(yielded);
+  }
   /* Fall-through tanpa `return`: fungsi `: promise` tetap menghasilkan
-   * handle SUCCESS (data null), sejajar jalur IR. */
+   * handle SUCCESS (data null); tipe non-void lain divalidasi terhadap
+   * null (tipe non-nullable = TypeError). Sejajar synthetic IR_CHECK. */
   if (result.flow == FLOW_NORMAL && function->returnType >= 0 &&
       function->returnType < node->length) {
     char typeName[256];
-    if (formatAstTypeName(function->node, function->returnType, typeName, sizeof(typeName)) &&
-        !strcmp(typeName, "promise")) {
-      if (bodyErrAfter > bodyErrBefore) {
-        const char *msg = error->info[bodyErrBefore].message;
-        error->size = bodyErrBefore;
-        return resultNormal(valueAsyncHandle("ERROR", valueNull(),
-                                             valueString(msg ? msg : "Request failed")));
+    if (formatAstTypeName(function->node, function->returnType, typeName, sizeof(typeName))) {
+      if (!strcmp(typeName, "promise")) {
+        if (bodyErrAfter > bodyErrBefore) {
+          const char *msg = error->info[bodyErrBefore].message;
+          error->size = bodyErrBefore;
+          return resultNormal(valueAsyncHandle("ERROR", valueNull(),
+                                               valueString(msg ? msg : "Request failed")));
+        }
+        return resultNormal(valueAsyncHandle("SUCCESS", result.value, valueNull()));
       }
-      return resultNormal(valueAsyncHandle("SUCCESS", result.value, valueNull()));
+      if (strcmp(typeName, "void") != 0) {
+        const char *fname = NULL;
+        if (function->name >= 0 && function->name < function->node->length) {
+          AstNode *nn = &function->node->ast[function->name];
+          if (nn->type == NODE_IDENTIFIER) fname = nn->identifier.name;
+          else if (nn->type == NODE_LITERAL_ID) fname = nn->string.value;
+        }
+        if (!analyzerCheckReturnType(fname, typeName, valueNull(), error))
+          return resultFlow(FLOW_ERROR, valueNull());
+      }
     }
   }
   return result;
@@ -588,21 +618,49 @@ InterpreterResult interpretCallValue(RuntimeValue fn, RuntimeValue *args, int ar
     InterpreterResult result =
         interpretNode(function->node, function->body, local, error);
     int errAfter = error ? error->size : 0;
+    const char *fname = NULL;
+    if (function->name >= 0 && function->name < function->node->length) {
+      AstNode *nn = &function->node->ast[function->name];
+      if (nn->type == NODE_IDENTIFIER) fname = nn->identifier.name;
+      else if (nn->type == NODE_LITERAL_ID) fname = nn->string.value;
+    }
     RuntimeValue out = result.flow == FLOW_RETURN ? result.value : valueNull();
     if (result.flow != FLOW_RETURN && result.flow == FLOW_ERROR) return result;
     if (function->hasYield && result.flow == FLOW_NORMAL) out = yieldedArray(local);
+    char typeName[256];
+    bool hasRetType =
+        function->returnType >= 0 && function->returnType < function->node->length &&
+        formatAstTypeName(function->node, function->returnType, typeName, sizeof(typeName));
     /* `: promise` — bungkus hasil (termasuk fall-through) jadi handle. */
-    if (function->returnType >= 0 && function->returnType < function->node->length) {
-      char typeName[256];
-      if (formatAstTypeName(function->node, function->returnType, typeName, sizeof(typeName)) &&
-          !strcmp(typeName, "promise")) {
-        if (errAfter > errBefore) {
-          const char *msg = error->info[errBefore].message;
-          error->size = errBefore;
-          return resultNormal(valueAsyncHandle("ERROR", valueNull(),
-                                               valueString(msg ? msg : "Request failed")));
+    if (hasRetType && !strcmp(typeName, "promise")) {
+      if (errAfter > errBefore) {
+        const char *msg = error->info[errBefore].message;
+        error->size = errBefore;
+        return resultNormal(valueAsyncHandle("ERROR", valueNull(),
+                                             valueString(msg ? msg : "Request failed")));
+      }
+      return resultNormal(valueAsyncHandle("SUCCESS", out, valueNull()));
+    }
+    /* Kontrak return-type (fall-through termasuk): null pada tipe
+     * non-nullable ditolak, sejajar interpretCall. */
+    if (hasRetType && (result.flow == FLOW_RETURN || result.flow == FLOW_NORMAL)) {
+      if (!strcmp(typeName, "void")) {
+        if (out.type != VALUE_NULL) {
+          if (error) {
+            static char message[256];
+            snprintf(message, sizeof(message),
+                     "function '%s' is void and cannot return a value",
+                     fname ? fname : "?");
+            addError(error, (ErrorInfo){.code = "TypeError",
+                                        .message = message,
+                                        .line = 0,
+                                        .row = 0,
+                                        .type = ERR_TYPE_MISMATCH});
+          }
+          return resultFlow(FLOW_ERROR, valueNull());
         }
-        return resultNormal(valueAsyncHandle("SUCCESS", out, valueNull()));
+      } else if (!analyzerCheckReturnType(fname, typeName, out, error)) {
+        return resultFlow(FLOW_ERROR, valueNull());
       }
     }
     return resultNormal(out);

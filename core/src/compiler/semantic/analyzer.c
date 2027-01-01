@@ -346,10 +346,16 @@ bool analyzerCheckType(const char *type, RuntimeValue value, Error *error) {
  * Gagal silang antar-function saat concurrent/nested validation: error
  * milik function yang sedang divalidasi — helper ini dipanggil dari
  * call site, bukan melintasi frame. VALUE_PTR (handle Contract) via
- * memoryHandleTypeCheck — pola IR_CHECK. */
+ * memoryHandleTypeCheck — pola IR_CHECK.
+ *
+ * Null hanya lolos bila tipenya memang menerima null (void, null,
+ * unknown, ptr, promise/Input). Fungsi beranotasi non-nullable yang
+ * jatuh keluar body / `return` telanjang / `return null` ditolak —
+ * bukan diam-diam menghasilkan null. */
 bool analyzerCheckReturnType(const char *funcName, const char *type,
                              RuntimeValue value, Error *error) {
-  if (!type || value.type == VALUE_NULL) return true;
+  if (!type) return true;
+  if (value.type == VALUE_NULL && !strcmp(type, "void")) return true;
   if (value.type == VALUE_PTR)
     return memoryHandleTypeCheck(value, type, error);
   if (checkTypeValue(type, value, NULL, 0)) return true;

@@ -1,0 +1,22 @@
+// Regresi: body `if cond:` di dalam `while` dengan blok `{ }` tidak boleh
+// menelan statement sejajar sesudahnya (`k = k + 1`). Header colon dihitung
+// dari baris sumber yang sama, bukan dari NEWLINE (grammar_block.c).
+findColon(h) {
+  colon = -1
+  k = 0
+  hl = len(h)
+  while k < hl {
+    if h[k] == ":":
+      colon = k
+    k = k + 1
+  }
+  return colon
+}
+
+try {
+  assertEq(findColon("admin:secret@db.local"), 5)
+  assertEq(findColon("db.local"), -1)
+  print("colon_while_header: ok\n")
+} catch(e) {
+  print("%s: %s\n", e.name, e.message)
+}

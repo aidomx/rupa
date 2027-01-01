@@ -273,16 +273,6 @@ static void csChunksFree(TokChunk *chunks, int count) {
   free(chunks);
 }
 
-static bool csIsWhitespaceToken(TokenType t) {
-  return t == NEWLINE || t == TAB || t == COMMENT;
-}
-
-static const char *csTokenText(Node *node, Token *tokens, int idx) {
-  (void)node;
-  if (!tokens || idx < 0 || idx >= tokens->length) return NULL;
-  return tokens->data[idx].value;
-}
-
 /* Ambil nama deklarasi top-level: token identifier pertama setelah keyword
  * pembuka (const/pub/class/struct/enum). Import tidak punya nama deklarasi. */
 static const char *csChunkDeclName(Token *tokens, const TokChunk *c) {

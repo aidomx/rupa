@@ -24,11 +24,55 @@ int grammarParseBlock(Request *r, int open, int close) {
   return blockId;
 }
 
-/* Build a keyword body. A ':' body is exactly one physical line; a '{...}'
- * body owns the complete brace range. This prevents the next top-level
- * statement from being accidentally absorbed as part of a single-line body. */
+/* Indentasi awal baris header yang memiliki token `colon`: mundur ke
+ * NEWLINE/SEMICOLON terdekat, lalu ambil kolom token pertama. Baris
+ * kontinuasi header (operator di akhir baris) ikut satu logical line. */
+static int colonHeaderIndent(Token *t, int colon) {
+  /* Header = token di baris sumber yang sama dengan `:`. Tidak bergantung pada
+   * token NEWLINE: di dalam block `{ ... }` NEWLINE bisa tidak ada, sehingga
+   * pencarian mundur dulu melewati `if` dan berhenti di `while` (bug sys_fs_db). */
+  int line = t->data[colon].line;
+  int i = colon;
+  while (i > 0) {
+    TokenType q = t->data[i - 1].type;
+    if (q == NEWLINE || q == SEMICOLON || q == LBRACE) break;
+    if (t->data[i - 1].line != line) break;
+    i--;
+  }
+  while (i < colon && grammarIsWhitespace(t, i)) i++;
+  if (i >= t->length) return 1;
+  return t->data[i].row;
+}
+
+/* Body `:` bentuk block indentasi: semua statement yang kolom awalnya lebih
+ * dalam dari header sampai ada baris yang kembali ke kolom <= header. */
+static int grammarParseIndentedBlock(Request *r, int start, int limit, int headerIndent,
+                                    int *next) {
+  Token *t = r->tokens;
+  int *ids = NULL, n = 0;
+  int p = start;
+  while (p < limit) {
+    while (p < limit && grammarIsWhitespace(t, p)) p++;
+    if (p >= limit || isToken(t, p, ENDOF)) break;
+    if (t->data[p].row <= headerIndent) break;
+    int before = p;
+    int id = grammarParseStatement(r, &p, limit);
+    if (id >= 0)
+      grammarPushId(&ids, &n, id);
+    else if (p <= before)
+      p++;
+  }
+  if (next) *next = p;
+  return createBlock(r->node, ids, n);
+}
+
+/* Build a keyword body. A ':' body may be one statement on the same line,
+ * a '{}' block, or an indented block on following lines. A '{...}' body owns
+ * the complete brace range. This prevents the next top-level statement from
+ * being accidentally absorbed as part of a single-line body. */
 int grammarParseKeywordBody(Request *r, int bodyStart, int limit, int *next) {
   Token *t = r->tokens;
+  int originalStart = bodyStart;
   while (bodyStart < limit && grammarIsWhitespace(t, bodyStart))
     bodyStart++;
   if (next)
@@ -43,6 +87,26 @@ int grammarParseKeywordBody(Request *r, int bodyStart, int limit, int *next) {
     if (next)
       *next = c + 1;
     return grammarParseBlock(r, bodyStart, c);
+  }
+
+  /* `:` diikuti baris baru: bila token berikutnya lebih menjorok dari
+   * header, parse sebagai block indentasi. `:` yang langsung diikuti
+   * statement di baris yang sama tetap jalur satu statement di bawah. */
+  {
+    int colon = originalStart - 1;
+    while (colon >= 0 && grammarIsWhitespace(t, colon)) colon--;
+    if (colon >= 0 && t->data[colon].type == COLON &&
+        t->data[bodyStart].line != t->data[colon].line) {
+      int headerIndent = colonHeaderIndent(t, colon);
+      if (!isToken(t, bodyStart, ENDOF) && t->data[bodyStart].row > headerIndent) {
+        int nextPos = bodyStart;
+        int block = grammarParseIndentedBlock(r, bodyStart, limit, headerIndent, &nextPos);
+        if (block >= 0) {
+          if (next) *next = nextPos;
+          return block;
+        }
+      }
+    }
   }
 
   int end = grammarLineEnd(t, bodyStart);
