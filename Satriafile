@@ -67,6 +67,13 @@ webhost.variable = WEBHOST
 webhost.key = webhost
 webhost.type = asset
 
+# Versi Rupa di-embed sebagai asset agar binary tidak bergantung pada cwd.
+bade.embedded.rupaversion as rupaversion
+rupaversion.file = .rupa-version
+rupaversion.variable = RUPAVERSION
+rupaversion.key = rupaversion
+rupaversion.type = asset
+
 # D. multimedia — library C++ multimedia (saat ini raster 2D) untuk modul native `paint`.
 multimedia.sources = src
 multimedia.headers = include
@@ -107,7 +114,7 @@ cgout.libraryStatic = true
 cdeps = {bade, core, codegen}
 
 release.name = rupa
-release.version = 0.2.2
+release.version = 1.0.0
 release.files = bin/rupa:bin/rupa,
   bin/bade:bin/bade,
   core/src/prompt/cmd.txt:share/rupa/cmd.txt

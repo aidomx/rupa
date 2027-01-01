@@ -1,4 +1,5 @@
 #include <bade.h>
+#include <stdint.h>
 
 /* Internal core loader (core/src/compiler/interpreter/modules/loader.c).
  * bade tidak meng-include header internal core; cukup deklarasikan entry
@@ -19,7 +20,7 @@ typedef struct {
 static StdlibModuleEntry stdlibCache[MAX_STDLIB_MODULES];
 static int stdlibCacheCount = 0;
 
-/* Extracted stdlib directory (cache sementara di dalam ~/.rupa). */
+/* Extracted stdlib directory (persistent cache di dalam ~/.rupa). */
 static char extractedModulesDir[1024] = {0};
 
 /*
@@ -191,10 +192,67 @@ static void mkdirp(const char *path, mode_t mode) {
 /* Forward declaration because the embedded archive uses the same extractor. */
 static int extractArchive(const char *archivePath, const char *extractDir);
 
+static uint64_t archiveFingerprintData(const unsigned char *data, size_t size) {
+  uint64_t hash = 14695981039346656037ULL;
+  for (size_t i = 0; i < size; i++) {
+    hash ^= data[i];
+    hash *= 1099511628211ULL;
+  }
+  return hash;
+}
+
+static bool archiveFingerprintFile(const char *path, uint64_t *out) {
+  if (!path || !out) return false;
+  FILE *f = fopen(path, "rb");
+  if (!f) return false;
+
+  uint64_t hash = 14695981039346656037ULL;
+  unsigned char buf[8192];
+  size_t n;
+  while ((n = fread(buf, 1, sizeof(buf), f)) > 0) {
+    for (size_t i = 0; i < n; i++) {
+      hash ^= buf[i];
+      hash *= 1099511628211ULL;
+    }
+  }
+  bool ok = !ferror(f);
+  fclose(f);
+  if (!ok) return false;
+  *out = hash;
+  return true;
+}
+
+static bool extractedArchiveMatches(const char *extractDir,
+                                    uint64_t fingerprint) {
+  char marker[1400];
+  if (!rupaCat3(marker, sizeof(marker), extractDir, "/",
+                ".rupa-archive-v1"))
+    return false;
+  FILE *f = fopen(marker, "r");
+  if (!f) return false;
+  char actual[32], expected[32];
+  snprintf(expected, sizeof(expected), "%016llx\n",
+           (unsigned long long)fingerprint);
+  bool matches = fgets(actual, sizeof(actual), f) &&
+                 strcmp(actual, expected) == 0;
+  fclose(f);
+  return matches;
+}
+
+static void writeExtractedArchiveMarker(const char *extractDir,
+                                        uint64_t fingerprint) {
+  char marker[1400];
+  if (!rupaCat3(marker, sizeof(marker), extractDir, "/",
+                ".rupa-archive-v1"))
+    return;
+  FILE *f = fopen(marker, "w");
+  if (!f) return;
+  fprintf(f, "%016llx\n", (unsigned long long)fingerprint);
+  fclose(f);
+}
+
 /* File di disk identik dengan data embedded? Perbandingan ukuran +
- * isi per blok. Dipakai untuk melewati tulis-ulang arsip + ekstraksi
- * `tar` (spawn proses) pada setiap invokasi rupa — arsip embedded hanya
- * berubah saat binary di-build ulang. */
+ * isi per blok. */
 static bool sameEmbeddedFile(const char *path, const unsigned char *data, size_t size) {
   FILE *f = fopen(path, "rb");
   if (!f) return false;
@@ -225,12 +283,14 @@ static int extractEmbeddedArchive(const char *extractDir) {
 
   char archivePath[1024];
   rupaCat3(archivePath, sizeof(archivePath), extractDir, "/", e->name);
+  char extracted[1024];
+  rupaCat3(extracted, sizeof(extracted), extractDir, "/extracted", "");
+  uint64_t fingerprint =
+      archiveFingerprintData((const unsigned char *)e->data, e->size);
 
-  /* Sudah diekstraksi dari arsip yang sama: lewati tulis + tar. */
+  /* Arsip dan stamp ekstraksi cocok: lewati tulis + tar. */
   if (sameEmbeddedFile(archivePath, (const unsigned char *)e->data, e->size)) {
-    char extracted[1024];
-    rupaCat3(extracted, sizeof(extracted), extractDir, "/extracted", "");
-    if (fileExists(extracted)) return 0;
+    if (extractedArchiveMatches(extracted, fingerprint)) return 0;
   }
 
   mkdirp(extractDir, 0755);
@@ -241,9 +301,9 @@ static int extractEmbeddedArchive(const char *extractDir) {
   fclose(archive);
   if (!written) return -1;
 
-  char extracted[1024];
-  rupaCat3(extracted, sizeof(extracted), extractDir, "/extracted", "");
-  return extractArchive(archivePath, extracted);
+  if (extractArchive(archivePath, extracted) != 0) return -1;
+  writeExtractedArchiveMarker(extracted, fingerprint);
+  return 0;
 }
 
 /**
@@ -379,7 +439,13 @@ static void stdlibLoaderLoad(void) {
 
   char *archive = getGlobalArchive();
   if (archive) {
-    if (extractArchive(archive, extracted) == 0) {
+    uint64_t fingerprint;
+    bool hasFingerprint = archiveFingerprintFile(archive, &fingerprint);
+    bool cacheHit =
+        hasFingerprint && extractedArchiveMatches(extracted, fingerprint);
+    if (cacheHit || extractArchive(archive, extracted) == 0) {
+      if (hasFingerprint && !cacheHit)
+        writeExtractedArchiveMarker(extracted, fingerprint);
       rupaCopyStr(extractedModulesDir, sizeof(extractedModulesDir), extracted);
       scanDir(extracted, 1);
     }
@@ -474,12 +540,8 @@ RuntimeValue stdlibLoadModule(const char *name, Error *error) {
   return loadModuleFileError(path, false, error);
 }
 
-/**
- * Cleanup extracted stdlib directory (cache di dalam ~/.rupa).
- */
+/* Keep the extracted archive across CLI invocations; its fingerprint is
+ * checked by stdlibLoaderLoad before the directory is reused. */
 void stdlibLoaderCleanup(void) {
-  if (extractedModulesDir[0] != '\0' && fileExists(extractedModulesDir)) {
-    removeDir(extractedModulesDir);
-    extractedModulesDir[0] = '\0';
-  }
+  extractedModulesDir[0] = '\0';
 }

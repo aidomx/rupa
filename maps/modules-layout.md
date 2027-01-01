@@ -106,3 +106,17 @@ memuat package `rupa.view` dan `rupa.rpx`.
 ## Catatan: modul stdlib di-embed
 - Modul di `modules/` ikut di-embed ke binary saat build. Setelah mengubah `.rp` di sana,
   harus build ulang sebelum perubahan terlihat lewat `import ... from rupa`.
+
+## Cache ekstraksi runtime
+- `bade/src/loader.c : stdlibLoaderLoad` mencocokkan FNV-1a arsip modul dengan stamp
+  `.rupa-archive-v1` di `~/.rupa/extracted`. Jika sama, scan memakai hasil ekstraksi
+  yang ada tanpa menghapus direktori atau menjalankan `tar`; arsip yang berubah
+  diekstrak ulang lalu stamp diperbarui. `stdlibLoaderCleanup` mempertahankan cache
+  disk setelah program selesai; `rupa cache --clean` tetap menjadi jalur pembersihan.
+- `core/src/bootstrap/loader.c : loaderApply` melewati GC dan bootstrap stdlib untuk
+  `help` dan `version`, yang tidak memakai runtime maupun resolver modul.
+
+## Versi binary
+- `.rupa-version` adalah sumber versi; `Satriafile` meng-embed-nya sebagai asset
+  `rupaversion`. `core/src/prompt/prompt.c` membacanya lewat
+  `badeEmbeddedAsset`, dengan `RUPA_VERSION` sebagai fallback untuk build tanpa asset.

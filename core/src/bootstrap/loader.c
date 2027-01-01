@@ -323,6 +323,8 @@ int loaderParse(int length, const char *argv[], Loader *ld) {
 /* Mutasi environment dipisah dari parsing: parsing yang gagal tidak pernah
  * meninggalkan arena GC atau indeks stdlib setengah jadi. */
 static void loaderApply(const Loader *ld) {
+  /* Help dan version tidak memakai GC atau resolver stdlib. */
+  if (ld && (ld->cmd == CMD_HELP || ld->cmd == CMD_VERSION)) return;
   gcinit(100);
   /* Perintah cache tidak boleh mem-bootstrap/mengekstrak arsip lebih dulu:
      `rupa cache --clean` harus melihat keadaan cache apa adanya. */

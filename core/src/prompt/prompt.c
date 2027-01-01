@@ -1,6 +1,4 @@
 #include <rupa.h>
-#include <stdlib.h>
-#include <unistd.h>
 #if defined(__APPLE__)
 #include <mach-o/dyld.h>
 #endif
@@ -175,8 +173,10 @@ bool helpShowSection(const char *name) {
   return ok;
 }
 
+static const char *rupaVersionString(void);
+
 void welcomeMessage() {
-  printf("Welcome to Rupa v%s", RUPA_VERSION);
+  printf("Welcome to Rupa v%s", rupaVersionString());
   printf("\nPlease .help for more information.\n");
 }
 
@@ -210,7 +210,27 @@ void help(bool is_repl_mode) {
   }
 }
 
+static const char *rupaVersionString(void) {
+  static char version[128];
+  const unsigned char *data = NULL;
+  size_t size = 0;
+  if (!badeEmbeddedAsset("rupaversion", &data, &size) || !data) return RUPA_VERSION;
+
+  size_t start = 0;
+  while (start < size &&
+         (data[start] == ' ' || data[start] == '\t' || data[start] == '\r' || data[start] == '\n'))
+    start++;
+  while (size > start && (data[size - 1] == ' ' || data[size - 1] == '\t' ||
+                          data[size - 1] == '\r' || data[size - 1] == '\n'))
+    size--;
+  size_t len = size - start;
+  if (len == 0 || len >= sizeof(version) || memchr(data + start, '\0', len)) return RUPA_VERSION;
+
+  memcpy(version, data + start, len);
+  version[len] = '\0';
+  return version;
+}
+
 void version() {
-  printf("Rupa v%s", RUPA_VERSION);
-  printf("\nA general-purpose programming language\n");
+  printf("Rupa %s\n", rupaVersionString());
 }
