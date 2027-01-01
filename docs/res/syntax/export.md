@@ -189,7 +189,7 @@ menavigasi pohon ini:
 import v from ./rpx_engine
 
 print(v.view.resources.id)      // ✅ terjangkau lewat rantai index
-print(v.view.resources.load)    // undefined — private di edge index
+print(v.view.resources.load)    // null — private di edge index
 ```
 
 Dua jaminan runtime:
@@ -210,7 +210,7 @@ load() { ... }
 
 ```rupa
 import v from ./rpx_engine
-print(v.view.resources.fs)      // undefined — fs bukan milik resources
+print(v.view.resources.fs)      // null — fs bukan milik resources
 print(v.view.resources.id)      // "res"
 ```
 

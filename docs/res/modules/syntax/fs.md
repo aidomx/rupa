@@ -51,10 +51,21 @@ fs.move("b.txt", "c.txt")    // copy + remove sumber
 fs.remove("c.txt")           // true jika sukses
 ```
 
+## Edit file
+
+```rupa
+fs.edit("src/main.rp", "oldText", "newText")
+```
+
+`fs.edit(path, from, to)` membaca file, mengganti semua kemunculan `from`
+dengan `to`, lalu menulis kembali file. Return `true` bila file berubah dan
+`false` bila tidak ada kemunculan (file tidak ditulis ulang).
+
 ## Direktori
 
 ```rupa
 fs.mkdir("dist/styles")   // buat direktori beserta induknya; true jika sukses
+print(fs.listdir("."))    // daftar isi direktori (sama dengan os.listdir)
 ```
 
 `fs.mkdir(path)` bekerja seperti `mkdir -p`: induk yang belum ada ikut

@@ -19,6 +19,9 @@ setiap build dimulai (satria sejak 28-12-2026). Bila tidak ada warning,
 `satria --log` menjawab `build.log belum tersedia`. Log yang masih lama berarti
 binary `satria` di PATH belum diperbarui.
 
+- build time
+Saat perubahan menyentuh `include/` sebagai global header waktu untuk build cenderung lebih lama, jadi biarkan user ambil alih untuk membuild sendiri kecuali incremental build itu jauh lebih cepat.
+
 2. **Analisis**
 Untuk mengurangi biaya analisis yang berulang dan cukup besar, setiap perubahan sekecil apapun catat di `maps/`, baik yang baru atau lama.
 
@@ -26,7 +29,7 @@ Untuk mengurangi biaya analisis yang berulang dan cukup besar, setiap perubahan 
 Antara dokumentasi dan kode perlu disinkronkan agar tidak ada yang basi.
 
 4. **Dokumentasi**
-Dokumentasi rupa ada di `rupadocs`
+Dokumentasi rupa ada di `docs`
 
 5. **Design**
 Di rupa kode adalah sumber kebenaran, sinkronkan kode dengan `design/`, jika baru maka catat.
@@ -51,3 +54,21 @@ bin/rupa -lt codegen
 bin/rupa test codegen 1,2
 ```
 Cukup berguna jika hanya ingin menjalankan test yang sedang bermasalah atau baru dibuat.
+
+9. Editing
+Gunakan _rupa_ untuk membaca, menulis, edit file bukan _python3_, sekaligus sebagai uji batas kemampuan, uji fleksibelitas, uji kemudahan.
+```bash
+bin/rupa - <<'RP'
+modhelp()
+RP
+```
+Jika batasan ditemukan, itulah kandidat yang bisa ditambahkan.
+Jika terasa lambat untuk performanya, bisa ditingkatkan atau lakukan optimasi.
+
+	9.1 referensi dokumentasi
+	  Dokumentasi lengkap tersedia di docs/res
+	  Tidak perlu dipelajari semua, cukup perkasus, misal json maka pelajari syntax json dari bahasa _rupa_.
+	  Jika belum tersedia atau hal baru itu bisa dicatat ke design/ atau problems/, sebelum diputuskan untuk ditambahkan atau tidak.
+
+	9.2 referensi alur kerja
+	  Alur kerja tersedia di `maps/*.md` ini sudah tertulis di poin 2.

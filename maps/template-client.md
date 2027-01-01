@@ -148,8 +148,8 @@ node tests/wasm/host/run_rpx_codegen.mjs
 - Build web WASM memindai `res/view/**/*.rpx`, menambahkan fungsi
   `rpx_<path>(root, scope)` ke source client, dan mengharuskan client
   memanggil renderer secara eksplisit. Ini source-to-source, bukan descriptor;
-  yang didukung: markup, path interpolation, `if`, `repeat`, event tanpa
-  payload, `bind:value`/`bind:checked`, `class:<nama>`, `key` (menulis
+  yang didukung: markup, path interpolation, `if`, `repeat`, event,
+  `bind:value`/`bind:checked`, `class:<nama>`, `key` (menulis
   `data-key`), dan include. Lihat `codegen/src/wasm/wasm_rpx.c` serta
   `tests/wasm/host/run_rpx_codegen.mjs`.
 - `bind:` menulis balik ke property path di scope (bukan signal); renderer
@@ -158,8 +158,7 @@ node tests/wasm/host/run_rpx_codegen.mjs
 - `dom.value`/`dom.focus`/`dom.clear` dan varian `*Node` adalah tambahan
   adapter WASM; API server `modules/dom/index.rp` belum mengekspornya.
 - `keyedApply` memakai `remove`/`insertBefore`/`move` (server, JS browser, WASM). Penempatan berjalan dari kanan ke kiri atas `nextKeys`; anchor adalah node di sebelah kanannya yang sudah masuk DOM. Hanya node baru (tidak ada di `prevKeys`) dan node `movedKey` yang dipindah, jadi anchor selalu child yang sah. Uji browser nyata ada di `tests/browser/run_keyed.pl`.
-- Event browser belum membawa payload event ke handler WASM (delegasi root
-  sudah ada di bridge).
+- Bridge mengirim handle event ke handler WASM lewat `rupa_dispatch(handlerId, eventHandle)`; properti `type`/`id`/`value`/`checked` tersedia untuk parameter bertipe `Event`/`HTMLElement` (lihat `host-abi.md`, `wasm-backend.md`).
 - `dom.on`/`dom.off` butuh host yang menyediakan `off` untuk melepas
   listener; adapter tanpa `off` (host lama) hanya menghentikan effect.
 - Leak test mount/unmount 1000x + update 100k lulus (`tests/stress/leak.rp`, heap stabil).
@@ -168,3 +167,6 @@ node tests/wasm/host/run_rpx_codegen.mjs
   `pageDispatchPost` (page.c) bila POST membawa field `event` yang cocok. Kode halaman
   tidak dijalankan; objek balikan handler menjadi respons (403 untuk penolakan).
 - `alert` ada di runtime browser (`modules/dom/browser.rp`), belum di host ABI wasm.\n
+
+## Catatan binding marker WASM
+- Di `.rpx`, handler `@on<event>:target` pada `id="@target"` menggantikan `on:<event>` untuk event yang sama; marker juga mengikat tanpa atribut `on:`. Regresi ada di `tests/wasm/host/run_rpx_codegen.mjs`.

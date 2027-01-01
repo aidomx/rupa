@@ -113,6 +113,7 @@ Konversi yang didukung:
 | Spec                        | Keterangan                                            | Contoh                    |
 | --------------------------- | ----------------------------------------------------- | ------------------------- |
 | `%s`                        | Semua tipe, di-stringify sejajar multi-arg; handle string (`dupl`, `new String()`) dicetak isinya | `print('%s', [1, 2])`     |
+| `%b` | Boolean: nilai truthy dicetak `true`, lainnya `false` | `print('%b', true)` → `true` |
 | `%d` `%i`                   | Bilangan bulat                                        | `print('%d', 42)` → `42`  |
 | `%u`                        | Unsigned                                              |                           |
 | `%x` `%X`                   | Heksadesimal (huruf kecil / besar)                    | `print('%x', 255)` → `ff` |
@@ -121,6 +122,8 @@ Konversi yang didukung:
 | `%c`                        | Karakter (number = kode, string = karakter pertama)   | `print('%c', 65)` → `A`   |
 | `%p`                        | Alamat pointer (`0x...`); null/bukan pointer → `(nil)` | `print('%p', p)`          |
 | `%%`                        | Literal `%`                                           | `print('50%%')` → `50%`   |
+
+Nilai `null` dicetak sebagai `null`.
 
 Flags `-` (rata kiri), `+` (tanda), `0` (padding nol), width, dan precision didukung:
 

@@ -380,6 +380,7 @@ del(buf)
 | Truncation | hanya `min(needed, size-1)` byte disalin; sisanya utuh |
 | `%%` | jadi `%` — `snprint(buf, 64, "100%%")` → `"100%"` |
 | `%s` | semua tipe Rupa dirender (`[1, 2]`, `true`, ...), bukan alamat; handle string (`dupl`, `new String()`) dicetak isinya |
+| `%b` | boolean: nilai truthy dicetak `true`, lainnya `false` |
 | `%p` | alamat pointer (`0x...`); null/bukan pointer → `(nil)` (printf C) |
 | Arg berlebih | dirender dengan pemisah spasi, sama dengan `print` |
 | Newline | tidak ditambahkan otomatis |

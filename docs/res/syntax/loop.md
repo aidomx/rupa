@@ -21,6 +21,14 @@ for i < 10 {
 }
 ```
 
+Block indentasi setelah `:` juga berlaku:
+
+```rupa
+for i < 10:
+    print(i)
+    print(i * 2)
+```
+
 Reverse loop:
 
 ```rupa
@@ -68,16 +76,28 @@ rev i = 10; i > 0 {
 }
 ```
 
-Shorthand jumlah — hanya untuk literal angka. `for 3` dan `rev 3`
-memakai counter `i` tanpa menulis init/condition; ekuivalen dengan
-`for i = 0; i < 3` dan `rev i = 3; i > 0`. Bentuk blok dan `:` sama-sama
-berlaku:
+Shorthand jumlah — `for 3` dan `rev 3` memakai counter `i` tanpa
+menulis init/condition. Ekspresi bound juga diterima: `for len(arr)`
+setara `for i = 0; i < len(arr)`, dan `rev len(arr)` setara
+`rev i = len(arr); i > 0`. Counter shorthand bersifat scoped: `i` di
+body adalah counter internal loop itu, sehingga nested shorthand tidak
+saling menimpa dan `i` milik luar tidak berubah. Bentuk blok dan `:`
+sama-sama berlaku:
 
 ```rupa
 for 3: print(i)    // 0, 1, 2
 rev 3 {            // 3, 2, 1
     print(i)
 }
+
+arr = [1, 2, 3]
+for len(arr): print(i)   // 0, 1, 2
+
+for len([1, 2]):
+    println(i)
+    for len([3, 4]):
+        println(i)
+// 0, 0, 1, 1, 0, 1
 ```
 
 Arah loop tidak bisa diubah: `for` selalu maju, `rev` selalu mundur.
@@ -98,6 +118,15 @@ while x < 10 {
     print(x)
     x++
 }
+```
+
+Bentuk block indentasi:
+
+```rupa
+x = 0
+while x < 10:
+    print(x)
+    x++
 ```
 
 Infinite loop — `for _` dan `rev _` berjalan tanpa kondisi sampai

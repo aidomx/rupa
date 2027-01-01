@@ -41,6 +41,7 @@ opcode/IR node baru.
 | `bade/src/mktemp.c : builtinMktemp()` | Pada POSIX, `mktemp(options?)` membuat file privat via `mkstemp` atau direktori via `mkdtemp`; `base` adalah prefix nama/path dan `repeat` menghasilkan beberapa path, dibatasi 1000. Platform lain melaporkan `UnsupportedError`. |
 | `bade/src/fetch.c : builtinFetch()` | `fetch(url, config?)` global — async handle `{status,data,error}`; `await` membuka Response (`status`, `statusText`, `ok`, `url`, `redirected`, `headers`, `body`) atau string error. Config `method`/`headers`/`body`/`redirect`/`timeout`/`maxRedirects`/`insecure`; transport POSIX `fork`+`execvp("curl")` tanpa shell + temp `mkstemp`. Handle Response bertag `__fetch`, headers `__fetchHeaders`; method `text()`/`json()`/`get()`/`has()` di-bind receiver. |
 | `bade/src/builtins.c : builtinRange()` | `range(start, end)` — array integer setengah-terbuka `[start, end)`; `[a..b]` di parser array di-lower ke `NODE_CALL range(a, b)` sehingga identik termasuk `.sum()` dan method array lain. |
+| `bade/src/builtins.c : builtinLen()` | Hitung field object tanpa anchor implisit (key kosong), sejajar `json.keys`; `len({a:1,b:2})` = 2 dan `len({})` = 0. |
 | `bade/src/collections.c : collectionsSort()` | `sort(arr, order?)` — satu implementasi untuk builtin global `sort`, method `arr.sort(...)` (lewat `arrayBuiltinCall` → modul `collections`), dan `collections.sort(...)`; `order` `"asc"` (default) / `"desc"`. |
 | `bade/src/print_format.c : printBuiltinsInit()` | `println`, `printlog` (+ `_takeLogs` internal), `snprint`. |
 | `bade/src/rupamemory.c : rupaMemoryInit()` | Operasi blok: `ccpy`, `cmove`, `cset`. |
@@ -51,10 +52,12 @@ opcode/IR node baru.
 | `bade/src/test_helper.c : testHelperInit()` | `assert`, `assertEq`, `assertType`, `getFailures` — hanya `test exec`, REPL, serve. |
 | `bade/src/stdlib.c : stdlibGetModule()` | Modul native via `import` (`os`, `io`, `json`, `thread`, `keyboard`, …). |
 | `bade/src/keyboard.c : stdKeyboardInit()` | Modul `keyboard` (raw terminal): `key()` → kode byte/null, `readLine(prompt?)` → string/null (echo sendiri; Ctrl+C/EOF = `null`). |
+| `bade/src/json.c : jsonStringify()` | `json.stringify(value, indent?)` — `indent` angka 1..10 untuk pretty print; 0/negatif/absen tetap kompak; array/object kosong tetap kompak; arity modul 2. |
 | `bade/src/process.c : stdProcessInit()` | Modul `process`: `version`, `platform`, `arch`, `pid`, `args()`, `cwd()`, `env(name)`, `memoryUsage()`, `uptime()`, `exit(code)`. |
 | `bade/src/perf.c : stdPerfInit()` | Modul `perf`: `now()` (ms desimal, `CLOCK_MONOTONIC`), `elapsed(t)`. |
 | `bade/src/paint.c : stdPaintInit()` | Modul `paint`: raster 2D lewat library C++ `graphic` (`graphic.h`): `image`, `fill`, `pixel`, `line`, `rect`, `frame`, `circle`, `ring`, `savePng`, `saveBmp`, `save`, `free`. Handle `__paint`. |
 | `bade/src/fsbase.c` + `modules/fs/` | Handle file (`__file`) + facade `open`/`openMode`/`close`/`seek`/`readLine`; `read`/`write` menerima path atau handle. Handle juga punya method (`f.read()`), lihat di bawah. |
+| `modules/fs/fs.rp` | Facade `fs`: `listdir(path)` meneruskan `os.listdir`; `edit(path, from, to)` baca file, `strings.replaceAll`, tulis balik, return true bila berubah / false bila tidak. |
 | `bade/src/string.c` (entry `charCount`) | `strings.charCount(s)` — jumlah karakter, bukan byte seperti `.length`. |
 | `modules/` (loader paket) | `math`, `fs`, `sys`, `view`, `database`. |
 
@@ -113,6 +116,9 @@ instance `People` dengan method `construct`/`greet` dicetak `{}`, lalu
 Metadata internal (`__*`, `_class`, `_created`, `_imports`, `_private`)
 tetap disembunyikan seperti sebelumnya.
 
+`VALUE_NULL` dirender sebagai `null` di `print`/`println`/`snprint`
+(interpreter dan WASM), sejajar interpolasi string dan `toString(null)`.
+
 ## 3. Native function vs special form
 
 | Bentuk | Jenis | Alasan |
@@ -148,7 +154,9 @@ Special form yang belum punya IR murni tetap aman lewat trampoline
 | `bade/src/builtins.c` | Registrasi builtin core + konstanta, memanggil init lain. |
 | `bade/src/modhelp.c` | `modhelp()` untuk introspeksi modul dan `builtinhelp()` untuk daftar builtin global. |
 | `bade/src/mktemp.c` | Builtin `mktemp()` untuk pembuatan file/direktori sementara secara aman. |
-| `bade/src/print_format.c` | Mesin render `print` + `println` + `snprint`; spec printf termasuk `%s` (render Rupa + isi handle string `dupl`/`new String()`) dan `%p` (alamat pointer, null/bukan ptr = `(nil)`). |
+| `bade/src/json.c` | Modul native `json`: parse/stringify/valid/keys/values/get/merge; `stringify(value, indent?)` pretty print bila indent 1..10. |
+| `modules/fs/fs.rp` | Facade `rupa.fs`: `open`/file handle, `listdir`, `edit`, helper path. |
+| `bade/src/print_format.c` | Mesin render `print` + `println` + `snprint`; spec printf termasuk `%s` (render Rupa + isi handle string `dupl`/`new String()`), `%b` (boolean truthy -> `true`/`false`), dan `%p` (alamat pointer, null/bukan ptr = `(nil)`). |
 | `bade/src/rupamemory.c` | `sizeof`, view type check (anotasi `T[]` memasang tipe elemen pada handle mentah `mc/mcc/remc`), `ccpy/cmove/cset`. |
 | `bade/src/memory_builtin.c` | `dupl`, `compare`, `mc/mcc/remc`, `del`. |
 | `bade/src/fetch.c` | Global `fetch` + Response/headers handle dan transport curl POSIX; fallback error di non-POSIX/WASM. |

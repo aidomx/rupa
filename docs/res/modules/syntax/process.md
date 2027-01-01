@@ -73,7 +73,7 @@ println(process.env("HOME"))
 // /home/user
 
 println(process.env("TIDAK_ADA"))
-// undefined (nilai null)
+// null
 ```
 
 Nama wajib string; selain itu error

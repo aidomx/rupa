@@ -23,11 +23,12 @@ app.wasm (Track B, --target wasm32)
                     set_prop/get_value/append/insert_before/remove/move/
                     add_event/remove_event/focus/scroll_into_view/
                     batch_begin/end)
+    rupa_host.event_type/event_id/event_value/event_checked (handle event)
     rupa_host.log_write, storage_get/set, nav_push/replace/current,
               env_now_ms, env_random, timer_set/clear, queue_microtask,
               net_fetch, net_abort, audio_play
   export memory, _start, rupa_start, rupa_alloc, rupa_free, rupa_gc,
-         rupa_dispatch, rupa_resume
+         rupa_dispatch(handler_id, event_handle), rupa_resume
 
 browser:
   index.html
@@ -78,7 +79,7 @@ body string hasil fetch).
 | `dom_insert_before` | `(parent,child,ref)->()` | `domInsertBefore(parent, child, ref)` |
 | `dom_remove` | `(node)->()` | `domRemove(node)` |
 | `dom_move` | `(parent,node,ref)->()` | `domMove(parent, node, ref)` |
-| `dom_add_event` | `(node,eventPtr,eventLen,handlerId)->()` | `domOn(node, event, fn)` |
+| `dom_add_event` | `(node,eventPtr,eventLen,handlerId)->()` | `domOn(node, event, fn)`; host memanggil `rupa_dispatch(handlerId, eventHandle)` |
 | `dom_remove_event` | `(node,eventPtr,eventLen)->()` | `domOff(node, event)` |
 | `dom_focus` | `(node)->()` | `domFocus(node)` |
 | `dom_scroll_into_view` | `(node)->()` | `domScrollIntoView(node)` |
@@ -195,8 +196,11 @@ curl -s http://127.0.0.1:8080/manifest.json   # dev=true, reload=true saat go de
   tetapi opsi method/header/body, promise/`await`, atau resume lanjutan
   belum. Global `fetch(url, config?)` yang ada di runtime native
   (POSIX/curl) belum tersedia di target WASM.
-- Handler event DOM masih dipanggil tanpa argumen (payload event belum
-  ada); delegasi event sudah di root `document` per jenis event.
+- Handler event DOM dengan satu parameter menerima handle event (`e: Event`
+  atau `e: HTMLElement`) lewat `rupa_dispatch(handlerId, eventHandle)`;
+  handler nol parameter tetap didukung. Properti yang dikenali: `type`, `id`,
+  `value`, `checked`. Handle event belum dibebaskan dan validasi properti tak
+  dikenal di compiler belum lengkap.
 - `domBatchBegin`/`domBatchEnd` mengantre mutasi DOM di bridge dan
   menjalankannya saat batch selesai; belum memakai `requestAnimationFrame`
   atau scheduler reactive.

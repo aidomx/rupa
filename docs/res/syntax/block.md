@@ -18,9 +18,17 @@ add(x, y) {
 }
 ```
 
+Block indentasi setelah `:`:
+
+```rupa
+if x > 0:
+    print("positive")
+    print("x is positive")
+```
+
 ## Kapan digunakan?
 
-Gunakan block `{ }` untuk mengelompokkan beberapa statements. Block digunakan dalam function body, if/else, loop, dan construct lainnya.
+Gunakan block `{ }` atau block indentasi setelah `:` untuk mengelompokkan beberapa statements. Block digunakan dalam function body, if/else, loop, dan construct lainnya.
 
 ## Apa hasilnya?
 

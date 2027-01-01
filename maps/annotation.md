@@ -57,13 +57,14 @@ Aturan yang berlaku di semua jalur:
 | `core/src/compiler/semantic/analyzer.c : isScalarType` | Nama tipe dianggap scalar (termasuk `FILE`) — menentukan jalur cek scalar vs struct. |
 | `analyzer.c : matchesScalar` | Cocokkan nilai dengan scalar/`FILE` (dipakai IR `analyzerCheckType`). |
 | `analyzer.c : analyzerCheckStruct` | Object divalidasi terhadap layout struct/class terdaftar. |
-| `core/src/compiler/interpreter/annotation/annotation.c : matchesScalar` | Cermin aturan scalar untuk jalur interpreter; wajib sinkron dengan analyzer. Nama tipe tak dikenal ditolak; hanya `unknown` dan pseudo-type `Event`/`Input`/`promise` yang longgar. |
+| `core/src/compiler/interpreter/annotation/annotation.c : matchesScalar` | Cermin aturan scalar untuk jalur interpreter; wajib sinkron dengan analyzer. Nama tipe tak dikenal ditolak; hanya `unknown` dan pseudo-type `Event`/`HTMLElement`/`Input`/`promise` yang longgar. |
 | `annotation.c : matchesNode` | Scalar vs `NODE_ARRAY_TYPE` (rekursif per elemen); mencatat error scalar. |
 | `annotation.c : validateTypeName` | Entry untuk kontrak permanen + dedupe by growth. |
 | `annotation.c : bindMissingParams` | Parameter tanpa argumen diikat `null` (opsional); anotasi yang diberikan divalidasi via `bindTypedParam`; nama tipe tak dikenal tetap ditolak meski argumen hilang. |
 | `ir/execute_function.c : execFunction prologue + IR_CHECK` | Parameter IR yang tidak diberi argumen diikat `null` (shadow variabel luar); `IR_CHECK` param dilewati bila `paramIndex >= argc` dan tipe dikenal. Codegen C memakai guard `argc > p` + binding `null` di prologue. |
 | `annotation.c : validateDeclaredType` | Reassignment: `semType` + `VALUE_PTR` → `memoryHandleTypeCheck`; anotasi `T[]` pada handle `mc/mcc/remc` memasang tipe elemen ke registry. |
 | `interpreter/statement/statement.c : NODE_ASSIGN / NODE_ANNOTATION` | Urutan `semDeclare` → check → `semSet`. |
+| `core/src/compiler/ir/rewrite_builder.c : irCheckTypedParam` / `rewrite_expr.c` | Pseudo-type `Event`/`HTMLElement` tetap dicatat di `scopeTypeOf`; member `e.type`/`e.id`/`e.value`/`e.checked` diturunkan ke builtin host `event*` saat stdlib WASM aktif. |
 | `core/src/compiler/ir/rewrite_stmt.c : buildAssign / buildAnnotation` | Emit `irCheckAt` + `scopeSetType`. |
 | `core/src/compiler/ir/execute_function.c : IR_CHECK` | Eksekusi check; gagal = halt, error sudah tercatat. |
 | `bade/src/fsbase.c : fsOpen` | Satu-satunya produsen nilai sah untuk `FILE`. |
@@ -149,7 +150,7 @@ printf 'import fs from rupa\nws: FILE = fs.read("/tmp/wb")\nws = 1\nprintln(ws)\
   bukan hanya `FILE`.
 - Nama tipe tak dikenal kini ditolak di kedua jalur (`x: undefined =
   true`, `f(a: any)` -> expected '<nama>', got 'unknown struct type').
-  `unknown` sengaja menerima semua nilai; pseudo-type `Event`/`Input`
+  `unknown` sengaja menerima semua nilai; pseudo-type `Event`/`HTMLElement`/`Input`
   dan `promise` tetap longgar untuk parameter handler/construct/async.
 - Parameter bersifat opsional: argumen yang tidak diberikan diikat ke
   `null` tanpa validasi nilai (`f(a: number); f()` sah, `a = null`).

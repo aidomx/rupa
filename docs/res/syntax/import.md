@@ -175,7 +175,7 @@ const id = "res"
 
 ```rupa
 import resources from ./rpx_engine.view.resources
-print(resources.fs)             // undefined — fs bukan milik resources
+print(resources.fs)             // null — fs bukan milik resources
 print(resources.id)             // "res"
 ```
 

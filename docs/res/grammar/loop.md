@@ -75,36 +75,42 @@ tetap loop tanpa kondisi; arah mundur ditulis manual lewat counter
 
 ## Shorthand jumlah
 
-`for 3` / `rev 3` hanya menerima literal angka dan membentuk node loop
-biasa dengan init + condition yang sudah diisi (bukan kind baru):
+`for 3` / `rev 3` dan ekspresi bound seperti `for len(arr)` membentuk
+node loop biasa dengan init + condition yang sudah diisi (bukan kind
+baru). Counter memakai nama internal unik dan referensi `i` di body
+di-rename ke nama itu, sehingga shorthand bersifat scoped dan nested
+shorthand tidak saling menimpa:
 
 ```rupa
 for 3: print(i)
 rev 3: print(i)
 ```
 
-AST `for 3: print(i)`:
+AST `for 3: print(i)` (nama counter internal dapat berbeda per loop):
 
 ```rupa
 Program:
   Loop: for
     Assignment:
       Target:
-        Identifier: i
+        Identifier: __rupa_loop_0
       Value:
         Number: 0
     Binary: <
       Left:
-        Identifier: i
+        Identifier: __rupa_loop_0
       Right:
         Number: 3
     Block:
       Print:
-        Literal ID: i
+        Literal ID: __rupa_loop_0
 ```
 
-`rev 3` identik dengan kind `rev`, init `i = 3`, dan condition `i > 0`.
-Bentuk `{ ... }` maupun `:` satu baris sama-sama berlaku.
+`rev 3` identik dengan kind `rev`, init `counter = 3`, dan condition
+`counter > 0`. `for len(arr)` identik dengan init `counter = 0` dan
+condition `counter < len(arr)`; `rev len(arr)` dengan init
+`counter = len(arr)` dan condition `counter > 0`. Bentuk `{ ... }`
+maupun `:` sama-sama berlaku.
 
 ## While loop
 

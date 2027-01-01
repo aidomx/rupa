@@ -38,7 +38,7 @@ fmtNormalizeSource(src, len, cfg, &outLen)  format_normalize.c
         │
         ├─ loop per baris
         │     ├─ indentasi blok `{ }` dan bracket `[...]` (depth)
-        │     ├─ indentasi colon-body (`for i < 3:` → +1)
+        │     ├─ indentasi colon-body (stack kolom header; block indentasi multi-baris)
         │     ├─ blank line (maxEmpty)
         │     ├─ isi block comment: indentasi dipertahankan
         │     └─ pastikan tepat satu newline di akhir
@@ -63,7 +63,7 @@ mencetak status per file lalu isinya.
 | `format_batch.c : fmtRunFile()` | Compliance check dulu; file yang sudah patuh di-echo tanpa parse ulang. |
 | `format_engine.c : runFormat()` | `fmt->config != NULL` → jalur `fmtNormalizeSource`; jika NULL → jalur AST `fmtNode()`. |
 | `format_normalize.c : fmtSourceConfigCompliant()` | Wajib ikut memeriksa `fmtNormalizeSpaces`; tanpa itu `x=1` dianggap patuh. |
-| `format_normalize.c : colonDepth` | Header colon-form mengindentasi satu level; header bersarang menumpuk; `else:` kembali sejajar. |
+| `format_normalize.c : colonIndent` | Stack kolom header untuk tiap baris berakhir `:`; block indentasi multi-baris tetap satu level sampai baris kembali ke kolom <= header; baris kosong tidak menutup block; `else:` sejajar header. Dipakai di compliance check dan normalisasi. |
 | `format_object.c : fmtObjectInlineSource()` | Bentuk inline mengikuti `objectSpaceTrim`; ekspresi di dalam `{ value: x + y }` dipertahankan. |
 
 ## 3. Mengapa bukan AST

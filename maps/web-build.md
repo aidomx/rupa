@@ -41,7 +41,7 @@ rupa go dev / go build (core/src/prompt/go.c)
              serveRun(serve.rp, entry, port, hot.reload, hotPaths)
                server SSR milik serve.rp (GET /, /__rupa -> dist, /assets)
                hot reload: stop server + eksekusi ulang serve.rp
-           [tanpa clientEntry/serve.rp (shell WASM)]:
+           [tanpa clientEntry/serve.rp dan tanpa res/**/*.rpx (client-only shell WASM)]:
              [hot.reload] goWasmWatchStart(spec, entry, dest)
              httpRunDefaultDev(NULL, dest, port, hot.reload)
                static mount "/" -> dest
@@ -91,6 +91,7 @@ browser:
 |---|---|
 | `core/src/prompt/go.c` `goSpecApply` | key top-level `wasm: true` menyalakan `GoSpec.wasm` |
 | `core/src/prompt/go.c` `goCompile` | `wasmWeb` hanya bila `spec.wasm` dan target web; dengan `app/client.rp` + `serve.rp` menjadi SSR+hydrate (SSR server tetap jalan), tanpa itu tetap shell WASM |
+| `core/src/prompt/go.c` `goHasResTemplates` | Tanpa `serve.rp`/`app/client.rp`: bila ada `.rpx` di `res/` -> mode SSR default; bila tidak ada template -> client-only, dev server menyajikan shell WASM statis lewat `httpRunDefaultDev`. |
 | `core/src/prompt/go.c` `goCompileWasmEntry` | pipeline frontend sama dengan `run()`, lalu `BACKEND_WASM` (Track B); `rewriteSetWasmStdlib(true)` saat rewrite |
 | `core/src/compiler/ir/rewrite_module.c` | `rupa.dom` target WASM di-resolve ke `modules/dom/wasm.rp`; `import dom from rupa.dom` jadi namespace binding (`dom.text(...)` -> `irCall`) |
 | `runtime/web/host.js.template` `dom_query` / `assetUrl` | `@nama` -> `[id="@nama"]`; URL manifest/app.wasm relatif terhadap `import.meta.url` |

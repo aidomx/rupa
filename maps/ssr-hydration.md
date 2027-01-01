@@ -108,6 +108,8 @@ satria -w -j4 --dev
 \n\n## Catatan 31 Des 2026: dev dengan wasm
 - `go dev` dengan `wasm: true` tidak lagi menyajikan `dist/index.html` untuk halaman
   SSR. Wasm dibangun ke `dist`; bridge belum disuntikkan ke HTML SSR.
+- Tanpa `serve.rp`, `app/client.rp`, dan template `.rpx` di `res/`, halaman
+  diperlakukan client-only dan dev server menyajikan shell WASM statis.
 - Kegagalan build wasm di dev menjadi peringatan (`go.c`); SSR tetap dilayani.
 - POST ke halaman diperiksa dulu oleh `pageDispatchPost` (page.c) untuk `@post`.\n
 

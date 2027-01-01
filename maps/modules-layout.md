@@ -102,3 +102,7 @@ dan native `rupa.rpx` sebelumnya memunculkan pembacaan semu di
 `app/rupa/view.rp`, `engine/rupa/moment.rp`, serta
 `~/.rupa/extracted/<package>/rupa/<module>.rp`. Uji `tests/execution/view_render.rp`
 memuat package `rupa.view` dan `rupa.rpx`.
+
+## Catatan: modul stdlib di-embed
+- Modul di `modules/` ikut di-embed ke binary saat build. Setelah mengubah `.rp` di sana,
+  harus build ulang sebelum perubahan terlihat lewat `import ... from rupa`.

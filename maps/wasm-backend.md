@@ -631,3 +631,16 @@ dan error tak tertangkap.
   diagnostik `path:baris`. Satu wasm per halaman.
 - Track B mendukung reactive (`tests/wasm/reactive.rp`). Track A belum mendukung
   `arrPush` pada reactive.\n
+## Langkah 1 design/clientssr.md (status 1 Jan 2027)
+
+- Tipe `Event` dan `HTMLElement` dikenal sebagai pseudo-type pada parameter.
+- `rupa_dispatch(handler_id, event_handle)` meneruskan sel event (`TAG_NUM`
+  berisi handle) ke closure berparameter satu; closure nol parameter tetap
+  dipanggil dengan tipe `userTypes[0]`. Aritas closure disimpan di field `len`
+  sel `TAG_FN`.
+- Member `e.type`/`e.id`/`e.value`/`e.checked` diturunkan ke builtin host
+  `eventType`/`eventId`/`eventValue`/`eventChecked` (helper H_EVENT_* offset
+  91..94) yang memanggil import `rupa_host.event_*`.
+- Import baru: `event_type`, `event_id`, `event_value`, `event_checked`.
+- `rt_len` untuk `T_OBJ` melewati entry anchor berkey kosong, sehingga `len(object)` sejalan dengan interpreter.
+- Render print (interpreter, Track A `rt_text_buf`, Track B `H_RENDER`) mencetak `null` sebagai `null`, bukan `undefined`.

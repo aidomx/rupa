@@ -40,6 +40,8 @@ core/src/prompt/runner.c : run()
 |---|---|
 | `runner.c` | `-o` ada → jalur compile; tidak ada → jalur `executeIR`. |
 | `parser/ast/parse_binary.c : parseBinary` | Literal array diikuti postfix (`[1,2,3].sort(...)`, `.length`, `[0]`) diparse sebagai `grammarParseArrayLiteral` lalu `chainPostfix`; tanpa ini postfix setelah literal gagal. |
+| `parser/grammar/grammar_loop.c : buildCountExprLoop` | Shorthand `for <expr>`/`rev <expr>` (mis. `for len(arr)`) memakai counter internal unik (`__rupa_loop_N`) dan me-rename referensi `i` di body ke counter itu; scoped, nested shorthand aman. Identifier dan condition pembanding tetap jalur biasa. |
+| `parser/grammar/grammar_block.c : grammarParseKeywordBody` | Body `:` bisa satu statement di baris yang sama, block `{...}`, atau block indentasi; indentasi diukur dari kolom token pertama header (setelah `NEWLINE`/`SEMICOLON`) dan statement body diambil selama kolomnya > kolom header. |
 | `rewrite_stmt.c` + `rewrite_class.c` + `rewrite_module.c` | Class/struct/module lokal/closure/enum konstan di-lower ke IR murni; deklarasi struct tetap `IR_INTERP` agar analyzer mengenal layout untuk `sizeof(T)`; WASM meng-inline adapter `rupa.math` dari `modules/math/wasm.rp`; plain `await` diturunkan ke `IR_AWAIT`; package stdlib tanpa adapter, `await` beropsi loader/timeout, legacy `async expr`, destructure, `sizeof(handle)`, dan `new T(n)` tetap `IR_INTERP`. |
 | `ir.c : irInterp()` | Payload node AST disimpan di `i->data.call.count` (node id). |
 | `c.c : emitInstruction(IR_INTERP)` | Binary memanggil `interpretNode(g_rupa_ast, nodeId, env, error)`. |
@@ -162,6 +164,7 @@ memanggil `main(argc, args)` dengan `RUPA_ARGC`/`RUPA_ARGS`.
 | File | Peran |
 |---|---|
 | `core/src/prompt/runner.c` | Entry `rupa file -o`, panggil `compileIR`. |
+| `core/src/compiler/parser/grammar/grammar_block.c` | Body keyword: block `{...}` dan block indentasi setelah `:`. |
 | `core/src/compiler/ir/rewrite*.c` | AST → IR; penentu `IR_INTERP`. |
 | `core/src/compiler/ir/execute*.c` | Mesin IR (referensi semantik yang ditiru backend C). |
 | `codegen/src/c.c` | Backend C + AST embedding + `runCC`. |
@@ -196,3 +199,14 @@ satria -w -j4
 - Konstruksi yang belum punya jalur IR murni otomatis aman selama
   masuk `IR_INTERP`; opcode IR lain yang belum didukung tetap gagal
   dengan pesan `rupa: compile: ...` (lihat `fail()` di `c.c`).
+
+## Catatan: body colon-form pada loop (sys_fs_db, 31 Des 2026)
+- Gejala: `while` dengan `if cond:` di dalamnya menelan statement sesudah body
+  (`k = k + 1`), sehingga loop tidak pernah maju. Ditemukan di `dsn.rp`.
+- Akar: `colonHeaderIndent` (grammar_block.c) mundur dari `:` sampai `NEWLINE`/`SEMICOLON`.
+  Di dalam block `{ ... }` NEWLINE bisa tidak ada, sehingga header yang dipakai adalah
+  kolom `while`, bukan `if`. Semua statement yang lebih dalam dari `while` lalu dianggap body.
+- Perbaikan: header = token di baris sumber yang sama dengan `:`; mundur berhenti di
+  `{`, `NEWLINE`, `SEMICOLON`, atau ketika baris berganti. Diuji dengan dsn.rp asli dan
+  seluruh kategori test.
+- Test regresi: `tests/execution/colon_while_header.rp`.
