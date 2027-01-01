@@ -28,6 +28,96 @@ static char *csStrdup(const char *s) {
   return p;
 }
 
+static char *csDupRange(const char *s, size_t n) {
+  char *out = malloc(n + 1);
+  if (!out) return NULL;
+  memcpy(out, s, n);
+  out[n] = 0;
+  return out;
+}
+
+static bool csParseEventMarker(const char *chunk, char **eventOut,
+                               char **targetOut, bool *cssOut) {
+  if (eventOut) *eventOut = NULL;
+  if (targetOut) *targetOut = NULL;
+  if (cssOut) *cssOut = false;
+  if (!chunk || !eventOut || !targetOut || !cssOut) return false;
+
+  const char *p = chunk;
+  while (*p == 32 || *p == 9) p++;
+  if (*p++ != 64) return false;
+  const char *eventStart = p;
+  while (*p && *p != 58 && *p != 10 && *p != 13) p++;
+  if (*p != 58 || (size_t)(p - eventStart) <= 2 ||
+      eventStart[0] != 111 || eventStart[1] != 110)
+    return false;
+  const char *eventEnd = p;
+  while (eventEnd > eventStart &&
+         (eventEnd[-1] == 32 || eventEnd[-1] == 9))
+    eventEnd--;
+  char *event = csDupRange(eventStart + 2, (size_t)(eventEnd - eventStart - 2));
+  if (!event || !event[0]) {
+    free(event);
+    return false;
+  }
+
+  p++;
+  while (*p == 32 || *p == 9) p++;
+  const char *targetStart = p;
+  const char *targetEnd = p;
+  bool css = false;
+  if (*p == 34 || *p == 39) {
+    char quote = *p++;
+    targetStart = p;
+    while (*p && *p != quote && *p != 10 && *p != 13) p++;
+    if (*p != quote) {
+      free(event);
+      return false;
+    }
+    targetEnd = p;
+    css = true;
+  } else {
+    while (*p && *p != 10 && *p != 13 && *p != 32 && *p != 9) p++;
+    targetEnd = p;
+  }
+  if (targetEnd == targetStart) {
+    free(event);
+    return false;
+  }
+  char *target = csDupRange(targetStart, (size_t)(targetEnd - targetStart));
+  if (!target) {
+    free(event);
+    return false;
+  }
+  *eventOut = event;
+  *targetOut = target;
+  *cssOut = css;
+  return true;
+}
+
+static bool csAddEventMarker(ClientSegmentList *list, const char *event,
+                             const char *target, const char *handler, bool css) {
+  if (!list || !event || !target || !handler) return false;
+  if (list->markerCount >= list->markerCapacity) {
+    int next = list->markerCapacity ? list->markerCapacity * 2 : 4;
+    ClientEventMarker *grown =
+        realloc(list->markers, (size_t)next * sizeof(*grown));
+    if (!grown) return false;
+    list->markers = grown;
+    list->markerCapacity = next;
+  }
+  ClientEventMarker marker = {csStrdup(event), csStrdup(target),
+                              csStrdup(handler), css};
+  if (!marker.event || !marker.target || !marker.handler) {
+    free(marker.event);
+    free(marker.target);
+    free(marker.handler);
+    return false;
+  }
+  list->markers[list->markerCount++] = marker;
+  return true;
+}
+
 int clientSegmentsAdd(ClientSegmentList *list, const char *path, int startLine,
                       const char *source) {
   if (!list || !source) return 1;
@@ -60,6 +150,12 @@ void clientSegmentsFree(ClientSegmentList *list) {
     free(list->items[i].source);
   }
   free(list->items);
+  for (int i = 0; i < list->markerCount; i++) {
+    free(list->markers[i].event);
+    free(list->markers[i].target);
+    free(list->markers[i].handler);
+  }
+  free(list->markers);
   memset(list, 0, sizeof(*list));
 }
 
@@ -311,6 +407,19 @@ int clientSegmentsFromFile(const char *path, ClientSegmentList *out) {
           chunks[i + 1].handler = true;
           chunks[i + 1].consumed = true;
           handlerCount++;
+          const char *handler = csChunkDeclName(tokens, &chunks[i + 1]);
+          char *event = NULL, *target = NULL;
+          bool css = false;
+          if (handler && csParseEventMarker(c->chunk, &event, &target, &css)) {
+            bool added = csAddEventMarker(out, event, target, handler, css);
+            free(event);
+            free(target);
+            if (!added) {
+              csChunksFree(chunks, chunkCount);
+              free(source);
+              return 1;
+            }
+          }
         }
       }
     }

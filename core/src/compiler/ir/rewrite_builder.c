@@ -238,11 +238,15 @@ void irCheckTypedParam(IRBuilder *b, Node *node, int paramId, const char *pname,
   if (pa->type != NODE_ANNOTATION || pa->annotation.type < 0) return;
   const char *typeName = annotationTypeName(b, pa->annotation.type);
   if (!typeName || !typeName[0]) return;
-  /* Tipe permissive (unknown + pseudo-type): tanpa cek runtime dan tanpa
-   * kontrak reassignment — backend WASM juga tidak punya helper check-nya. */
+  /* Tipe permissive (unknown + pseudo-type): tanpa cek runtime, tetapi
+   * tipe tetap dicatat agar member access (Event/HTMLElement) bisa
+   * diturunkan ke helper host yang tepat oleh rewrite. */
   if (!strcmp(typeName, "unknown") || !strcmp(typeName, "Event") ||
-      !strcmp(typeName, "Input") || !strcmp(typeName, "promise"))
+      !strcmp(typeName, "HTMLElement") || !strcmp(typeName, "Input") ||
+      !strcmp(typeName, "promise")) {
+    scopeSetType(b, pname, typeName);
     return;
+  }
   /* Nama tipe lain TIDAK dilewati: IR_CHECK di entry memvalidasi nilai
    * terhadap tipe (scalar, struct/class, array) dan menolak nama tak
    * dikenal (mis. `any`) seperti jalur interpreter. */

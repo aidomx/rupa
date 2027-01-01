@@ -80,13 +80,43 @@ export async function instantiate(source, options = {}) {
   let instance = null;
   let exitCode = 0;
 
-  // Handle node DOM: integer -> elemen. id 0 = null.
+  // Handle node DOM: integer -> elemen. id 0 = null. Node yang sama
+  // memakai handle sama; handle node hidup selama sesi (belum ada release).
   const nodes = [null];
+  const nodeIds = new WeakMap();
   const nodeAt = (id) => nodes[id] || null;
   const nodeId = (node) => {
     if (!node) return 0;
+    if (typeof node === "object" || typeof node === "function") {
+      const known = nodeIds.get(node);
+      if (known) return known;
+    }
+    const id = nodes.length;
     nodes.push(node);
-    return nodes.length - 1;
+    if (typeof node === "object" || typeof node === "function")
+      nodeIds.set(node, id);
+    return id;
+  };
+  // Handle event: integer -> { event, target }. id 0 = tidak ada event.
+  // Handle hanya hidup selama satu dispatch; setelah rupa_dispatch selesai
+  // (termasuk saat handler error) slot dikembalikan ke free-list.
+  const events = [null];
+  const eventFree = [];
+  const eventId = (event, target) => {
+    const rec = { event, target: target || (event && event.target) || null };
+    if (eventFree.length) {
+      const id = eventFree.pop();
+      events[id] = rec;
+      return id;
+    }
+    events.push(rec);
+    return events.length - 1;
+  };
+  const eventAt = (id) => (id && events[id]) || null;
+  const eventRelease = (id) => {
+    if (!id || !events[id]) return;
+    events[id] = null;
+    eventFree.push(id);
   };
   const str = (ptr, len) =>
     decoder.decode(new Uint8Array(memory.buffer, ptr, len));
@@ -176,12 +206,14 @@ export async function instantiate(source, options = {}) {
         "\n",
       true
     );
-  const dispatch = (handlerId) => {
-    if (!instance) return;
+  const dispatch = (handlerId, evId = 0) => {
     try {
-      instance.exports.rupa_dispatch(handlerId);
+      if (!instance) return;
+      instance.exports.rupa_dispatch(handlerId, evId | 0);
     } catch (err) {
       report(err);
+    } finally {
+      if (evId) eventRelease(evId);
     }
   };
 
@@ -200,7 +232,8 @@ export async function instantiate(source, options = {}) {
       let target = event.target;
       while (target) {
         for (const entry of entries) {
-          if (entry.el === target) dispatch(entry.handlerId);
+          if (entry.el === target)
+            dispatch(entry.handlerId, eventId(event, entry.el));
         }
         target = target.parentNode || null;
       }
@@ -222,6 +255,43 @@ export async function instantiate(source, options = {}) {
     );
 
   const host = {
+    event_type(id, outPtr, outCap) {
+      const rec = eventAt(id);
+      if (!rec) return -1;
+      const ev = rec.event;
+      return writeBuf(String((ev && ev.type) || ""), outPtr, outCap);
+    },
+    event_id(id, outPtr, outCap) {
+      const rec = eventAt(id);
+      if (!rec) return -1;
+      const target = rec.target || null;
+      const value = target && target.id !== undefined && target.id !== null
+        ? target.id
+        : (rec.event && rec.event.id !== undefined ? rec.event.id : "");
+      return writeBuf(String(value), outPtr, outCap);
+    },
+    event_value(id, outPtr, outCap) {
+      const rec = eventAt(id);
+      if (!rec) return -1;
+      const ev = rec.event;
+      const target = rec.target || null;
+      let value;
+      if (target && "value" in target) value = target.value;
+      else if (ev && ev.value !== undefined) value = ev.value;
+      if (value === undefined || value === null) return -1;
+      return writeBuf(String(value), outPtr, outCap);
+    },
+    event_checked(id) {
+      const rec = eventAt(id);
+      if (!rec) return -1;
+      const ev = rec.event;
+      const target = rec.target || null;
+      let value;
+      if (target && "checked" in target) value = target.checked;
+      else if (ev && ev.checked !== undefined) value = ev.checked;
+      if (value === undefined || value === null) return -1;
+      return value ? 1 : 0;
+    },
     dom_query(ptr, len) {
       if (typeof document === "undefined") return 0;
       let selector = str(ptr, len);

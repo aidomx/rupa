@@ -9,10 +9,20 @@ typedef struct ClientSegment {
   char *source;
 } ClientSegment;
 
+typedef struct ClientEventMarker {
+  char *event;
+  char *target;
+  char *handler;
+  bool css;
+} ClientEventMarker;
+
 typedef struct ClientSegmentList {
   ClientSegment *items;
   int count;
   int capacity;
+  ClientEventMarker *markers;
+  int markerCount;
+  int markerCapacity;
 } ClientSegmentList;
 
 /* Tambah segmen (source disalin). 0 = sukses, 1 = gagal alokasi. */

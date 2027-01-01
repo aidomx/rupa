@@ -446,8 +446,36 @@ IRValue *buildNode(IRBuilder *b, int id) {
   }
 
   case NODE_MEMBER: {
-    IRValue *obj = buildNode(b, a->member.object);
     const char *key = nodeName(b->astRef, a->member.member);
+    /* Member bertipe Event/HTMLElement: e.type/e.id/e.value/e.checked
+     * diturunkan ke helper host (handle event di sisi bridge WASM). */
+    if (rewriteWasmStdlibEnabled() && key && a->member.object >= 0 &&
+        a->member.object < node->length) {
+      AstNode *oa = &node->ast[a->member.object];
+      const char *oname = NULL;
+      if (oa->type == NODE_IDENTIFIER) oname = oa->identifier.name;
+      else if (oa->type == NODE_LITERAL_ID) oname = oa->string.value;
+      const char *otype = oname ? scopeTypeOf(b, oname) : NULL;
+      const char *builtin = NULL;
+      if (otype && !strcmp(otype, "Event")) {
+        if (!strcmp(key, "type")) builtin = "eventType";
+        else if (!strcmp(key, "id")) builtin = "eventId";
+      } else if (otype && !strcmp(otype, "HTMLElement")) {
+        if (!strcmp(key, "value")) builtin = "eventValue";
+        else if (!strcmp(key, "checked")) builtin = "eventChecked";
+        else if (!strcmp(key, "id")) builtin = "eventId";
+      }
+      if (builtin) {
+        IRValue *obj = buildNode(b, a->member.object);
+        IRValue **args = gccalloc(1, sizeof(IRValue *));
+        if (!args) return irNull(NULL);
+        args[0] = obj;
+        IRValue *res = irTemp(nullType());
+        irEmit(b->block, irCall(res, irFunctionValue(nullType(), builtin), args, 1));
+        return cacheOp(b, id, res);
+      }
+    }
+    IRValue *obj = buildNode(b, a->member.object);
     IRValue *res = irTemp(nullType());
     irEmit(b->block, irMemberGet(res, obj, key ? key : ""));
     return res;

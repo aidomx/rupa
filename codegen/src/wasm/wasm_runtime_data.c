@@ -924,7 +924,7 @@ void buildRender(WBuf *b, RtLayout *rt) {
   opIf(b, 0x40);
   opLocalGet(b, 2);
   opIf(b, 0x40);
-  opLocalGet(b, 0); opI32Const(b, (int32_t)rt->addrUndef); opI32Const(b, 9);
+  opLocalGet(b, 0); opI32Const(b, (int32_t)rt->addrNull); opI32Const(b, 4);
   opCall(b, H_SETSTR);
   opElse(b);
   opLocalGet(b, 0); opI32Const(b, (int32_t)rt->addrNull); opI32Const(b, 4);

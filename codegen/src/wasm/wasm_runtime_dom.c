@@ -323,3 +323,63 @@ void buildDomToggleClass(WBuf *b) {
   opCall(b, gWasmImportMap[IMP_DOM_TOGGLE_CLASS]);
 }
 
+
+/* Helper event handle: H_EVENT_TYPE/ID/VALUE (dst, vEvent)->().
+ * Import host: (eventHandle, outPtr, outCap)->i32 panjang byte atau -1. */
+void buildEventText(WBuf *b, uint32_t impIdx) {
+  uint32_t handle = 2, buf = 3, len = 4;
+  emitHandle(b, 1);
+  opLocalSet(b, handle);
+  opI32Const(b, 4096);
+  opCall(b, H_ALLOC);
+  opLocalSet(b, buf);
+  opLocalGet(b, handle);
+  opLocalGet(b, buf);
+  opI32Const(b, 4096);
+  opCall(b, impIdx);
+  opLocalSet(b, len);
+  opLocalGet(b, len);
+  opI32Const(b, 0);
+  opI32LtS(b);
+  opIf(b, 0x40);
+  opLocalGet(b, 0);
+  opI32Const(b, TAG_NULL);
+  opStoreI32(b, 0);
+  opLocalGet(b, 0);
+  opI32Const(b, 0);
+  opStoreI32(b, 4);
+  opLocalGet(b, 0);
+  opI64Const(b, 0);
+  opStoreI64(b, 8);
+  opElse(b);
+  opLocalGet(b, 0);
+  opI32Const(b, TAG_STR);
+  opStoreI32(b, 0);
+  opLocalGet(b, 0);
+  opLocalGet(b, len);
+  opStoreI32(b, 4);
+  opLocalGet(b, 0);
+  opLocalGet(b, buf);
+  opI64ExtendI32U(b);
+  opStoreI64(b, 8);
+  opEnd(b);
+}
+
+/* H_EVENT_CHECKED: (dst, vEvent)->(); boolean checked target event. */
+void buildEventChecked(WBuf *b) {
+  emitHandle(b, 1);
+  opCall(b, gWasmImportMap[IMP_EVENT_CHECKED]);
+  opI32Const(b, 0);
+  opI32GtS(b);
+  opLocalSet(b, 2);
+  opLocalGet(b, 0);
+  opI32Const(b, TAG_BOOL);
+  opStoreI32(b, 0);
+  opLocalGet(b, 0);
+  opI32Const(b, 0);
+  opStoreI32(b, 4);
+  opLocalGet(b, 0);
+  opLocalGet(b, 2);
+  opI64ExtendI32U(b);
+  opStoreI64(b, 8);
+}

@@ -1,4 +1,5 @@
 #include "wasm_backend_internal.h"
+#include "compiler/codegen/wasm.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -60,6 +61,8 @@ typedef struct RpxFiles {
   size_t count;
   size_t cap;
   char **error;
+  const WasmRpxEventMarker *markers;
+  size_t marker_count;
 } RpxFiles;
 
 typedef struct RpxEmit {
@@ -72,6 +75,26 @@ typedef struct RpxEmit {
   const char *path;
   const RpxFiles *files;
 } RpxEmit;
+
+static const WasmRpxEventMarker *rpxFindMarkerForNode(
+    const RpxEmit *emit, const RpxNode *node, const char *event) {
+  if (!emit || !emit->files || !node || !event) return NULL;
+  const char *id = NULL;
+  for (size_t i = 0; i < node->attr_count; i++) {
+    if (!strcmp(node->attrs[i].name, "id")) {
+      id = node->attrs[i].value;
+      break;
+    }
+  }
+  if (!id || id[0] != 64) return NULL;
+  for (size_t i = emit->files->marker_count; i > 0; i--) {
+    const WasmRpxEventMarker *marker = &emit->files->markers[i - 1];
+    if (!marker->css && marker->event && marker->target && marker->handler &&
+        !strcmp(marker->event, event) && !strcmp(id + 1, marker->target))
+      return marker;
+  }
+  return NULL;
+}
 
 static bool rpxBufReserve(RpxBuf *b, size_t add) {
   if (!b || b->failed || add > SIZE_MAX - b->len - 1) return false;
@@ -838,6 +861,7 @@ static bool rpxEmitElementBody(RpxEmit *e, const RpxNode *node,
                     e->path);
         return false;
       }
+      if (rpxFindMarkerForNode(e, node, name + 3)) continue;
       char handler_name[96];
       if (!rpxEmitHandler(e, value, in_repeat,
                           handler_name, sizeof(handler_name)))
@@ -866,6 +890,22 @@ static bool rpxEmitElementBody(RpxEmit *e, const RpxNode *node,
       return false;
     }
     free(expr.data);
+  }
+
+  if (e->files) {
+    for (size_t i = 0; i < e->files->marker_count; i++) {
+      const WasmRpxEventMarker *marker = &e->files->markers[i];
+      if (rpxFindMarkerForNode(e, node, marker->event) != marker) continue;
+      if (!rpxValidatePath(marker->handler)) {
+        rpxSetError(e->error, "%s: invalid event marker handler", e->path);
+        return false;
+      }
+      if (!rpxEmitIndent(e, depth) ||
+          !rpxBufPrintf(e->out, "domOn(%s, ", var) ||
+          !rpxAppendQuoted(e->out, marker->event, strlen(marker->event)) ||
+          !rpxBufPrintf(e->out, ", %s)\n", marker->handler))
+        return false;
+    }
   }
 
   for (size_t i = 0; i < node->attr_count; i++) {
@@ -1305,7 +1345,9 @@ static void rpxFilesFree(RpxFiles *files) {
   free(files->items);
 }
 
-char *wasmRpxExpandSource(const char *projectRoot, char **errorMessage) {
+char *wasmRpxExpandSource(const char *projectRoot,
+                          const WasmRpxEventMarker *markers,
+                          size_t markerCount, char **errorMessage) {
   if (errorMessage) *errorMessage = NULL;
   if (!projectRoot || !*projectRoot) {
     rpxSetError(errorMessage, "WASM template expansion requires a project root");
@@ -1333,7 +1375,9 @@ char *wasmRpxExpandSource(const char *projectRoot, char **errorMessage) {
     return NULL;
   }
 
-  RpxFiles files = {.error = errorMessage};
+  RpxFiles files = {.error = errorMessage,
+                    .markers = markers,
+                    .marker_count = markerCount};
   if (!rpxScanDir(&files, projectRoot, view_dir, "", 0)) {
     rpxFilesFree(&files);
     return NULL;

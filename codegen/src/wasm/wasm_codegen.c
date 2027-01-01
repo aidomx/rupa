@@ -480,8 +480,10 @@ void emitSetClosureAt(WBuf *b, Cg *cg, FrameMap *fm, uint32_t baseLocal,
   emitDstPtr(cg, b, fm, baseLocal, dst, err, fnName);
   opI32Const(b, TAG_FN);
   opStoreI32(b, 0);
+  IRFunction *cf = functionByTableIndex(cg, (int32_t)tableIdx);
+  uint32_t arity = cf ? (uint32_t)cf->param_count : 0;
   emitDstPtr(cg, b, fm, baseLocal, dst, err, fnName);
-  opI32Const(b, 0);
+  opI32Const(b, (int32_t)arity);
   opStoreI32(b, 4);
   emitDstPtr(cg, b, fm, baseLocal, dst, err, fnName);
   if (envLocal != UINT32_MAX) {
@@ -803,6 +805,10 @@ static const HostBuiltin hostBuiltins[] = {
     {"strEndsWith", 74, 2, true},
     {"arrPush", 75, 2, true},
     {"arrPop", 76, 1, true},
+    {"eventType", 91, 1, true},
+    {"eventId", 92, 1, true},
+    {"eventValue", 93, 1, true},
+    {"eventChecked", 94, 1, true},
 };
 
 static bool isHostBuiltin(const char *name, size_t argc, uint32_t *helperOut,

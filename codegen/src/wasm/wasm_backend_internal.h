@@ -82,11 +82,15 @@
 #define IMP_AUDIO_STOP_LOOP 35
 #define IMP_DOM_GET_CHECKED 36
 #define IMP_DOM_TOGGLE_CLASS 37
+#define IMP_EVENT_TYPE 38
+#define IMP_EVENT_ID 39
+#define IMP_EVENT_VALUE 40
+#define IMP_EVENT_CHECKED 41
 /* Import DOM/platform hanya ditambahkan bila program memakai builtin host*;
  * modul WASI murni tetap bisa dijalankan wasmtime tanpa stub host. Offset
  * hanya diimpor yang dipakai; total import = 2 WASI + jumlah host terpakai,
  * dan indeks helper ikut bergeser sebesar total import itu. */
-#define IMP_COUNT 38
+#define IMP_COUNT 42
 #define IMP_WASI_COUNT 2
 
 extern uint32_t gWasmImportBase;
@@ -203,7 +207,11 @@ extern uint32_t gWasmImportMap[IMP_COUNT];
 #define H_MEM_FREE (gWasmImportBase + 88)
 #define H_FIELD_FIND (gWasmImportBase + 89)
 #define H_MEM_VIEW (gWasmImportBase + 90)
-#define HELPER_COUNT 91
+#define H_EVENT_TYPE (gWasmImportBase + 91)
+#define H_EVENT_ID (gWasmImportBase + 92)
+#define H_EVENT_VALUE (gWasmImportBase + 93)
+#define H_EVENT_CHECKED (gWasmImportBase + 94)
+#define HELPER_COUNT 95
 #define USER_BASE (gWasmImportBase + HELPER_COUNT)
 
 /* Tabel handler event di heap: dialokasikan saat domOn pertama. */
@@ -527,6 +535,8 @@ void buildDomOn(WBuf *b);
 void buildDomSetProp(WBuf *b);
 void buildDomValue(WBuf *b);
 void buildDomChecked(WBuf *b);
+void buildEventText(WBuf *b, uint32_t impIdx);
+void buildEventChecked(WBuf *b);
 void buildDomToggleClass(WBuf *b);
 void buildDomInsertBefore(WBuf *b);
 void buildDomRemove(WBuf *b);

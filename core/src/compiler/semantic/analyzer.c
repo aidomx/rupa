@@ -139,8 +139,8 @@ static bool isScalarType(const char *type) {
          !strcmp(type, "ptr") || !strcmp(type, "void") ||
          !strcmp(type, "FILE") || !strcmp(type, "unknown") ||
          /* Pseudo-type: dikenal tetapi tidak punya validator ketat. */
-         !strcmp(type, "Event") || !strcmp(type, "Input") ||
-         !strcmp(type, "promise");
+         !strcmp(type, "Event") || !strcmp(type, "HTMLElement") ||
+         !strcmp(type, "Input") || !strcmp(type, "promise");
 }
 
 /* Tipe selain scalar bawaan harus struct terdaftar — kalau tidak,
@@ -191,9 +191,11 @@ static bool matchesScalar(const char *type, RuntimeValue value) {
   /* unknown: tipe data tidak diketahui — menerima value apa pun
    * (termasuk null). Kontrak lemah, dipakai untuk args variadik. */
   if (!strcmp(type, "unknown")) return true;
-  /* Pseudo-type (Event/Input/promise): longgar, tidak dicek bentuknya. */
-  if (!strcmp(type, "Event") || !strcmp(type, "Input") ||
-      !strcmp(type, "promise"))
+  /* Pseudo-type (Event/HTMLElement/Input/promise): longgar, bentuk
+   * nilainya tidak dicek; perbedaan Event vs HTMLElement ditegakkan
+   * secara statis oleh validasi tipe event di compiler. */
+  if (!strcmp(type, "Event") || !strcmp(type, "HTMLElement") ||
+      !strcmp(type, "Input") || !strcmp(type, "promise"))
     return true;
   return false;
 }
@@ -383,7 +385,8 @@ static int scalarTypeSize(const char *type) {
   if (!strcmp(type, "array") || !strcmp(type, "object") ||
       !strcmp(type, "function") || !strcmp(type, "null") ||
       !strcmp(type, "unknown") || !strcmp(type, "Event") ||
-      !strcmp(type, "Input") || !strcmp(type, "promise"))
+      !strcmp(type, "HTMLElement") || !strcmp(type, "Input") ||
+      !strcmp(type, "promise"))
     return (int)sizeof(void *);
   return -1;
 }

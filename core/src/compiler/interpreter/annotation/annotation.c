@@ -50,8 +50,8 @@ static bool matchesScalar(const char *type, RuntimeValue value) {
            handle.type == VALUE_NUMBER && handle.as.number != 0;
   }
   /* Pseudo-type (Event/Input/promise): longgar, tidak dicek bentuknya. */
-  if (!strcmp(type, "Event") || !strcmp(type, "Input") ||
-      !strcmp(type, "promise"))
+  if (!strcmp(type, "Event") || !strcmp(type, "HTMLElement") ||
+      !strcmp(type, "Input") || !strcmp(type, "promise"))
     return true;
   return false;
 }

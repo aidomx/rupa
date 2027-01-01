@@ -49,6 +49,10 @@ static const HostImportSpec kHostImports[] = {
     {IMP_AUDIO_STOP_LOOP, "audio_stop_loop", TY_VOID_VOID},
     {IMP_DOM_GET_CHECKED, "dom_get_checked", TY_ONE_I32_RET},
     {IMP_DOM_TOGGLE_CLASS, "dom_toggle_class", TY_FOUR_I32_VOID},
+    {IMP_EVENT_TYPE, "event_type", TY_THREE_I32_RET},
+    {IMP_EVENT_ID, "event_id", TY_THREE_I32_RET},
+    {IMP_EVENT_VALUE, "event_value", TY_THREE_I32_RET},
+    {IMP_EVENT_CHECKED, "event_checked", TY_ONE_I32_RET},
 };
 
 static int hostImportId(const char *n) {
@@ -92,6 +96,10 @@ static int hostImportId(const char *n) {
       {"audioStopLoop", IMP_AUDIO_STOP_LOOP},
       {"domChecked", IMP_DOM_GET_CHECKED},
       {"domToggleClass", IMP_DOM_TOGGLE_CLASS},
+      {"eventType", IMP_EVENT_TYPE},
+      {"eventId", IMP_EVENT_ID},
+      {"eventValue", IMP_EVENT_VALUE},
+      {"eventChecked", IMP_EVENT_CHECKED},
   };
   for (size_t i = 0; i < sizeof(map) / sizeof(map[0]); i++)
     if (!strcmp(n, map[i].name)) return (int)map[i].imp;
@@ -788,6 +796,27 @@ static bool emitWholeModule(Cg *cg, CgErr *err, const char *sourcePath) {
     WBuf b; wbInit(&b); buildMemView(&b);
     addCodeBody(&code, &b, 1, 0); wbFree(&b);
   }
+  /* Helper event handle (langkah 1): baca properti event/target lewat host. */
+  {
+    WBuf b; wbInit(&b);
+    if (WASM_HOST_USED(IMP_EVENT_TYPE)) buildEventText(&b, gWasmImportMap[IMP_EVENT_TYPE]); else opUnreachable(&b);
+    addCodeBody(&code, &b, 3, 0); wbFree(&b);
+  }
+  {
+    WBuf b; wbInit(&b);
+    if (WASM_HOST_USED(IMP_EVENT_ID)) buildEventText(&b, gWasmImportMap[IMP_EVENT_ID]); else opUnreachable(&b);
+    addCodeBody(&code, &b, 3, 0); wbFree(&b);
+  }
+  {
+    WBuf b; wbInit(&b);
+    if (WASM_HOST_USED(IMP_EVENT_VALUE)) buildEventText(&b, gWasmImportMap[IMP_EVENT_VALUE]); else opUnreachable(&b);
+    addCodeBody(&code, &b, 3, 0); wbFree(&b);
+  }
+  {
+    WBuf b; wbInit(&b);
+    if (WASM_HOST_USED(IMP_EVENT_CHECKED)) buildEventChecked(&b); else opUnreachable(&b);
+    addCodeBody(&code, &b, 1, 0); wbFree(&b);
+  }
 
   /* Tabel tipe user dihitung di sini (sebelum code) agar call_indirect closure
    * bisa memakai indeks tipe yang sama dengan section type. */
@@ -856,10 +885,11 @@ static bool emitWholeModule(Cg *cg, CgErr *err, const char *sourcePath) {
     addCodeBody(&code, &b, 0, 0); wbFree(&b);
   }
   {
-    /* rupa_dispatch(handler_id)->(): panggil handler event dari host. */
+    /* rupa_dispatch(handler_id, event_handle)->(): panggil handler event
+     * dari host. Closure dengan 1 parameter menerima sel event berisi
+     * handle (TAG_NUM); closure 0 parameter dipanggil seperti sebelumnya. */
     WBuf b; wbInit(&b);
-    uint32_t cell = 1, hid = 2, payload = 3; /* saklar: lokal 1..2 i32 */
-    uint32_t base = 1, idx = 2, pl = 3;
+    uint32_t cell = 2, idx = 3, evcell = 4, arity = 5, pl = 6;
     opLocalGet(&b, 0);
     opGlobalGet(&b, 4);
     opI32GeU(&b);
@@ -879,7 +909,9 @@ static bool emitWholeModule(Cg *cg, CgErr *err, const char *sourcePath) {
     opIf(&b, 0x40);
     opReturn(&b);
     opEnd(&b);
-    (void)base; (void)idx; (void)payload; (void)hid; (void)pl;
+    opLocalGet(&b, cell);
+    opLoadI32(&b, 4);
+    opLocalSet(&b, arity);
     opLocalGet(&b, cell);
     opLoadI64(&b, 8);
     opLocalSet(&b, pl);
@@ -893,6 +925,33 @@ static bool emitWholeModule(Cg *cg, CgErr *err, const char *sourcePath) {
     opLocalGet(&b, pl);
     opI32WrapI64(&b);
     opLocalSet(&b, idx);
+    opLocalGet(&b, arity);
+    opI32Const(&b, 0);
+    opI32Ne(&b);
+    opIf(&b, 0x40);
+    /* sel event: {TAG_NUM, 0, eventHandle} */
+    opI32Const(&b, 16);
+    opCall(&b, H_ALLOC);
+    opLocalSet(&b, evcell);
+    opLocalGet(&b, evcell);
+    opI32Const(&b, TAG_NUM);
+    opStoreI32(&b, 0);
+    opLocalGet(&b, evcell);
+    opI32Const(&b, 0);
+    opStoreI32(&b, 4);
+    opLocalGet(&b, evcell);
+    opLocalGet(&b, 1);
+    opI64ExtendI32U(&b);
+    opStoreI64(&b, 8);
+    opI32Const(&b, SCRATCH_DISCARD);
+    opLocalGet(&b, evcell);
+    opLocalGet(&b, idx);
+    if (cg->userTypes[1] == UINT32_MAX) {
+      opUnreachable(&b);
+    } else {
+      opCallIndirect(&b, cg->userTypes[1]);
+    }
+    opElse(&b);
     opI32Const(&b, SCRATCH_DISCARD);
     opLocalGet(&b, idx);
     if (cg->userTypes[0] == UINT32_MAX) {
@@ -900,7 +959,8 @@ static bool emitWholeModule(Cg *cg, CgErr *err, const char *sourcePath) {
     } else {
       opCallIndirect(&b, cg->userTypes[0]);
     }
-    addCodeBodyF(&code, &b, 2, 1, 0); wbFree(&b);
+    opEnd(&b);
+    addCodeBodyF(&code, &b, 4, 1, 0); wbFree(&b);
   }
   {
     /* rupa_resume(handler_id, status, ptr, len)->(): panggil handler fetch
@@ -1129,6 +1189,10 @@ static bool emitWholeModule(Cg *cg, CgErr *err, const char *sourcePath) {
     wbU32(&s, TY_ONE_I32_VOID);  /* mem_free */
     wbU32(&s, TY_THREE_I32_RET); /* field_find */
     wbU32(&s, TY_FOUR_I32_VOID); /* mem_view */
+    wbU32(&s, TY_TWO_I32_VOID);  /* event_type: (dst, event) */
+    wbU32(&s, TY_TWO_I32_VOID);  /* event_id: (dst, event) */
+    wbU32(&s, TY_TWO_I32_VOID);  /* event_value: (dst, event) */
+    wbU32(&s, TY_TWO_I32_VOID);  /* event_checked: (dst, event) */
     fidx = 0;
     for (IRFunction *f = ir->first_function; f; f = f->next, fidx++)
       wbU32(&s, userTypes[(uint32_t)f->param_count]);
@@ -1139,7 +1203,7 @@ static bool emitWholeModule(Cg *cg, CgErr *err, const char *sourcePath) {
     wbU32(&s, TY_ONE_I32_RET);
     wbU32(&s, TY_ONE_I32_VOID);
     wbU32(&s, TY_VOID_VOID);
-    wbU32(&s, TY_ONE_I32_VOID); /* rupa_dispatch */
+    wbU32(&s, TY_TWO_I32_VOID);  /* rupa_dispatch(handler, event) */
     wbU32(&s, TY_FOUR_I32_VOID); /* rupa_resume */
     wbSection(out, 3, &s);
   }

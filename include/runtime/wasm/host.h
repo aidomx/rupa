@@ -24,7 +24,8 @@
  * rupa_alloc(size i32) -> i32 alokasi bump heap
  * rupa_free(ptr i32) -> ()   stub (belum ada free-list/GC)
  * rupa_gc() -> ()            stub (belum ada mark-sweep)
- * rupa_dispatch(id i32) -> () panggil handler event/timer/microtask dari host
+ * rupa_dispatch(id i32, event_handle i32) -> () panggil handler event/timer/
+ *                            microtask dari host; event_handle = 0 bila tidak ada
  * rupa_resume(id i32, status i32, ptr i32, len i32) -> ()
  *                            panggil handler fetch dengan (status, body)
  */
@@ -56,12 +57,24 @@
  * dom_remove(node_id) -> ()
  * dom_move(parent_id, node_id, ref_id) -> ()
  * dom_add_event(node_id, event_ptr, event_len, handler_id) -> ()
- *   host memanggil export rupa_dispatch(handler_id) saat event terjadi.
+ *   host memanggil export rupa_dispatch(handler_id, event_handle) saat event
+ *   terjadi; event_handle merujuk tabel event di bridge.
  * dom_remove_event(node_id, event_ptr, event_len) -> ()
  * dom_focus(node_id) -> ()
  * dom_scroll_into_view(node_id) -> ()
  * dom_batch_begin() -> ()
  * dom_batch_end() -> ()
+ */
+
+/* ---- Import rupa_host: event handle (langkah 1 design/clientssr.md) ----
+ * Handler WASM dengan parameter `e: Event` / `e: HTMLElement` menerima
+ * handle event (integer). Properti dibaca lewat import berikut; host
+ * mengembalikan panjang byte yang ditulis atau -1 bila tidak ada.
+ *   event_type(handle, out_ptr, out_cap) -> i32    e.type (Event)
+ *   event_id(handle, out_ptr, out_cap) -> i32      e.id (Event/HTMLElement)
+ *   event_value(handle, out_ptr, out_cap) -> i32   e.value (HTMLElement)
+ *   event_checked(handle) -> i32                   e.checked (HTMLElement):
+ *                                                  1/0, atau -1 bila tiada.
  */
 
 /* ---- Import rupa_host: platform ----
@@ -96,6 +109,6 @@
  *   hentikan musik latar yang sedang berjalan.
  *
  * Belum diimplementasi (rencana): opsi method/header/body fetch,
- * promise/await di WASM, payload event di handler (delegasi root event
- * sudah ada di bridge), batching berbasis scheduler/reactive.
+ * promise/await di WASM, pembebasan handle event yang disimpan lintas
+ * pemanggilan, batching berbasis scheduler/reactive.
  */

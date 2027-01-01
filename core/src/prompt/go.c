@@ -912,6 +912,38 @@ static const char *goFindClientEntry(void) {
   return buf;
 }
 
+/* True bila proyek punya template .rpx di bawah `res/` (indikasi halaman
+ * SSR). Tanpa template dan tanpa serve.rp, entry halaman adalah halaman
+ * client-only: server hanya melayani shell wasm statis. */
+static bool goDirHasRpx(const char *dir, int depth) {
+  if (depth > 8) return false;
+  DIR *d = opendir(dir);
+  if (!d) return false;
+  bool found = false;
+  struct dirent *e;
+  while (!found && (e = readdir(d)) != NULL) {
+    if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+    char path[PATH_MAX * 2];
+    int n = snprintf(path, sizeof(path), "%s/%s", dir, e->d_name);
+    if (n < 0 || (size_t)n >= sizeof(path)) continue;
+    struct stat st;
+    if (stat(path, &st) != 0) continue;
+    if (S_ISDIR(st.st_mode)) found = goDirHasRpx(path, depth + 1);
+    else if (S_ISREG(st.st_mode)) {
+      size_t len = strlen(e->d_name);
+      found = len > 4 && !strcmp(e->d_name + len - 4, ".rpx");
+    }
+  }
+  closedir(d);
+  return found;
+}
+
+static bool goHasResTemplates(void) {
+  char resDir[PATH_MAX + 16];
+  snprintf(resDir, sizeof(resDir), "%s/res", goProjectRoot());
+  return goDirHasRpx(resDir, 0);
+}
+
 static bool goWriteFileAtomic(const char *path, const void *data, size_t len);
 static uint64_t goWatchHash(const char *root, int *count);
 
@@ -1611,7 +1643,9 @@ static bool goWasmCapabilityAllowed(const char *module, const char *name) {
       "env_random",     "timer_set",        "timer_clear",
       "queue_microtask", "net_fetch",       "net_abort",
       "dom_get_value",  "audio_play",     "audio_loop",
-      "audio_stop_loop", "dom_get_checked", "dom_toggle_class"};
+      "audio_stop_loop", "dom_get_checked", "dom_toggle_class",
+      "event_type",     "event_id",        "event_value",
+      "event_checked"};
   for (size_t i = 0; i < sizeof(allowed) / sizeof(allowed[0]); i++) {
     if (!strcmp(name, allowed[i])) return true;
   }
@@ -1934,8 +1968,26 @@ static int goWasmEmit(const GoSpec *spec, const char *entry, const char *dest,
     free(tpl);
     return 1;
   }
+  WasmRpxEventMarker *rpxMarkers = NULL;
+  if (segs.markerCount > 0) {
+    rpxMarkers = calloc((size_t)segs.markerCount, sizeof(*rpxMarkers));
+    if (!rpxMarkers) {
+      fprintf(stderr, "rupa go: gagal mengalokasikan marker event WASM\n");
+      clientSegmentsFree(&segs);
+      free(tpl);
+      return 1;
+    }
+    for (int i = 0; i < segs.markerCount; i++) {
+      rpxMarkers[i].event = segs.markers[i].event;
+      rpxMarkers[i].target = segs.markers[i].target;
+      rpxMarkers[i].handler = segs.markers[i].handler;
+      rpxMarkers[i].css = segs.markers[i].css;
+    }
+  }
   char *rpxError = NULL;
-  char *rpxSource = wasmRpxExpandSource(goProjectRoot(), &rpxError);
+  char *rpxSource = wasmRpxExpandSource(goProjectRoot(), rpxMarkers,
+                                         (size_t)segs.markerCount, &rpxError);
+  free(rpxMarkers);
   if (!rpxSource) {
     fprintf(stderr,
             "rupa go: diagnostik segmen template WASM gagal: %s\n",
@@ -2614,11 +2666,23 @@ int goCompile(const char *paths[], int length) {
       if (port <= 0 || port > 65535) port = 8000;
 
       if (!ssrHydrate) {
-        /* Tanpa serve.rp/app/client.rp: halaman tetap SSR (mode per halaman,
-         * design/clientssr.md §3.1). Wasm sudah dibangun ke dist; bridge belum
-         * disuntikkan ke HTML SSR, jadi halaman memakai jalur default (dom.js +
-         * POST /event). Shell klien tidak dilayani di sini: itu membuat halaman
-         * kosong. */
+        if (!goHasResTemplates()) {
+          /* Tanpa serve.rp, app/client.rp, dan template res/: halaman
+           * client-only (design/clientssr.md §3, mode client only). Server
+           * hanya melayani shell wasm statis. */
+          printf("serve: http://127.0.0.1:%d (web wasm — %s)\n", port,
+                 wasmDest);
+          if (spec.hot.reload) {
+            printf("watch: aktif — perubahan .rp/.rpx/spec/aset memicu rebuild + "
+                   "reload\n");
+            goWasmWatchStart(&spec, wasmEntry, wasmDest);
+          }
+          return httpRunDefaultDev(NULL, wasmDest, port, spec.hot.reload);
+        }
+        /* Ada template SSR tapi tanpa serve.rp/app/client.rp: halaman tetap
+         * SSR (mode per halaman, design/clientssr.md §3.1). Wasm sudah
+         * dibangun ke dist; bridge belum disuntikkan ke HTML SSR, jadi halaman
+         * memakai jalur default (dom.js + POST /event). */
         printf("wasm: build -> %s (tidak disuntikkan ke SSR; halaman dirender SSR)\n",
                wasmDest);
       } else {
