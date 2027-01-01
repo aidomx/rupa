@@ -1,0 +1,3 @@
+# Intended GitHub Linguist mapping; effective after upstream adds Rupa.
+*.rp linguist-language=Rupa
+*.rpx linguist-language=Rupa
