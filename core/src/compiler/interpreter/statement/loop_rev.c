@@ -89,7 +89,7 @@ InterpreterResult interpretRevLoop(Node *node, AstNode *ast, RuntimeEnv *env,
     /* Counter = variable user itu sendiri: kondisi dan decrement membaca
      * nilai variable saat itu, jadi body yang mengubah counter ikut
      * menentukan jumlah iterasi. Binding implisit di-unbind setelah loop
-     * (print(i) => undefined). */
+     * (print(i) => null). */
     semSet(env, name, valueNumber(value));
     for (;;) {
       if (semGet(env, name, &current) && current.type == VALUE_NUMBER)

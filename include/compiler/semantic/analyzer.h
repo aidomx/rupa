@@ -56,7 +56,8 @@ bool analyzerCheckType(const char *type, RuntimeValue value, Error *error);
 /* Kontrak return-type: validasi value terhadap tipe deklarasi fungsi.
  * Pesan error menyebut nama fungsi + tipe deklarasi —
  * `function 'getName' declared to return 'string' but got 'number'`.
- * VALUE_NULL selalu lolos (fall-out body); VALUE_PTR via
+ * Null hanya lolos untuk tipe yang menerima null (null/unknown/ptr/
+ * promise); fall-out body fungsi non-nullable ditolak. VALUE_PTR via
  * memoryHandleTypeCheck. */
 bool analyzerCheckReturnType(const char *funcName, const char *type,
                              RuntimeValue value, Error *error);

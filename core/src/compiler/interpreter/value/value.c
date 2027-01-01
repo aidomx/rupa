@@ -249,6 +249,9 @@ void valuePrintTo(char **buf, size_t *len, size_t *cap, RuntimeValue value) {
   case VALUE_STRING:
     printBufAppend(buf, len, cap, value.as.string ? value.as.string : "");
     break;
+  case VALUE_NULL:
+    printBufAppend(buf, len, cap, "null");
+    break;
   case VALUE_FUNCTION:
     printBufAppend(buf, len, cap, "<function>");
     break;
@@ -460,6 +463,9 @@ void valuePrint(RuntimeValue value) {
     break;
   case VALUE_STRING:
     printf("%s", value.as.string ? value.as.string : "");
+    break;
+  case VALUE_NULL:
+    printf("null");
     break;
   case VALUE_FUNCTION:
     printf("<function>");

@@ -7,7 +7,7 @@ static bool validateReturnType(Node *node, AstNode *ast, InterpreterResult r,
                                Error *error) {
   if (ast->function.returnType < 0 || ast->function.returnType >= node->length)
     return true;
-  if (r.flow != FLOW_RETURN) return true; /* jatuh keluar body = null, OK */
+  if (r.flow != FLOW_RETURN) return true; /* dicek di interpretCheckReturn */
 
   char typeName[256];
   if (!formatAstTypeName(node, ast->function.returnType, typeName, sizeof(typeName)))
@@ -88,19 +88,21 @@ InterpreterResult interpretFunction(Node *node, AstNode *ast, RuntimeEnv *env, E
 
 /* Validasi hasil eksekusi function yang dipanggil langsung (construct
  * otomatis, lifecycle, page entry) — sejajar interpretCall untuk method
- * biasa. `: void` menolak return non-null; tipe lain memakai kontrak
- * return. Bare return / fall-out (nilai null) lolos. */
+ * biasa. `: void` menolak return non-null; tipe non-void memakai kontrak
+ * return, termasuk fall-out body (nilai null). `: promise` tidak dicek
+ * terhadap tipe `promise` (hasilnya handle async). */
 bool interpretCheckReturn(RuntimeFunction *fn, InterpreterResult r, Error *error) {
   if (!fn || !fn->node) return true;
-  if (r.flow != FLOW_RETURN) return true;
+  if (r.flow != FLOW_RETURN && r.flow != FLOW_NORMAL) return true;
   if (fn->returnType < 0 || fn->returnType >= fn->node->length) return true;
 
   char typeName[256];
   if (!formatAstTypeName(fn->node, fn->returnType, typeName, sizeof(typeName)))
     return true;
   if (!strcmp(typeName, "promise")) return true;
-  if (r.value.type == VALUE_NULL) return true;
+  if (fn->hasYield && r.flow == FLOW_NORMAL) return true;
 
+  RuntimeValue value = r.flow == FLOW_RETURN ? r.value : valueNull();
   const char *fname = NULL;
   if (fn->name >= 0 && fn->name < fn->node->length) {
     AstNode *nn = &fn->node->ast[fn->name];
@@ -108,6 +110,7 @@ bool interpretCheckReturn(RuntimeFunction *fn, InterpreterResult r, Error *error
     else if (nn->type == NODE_LITERAL_ID) fname = nn->string.value;
   }
   if (!strcmp(typeName, "void")) {
+    if (value.type == VALUE_NULL) return true;
     if (error) {
       static char message[256];
       snprintf(message, sizeof(message),
@@ -120,5 +123,5 @@ bool interpretCheckReturn(RuntimeFunction *fn, InterpreterResult r, Error *error
     }
     return false;
   }
-  return analyzerCheckReturnType(fname, typeName, r.value, error);
+  return analyzerCheckReturnType(fname, typeName, value, error);
 }

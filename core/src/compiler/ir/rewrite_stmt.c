@@ -193,8 +193,20 @@ void buildFunctionDeclNamed(IRBuilder *b, Node *node, const AstNode *a, const ch
    * kosong, mis. loop.end tanpa statement setelah loop). Tanpa ini backend
    * WASM mengalirkan blok kosong ke blok berikutnya dalam urutan daftar
    * (loop.step), sehingga loop berjalan terus. */
-  if (!b->block->last || b->block->last->op != IR_RETURN)
-    irEmit(b->block, irReturn(yieldSlot ? yieldSlot : irNull(NULL)));
+  if (!b->block->last || b->block->last->op != IR_RETURN) {
+    IRValue *fallValue = yieldSlot ? yieldSlot : irNull(NULL);
+    /* Fall-through pada fungsi beranotasi non-void = return null:
+     * validasi terhadap tipe return seperti return eksplisit, sehingga
+     * `f(): number { ... }` tanpa return tidak diam-diam menghasilkan
+     * null. `: promise` / `: void` tetap diterima (null). */
+    if (fn->return_type && fn->return_type->name &&
+        strcmp(fn->return_type->name, "void") != 0 &&
+        strcmp(fn->return_type->name, "promise") != 0)
+      irEmit(b->block, irCheckFunctionAt(fallValue,
+                                         irTypeCheckName(b, fn->return_type->name),
+                                         -1, fn->name));
+    irEmit(b->block, irReturn(fallValue));
+  }
 
   b->function = savedFn;
   b->block = savedBlock;
@@ -533,7 +545,7 @@ void buildReturn(IRBuilder *b, Node *node, const AstNode *a) {
    * scalar, struct terdaftar, dan "T[]" (nested), sejajar assignment
    * bertipe. Void ditangani sendiri oleh IR_RETURN (execute.c: nilai
    * non-null = TypeError). Return sintetis fall-through (buildFunctionDecl)
-   * tidak lewat sini — sejajar interpreter yang tak mengecek fall-out. */
+   * membawa IR_CHECK yang sama dengan nilai null. */
   if (b->function && b->function->return_type && b->function->return_type->name &&
       strcmp(b->function->return_type->name, "void") != 0 &&
       strcmp(b->function->return_type->name, "promise") != 0)

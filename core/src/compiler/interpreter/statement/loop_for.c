@@ -92,7 +92,7 @@ InterpreterResult interpretForLoop(Node *node, AstNode *ast, RuntimeEnv *env,
      * nilai variable saat itu, jadi body yang mengubah counter ikut
      * menentukan jumlah iterasi (`for i = 0; i < 5 { i += 2 }` = 2, 5).
      * Bila variable BELUM ada saat loop mulai, loop mendeklarasikannya
-     * sendiri dan melepasnya lagi setelah loop (print(i) => undefined). */
+     * sendiri dan melepasnya lagi setelah loop (print(i) => null). */
     semSet(env, name, valueNumber(value));
     for (;;) {
       if (semGet(env, name, &current) && current.type == VALUE_NUMBER)

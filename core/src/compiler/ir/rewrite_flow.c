@@ -153,7 +153,7 @@ void buildLoop(IRBuilder *b, Node *node, const AstNode *a) {
   bool infinite = (isFor || isRev) && a->loop.condition < 0;
 
   /* Binding loop implisit (design loop): variable belum ada = milik
-   * loop — di-unbind setelah loop (print(i) => undefined). Variable
+   * loop — di-unbind setelah loop (print(i) => null). Variable
    * yang sudah dideklarasikan (i = 0; for i < 10) tetap hidup dengan
    * nilai akhirnya. Probe env SEKALI di sini (runtime = sumber
    * kebenaran), hasilnya jadi syarat unbind di loop.end. */

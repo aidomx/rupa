@@ -27,6 +27,9 @@ struct Request {
   /* Memo parse per-produksi (caches/syntax/expr.c): span konten-identik
    * → node id. Dibuat lazily oleh memo; hidup di GC arena selama Request. */
   void *syntaxMemo;
+  /* Counter nama internal shorthand loop (`for len(arr)`): tiap loop
+   * mendapat nama counter unik agar nested shorthand tidak saling timpa. */
+  int loopCounter;
 };
 
 /**

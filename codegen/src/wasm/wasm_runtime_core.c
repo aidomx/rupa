@@ -466,7 +466,7 @@ void buildDie(WBuf *b) {
   opCall(b, IMP_PROC_EXIT);
 }
 
-/* Helper H_PUTVAL: (vptr)->() dengan mode print (null -> undefined). */
+/* Helper H_PUTVAL: (vptr)->() dengan mode print (null -> null). */
 void buildPutVal(WBuf *b, RtLayout *rt) {
   (void)rt;
   uint32_t dst = 1;

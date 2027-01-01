@@ -296,7 +296,7 @@ void buildFmtStr(WBuf *b) {
   opLocalGet(b, buf); opLocalSet(b, src);
   opI32Const(b, 1); opLocalSet(b, slen);
   opElse(b);
-  /* %s: render dengan mode print (null -> undefined, string mentah). */
+  /* %s: render dengan mode print (null -> null, string mentah). */
   opI32Const(b, 16); opCall(b, H_ALLOC); opLocalSet(b, tmpcell);
   opLocalGet(b, tmpcell); opLocalGet(b, 1); opI32Const(b, 1);
   opCall(b, H_RENDER);

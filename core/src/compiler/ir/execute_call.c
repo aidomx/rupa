@@ -90,17 +90,17 @@ RuntimeValue execCall(IRMachine *m, IRValue *callee, IRValue **args, size_t coun
       if (nn->type == NODE_IDENTIFIER) fname = nn->identifier.name;
       else if (nn->type == NODE_LITERAL_ID) fname = nn->string.value;
     }
-    /* void enforcement (sejajar IR_RETURN & interpretCall):
-     * `foo(): void { return v }` dengan v non-null = TypeError fatal.
+    /* void/return-type enforcement (sejajar IR_RETURN & interpretCall):
+     * `foo(): void { return v }` dengan v non-null = TypeError fatal;
+     * tipe non-void memvalidasi return eksplisit maupun fall-through.
      * `: promise` = fungsi async: hasil dibungkus handle, bukan dicek
      * terhadap tipe `promise`. */
-    bool isPromise = false;
-    if (function->returnType >= 0) {
-      char tn[128];
-      if (formatAstTypeName(function->node, function->returnType, tn, sizeof(tn)) &&
-          !strcmp(tn, "promise"))
-        isPromise = true;
-    }
+    char typeName[256];
+    bool hasRetType =
+        function->returnType >= 0 &&
+        formatAstTypeName(function->node, function->returnType, typeName,
+                          sizeof(typeName));
+    bool isPromise = hasRetType && !strcmp(typeName, "promise");
     if (isPromise) {
       /* Error runtime di body (flow normal tapi error bertambah, atau
        * FLOW_ERROR) menjadi status ERROR, bukan fatal. */
@@ -112,40 +112,40 @@ RuntimeValue execCall(IRMachine *m, IRValue *callee, IRValue **args, size_t coun
       }
       return valueAsyncHandle("SUCCESS", r.value, valueNull());
     }
-    if (r.flow == FLOW_RETURN && function->returnType >= 0) {
-      char typeName[256];
-      if (formatAstTypeName(function->node, function->returnType, typeName, sizeof(typeName))) {
-        if (!strcmp(typeName, "void")) {
-          /* void: nilai apa pun (non-null) = TypeError fatal. */
-          if (r.value.type != VALUE_NULL) {
-            if (m->error) {
-              static char message[256];
-              snprintf(message, sizeof(message), "function '%s' is void and cannot return a value",
-                       fname ? fname : "?");
-              addError(m->error, (ErrorInfo){.code = "TypeError",
-                                             .message = message,
-                                             .line = 0,
-                                             .row = 0,
-                                             .type = ERR_TYPE_MISMATCH});
-            }
-            machineHalt(m);
-          }
-        } else if (r.value.type != VALUE_NULL) {
-          /* Kontrak return-type non-void: sejajar IR_CHECK di buildReturn —
-           * pesan error presisi via analyzerCheckReturnType. */
-          if (!analyzerCheckReturnType(fname, typeName, r.value, m->error)) {
-            machineHalt(m);
-            return valueNull(); /* jangan propagasi nilai yang gagal kontrak */
-          }
-        }
-      }
-    }
-    if (r.flow == FLOW_ERROR) machineHalt(m);
+    RuntimeValue out = r.value;
+    bool yielded = false;
     if (function->hasYield && r.flow == FLOW_NORMAL) {
       RuntimeValue arr = valueNull();
-      if (semGet(local, "__yield_values__", &arr) && arr.type == VALUE_ARRAY) return arr;
-      return valueArray(NULL, 0);
+      if (!(semGet(local, "__yield_values__", &arr) && arr.type == VALUE_ARRAY))
+        arr = valueArray(NULL, 0);
+      out = arr;
+      yielded = true;
+    } else if (r.flow != FLOW_RETURN) {
+      out = valueNull();
     }
+    if (r.flow == FLOW_ERROR) machineHalt(m);
+    if (hasRetType && (r.flow == FLOW_RETURN || r.flow == FLOW_NORMAL)) {
+      if (!strcmp(typeName, "void")) {
+        if (out.type != VALUE_NULL && r.flow == FLOW_RETURN) {
+          if (m->error) {
+            static char message[256];
+            snprintf(message, sizeof(message),
+                     "function '%s' is void and cannot return a value",
+                     fname ? fname : "?");
+            addError(m->error, (ErrorInfo){.code = "TypeError",
+                                           .message = message,
+                                           .line = 0,
+                                           .row = 0,
+                                           .type = ERR_TYPE_MISMATCH});
+          }
+          machineHalt(m);
+        }
+      } else if (!analyzerCheckReturnType(fname, typeName, out, m->error)) {
+        machineHalt(m);
+        return valueNull(); /* jangan propagasi nilai yang gagal kontrak */
+      }
+    }
+    if (yielded) return out;
     return r.value;
   }
 
