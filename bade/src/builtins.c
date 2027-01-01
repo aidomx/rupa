@@ -71,8 +71,11 @@ static InterpreterResult builtinLen(int argc, RuntimeValue *argv, RuntimeEnv *en
     return resultNormal(valueNumber(argv[0].as.array.length));
   case VALUE_OBJECT: {
     int count = 0;
-    for (struct RuntimeObjectEntry *e = argv[0].as.object.entries; e; e = e->next)
+    for (struct RuntimeObjectEntry *e = argv[0].as.object.entries; e; e = e->next) {
+      /* Anchor implisit (key "") bukan field user — sejajar json.keys. */
+      if (e->key && e->key[0] == '\0') continue;
       count++;
+    }
     return resultNormal(valueNumber(count));
   }
   default:

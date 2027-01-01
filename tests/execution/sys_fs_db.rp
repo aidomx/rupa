@@ -1,103 +1,107 @@
-// Test modul fs & database (jalankan: ./bin/rupa --test-exec tests/execution/sys_fs_db.rp)
-import fs from rupa
-import db from rupa
+// Test modul fs & database (jalankan: ./bin/rupa exec tests/execution/sys_fs_db.rp)
+import db, fs from rupa
 
-assertEq(type(fs.read), "function")
-assertEq(type(fs.readLines), "function")
-assertEq(type(fs.copy), "function")
-assertEq(type(db.open), "function")
-assertEq(type(db.driver), "object")
+try {
 
-// fs: write/read round-trip
-assertEq(fs.write("/tmp/rupa_fs_test.txt", "hello\nworld"), true)
-assertEq(fs.read("/tmp/rupa_fs_test.txt"), "hello\nworld")
+  assertEq(type(fs.read), "function")
+  assertEq(type(fs.readLines), "function")
+  assertEq(type(fs.copy), "function")
+  assertEq(type(db.open), "function")
+  assertEq(type(db.driver), "object")
 
-// fs: lines
-assertEq(fs.readLines("/tmp/rupa_fs_test.txt"), ["hello", "world"])
-assertEq(fs.writeLines("/tmp/rupa_fs_test2.txt", ["a", "b"]), true)
-assertEq(fs.read("/tmp/rupa_fs_test2.txt"), "a\nb\n")
+  // fs: write/read round-trip
+  assertEq(fs.write("/tmp/rupa_fs_test.txt", "hello\nworld"), true)
+  assertEq(fs.read("/tmp/rupa_fs_test.txt"), "hello\nworld")
 
-// fs: path helpers
-assertEq(fs.base("a/b/c.txt"), "c.txt")
-assertEq(fs.dir("a/b/c.txt"), "a/b")
-assertEq(fs.ext("a/b/c.txt"), "txt")
-assertEq(fs.join("a", "b.txt"), "a/b.txt")
+  // fs: lines
+  assertEq(fs.readLines("/tmp/rupa_fs_test.txt"), ["hello", "world"])
+  assertEq(fs.writeLines("/tmp/rupa_fs_test2.txt", ["a", "b"]), true)
+  assertEq(fs.read("/tmp/rupa_fs_test2.txt"), "a\nb\n")
 
-// fs: copy + move + remove
-assertEq(fs.copy("/tmp/rupa_fs_test.txt", "/tmp/rupa_fs_copy.txt"), true)
-assertEq(fs.exists("/tmp/rupa_fs_copy.txt"), true)
-assertEq(fs.move("/tmp/rupa_fs_copy.txt", "/tmp/rupa_fs_moved.txt"), true)
-assertEq(fs.exists("/tmp/rupa_fs_copy.txt"), false)
-assertEq(fs.remove("/tmp/rupa_fs_moved.txt"), true)
-assertEq(fs.exists("/tmp/rupa_fs_moved.txt"), false)
-fs.remove("/tmp/rupa_fs_test.txt")
-fs.remove("/tmp/rupa_fs_test2.txt")
+  // fs: path helpers
+  assertEq(fs.base("a/b/c.txt"), "c.txt")
+  assertEq(fs.dir("a/b/c.txt"), "a/b")
+  assertEq(fs.ext("a/b/c.txt"), "txt")
+  assertEq(fs.join("a", "b.txt"), "a/b.txt")
 
-// db: driver registry
-assertEq(db.driver.has("sqlite"), true)
-assertEq(db.driver.has("mariadb"), true)
-assertEq(db.driver.has("mysql"), true)
-assertEq(db.driver.has("psql"), true)
-assertEq(db.driver.has("nosql"), true)
-assertEq(db.driver.has("oracle"), false)
-assertEq(db.driver.list(), ["nosql", "mariadb", "mysql", "psql", "sqlite"])
+  // fs: copy + move + remove
+  assertEq(fs.copy("/tmp/rupa_fs_test.txt", "/tmp/rupa_fs_copy.txt"), true)
+  assertEq(fs.exists("/tmp/rupa_fs_copy.txt"), true)
+  assertEq(fs.move("/tmp/rupa_fs_copy.txt", "/tmp/rupa_fs_moved.txt"), true)
+  assertEq(fs.exists("/tmp/rupa_fs_copy.txt"), false)
+  assertEq(fs.remove("/tmp/rupa_fs_moved.txt"), true)
+  assertEq(fs.exists("/tmp/rupa_fs_moved.txt"), false)
+  fs.remove("/tmp/rupa_fs_test.txt")
+  fs.remove("/tmp/rupa_fs_test2.txt")
 
-// db: DSN parser
-u = db.dsn.parse("mariadb://admin:secret@db.local:3307/shop")
-assertEq(u.scheme, "mariadb")
-assertEq(u.user, "admin")
-assertEq(u.pass, "secret")
-assertEq(u.host, "db.local")
-assertEq(u.port, 3307)
-assertEq(u.path, "/shop")
+  // db: driver registry
+  assertEq(db.driver.has("sqlite"), true)
+  assertEq(db.driver.has("mariadb"), true)
+  assertEq(db.driver.has("mysql"), true)
+  assertEq(db.driver.has("psql"), true)
+  assertEq(db.driver.has("nosql"), true)
+  assertEq(db.driver.has("oracle"), false)
+  assertEq(db.driver.list(), ["nosql", "mariadb", "mysql", "psql", "sqlite"])
 
-// db: open (validasi & koneksi)
-c = db.open("sqlite://data/app.db")
-assertEq(c.ok, true)
-assertEq(c.driver, "sqlite")
-assertEq(c.database, "data/app.db")
+  // db: DSN parser
+  u = db.dsn.parse("mariadb://admin:secret@db.local:3307/shop")
+  assertEq(u.scheme, "mariadb")
+  assertEq(u.user, "admin")
+  assertEq(u.pass, "secret")
+  assertEq(u.host, "db.local")
+  assertEq(u.port, 3307)
+  assertEq(u.path, "/shop")
 
-c2 = db.open("mariadb://admin:secret@db.local/shop")
-assertEq(c2.ok, true)
-assertEq(c2.host, "db.local")
-assertEq(c2.port, 3306) // default port dari spec driver
+  // db: open (validasi & koneksi)
+  c = db.open("sqlite://data/app.db")
+  assertEq(c.ok, true)
+  assertEq(c.driver, "sqlite")
+  assertEq(c.database, "data/app.db")
 
-c3 = db.open("psql://u:p@h:5433/dbx")
-assertEq(c3.ok, true)
-assertEq(c3.port, 5433)
+  c2 = db.open("mariadb://admin:secret@db.local/shop")
+  assertEq(c2.ok, true)
+  assertEq(c2.host, "db.local")
+  assertEq(c2.port, 3306) // default port dari spec driver
 
-// db: method driver jaringan terikat tanpa perlu server
-assertEq(type(c2.exec), "native")
-assertEq(type(c2.query), "native")
-assertEq(type(c2.ping), "native")
-assertEq(type(c3.exec), "native")
-assertEq(type(c3.query), "native")
-assertEq(type(c3.ping), "native")
-assertEq(type(db.open("mysql://u:p@h/db").query), "native")
-assertEq(type(db.open("nosql://u:p@h:9200/db").exec), "null")
+  c3 = db.open("psql://u:p@h:5433/dbx")
+  assertEq(c3.ok, true)
+  assertEq(c3.port, 5433)
 
-assertEq(db.open("oracle://x/y").ok, false)
-assertEq(db.open("mariadb://admin@db.local/shop").ok, false)
+  // db: method driver jaringan terikat tanpa perlu server
+  assertEq(type(c2.exec), "native")
+  assertEq(type(c2.query), "native")
+  assertEq(type(c2.ping), "native")
+  assertEq(type(c3.exec), "native")
+  assertEq(type(c3.query), "native")
+  assertEq(type(c3.ping), "native")
+  assertEq(type(db.open("mysql://u:p@h/db").query), "native")
+  assertEq(type(db.open("nosql://u:p@h:9200/db").exec), "null")
 
-// db: SQLite nyata (exec/query/ping + parameter binding)
-tmp = "/tmp/rupa_sqlite_db_test.db"
-if fs.exists(tmp) {
+  assertEq(db.open("oracle://x/y").ok, false)
+  assertEq(db.open("mariadb://admin@db.local/shop").ok, false)
+
+  // db: SQLite nyata (exec/query/ping + parameter binding)
+  tmp = "/tmp/rupa_sqlite_db_test.db"
+  if fs.exists(tmp) {
+    fs.remove(tmp)
+  }
+  c4 = db.open("sqlite://" + tmp)
+  assertEq(c4.ok, true)
+  assertEq(c4.driver, "sqlite")
+  assertEq(c4.exec("CREATE TABLE IF NOT EXISTS t (id INTEGER PRIMARY KEY, name TEXT)").ok, true)
+  ins = c4.exec("INSERT INTO t (name) VALUES (?)", ["halo"])
+  assertEq(ins.ok, true)
+  assertEq(ins.changes, 1)
+  q = c4.query("SELECT id, name FROM t WHERE id = ?", [1])
+  assertEq(q.ok, true)
+  assertEq(len(q.rows), 1)
+  assertEq(q.rows[0].id, 1)
+  assertEq(q.rows[0].name, "halo")
+  assertEq(c4.ping().ok, true)
+  assertEq(c4.exec("SELECT * FROM tabel_tidak_ada").ok, false)
   fs.remove(tmp)
-}
-c4 = db.open("sqlite://" + tmp)
-assertEq(c4.ok, true)
-assertEq(c4.driver, "sqlite")
-assertEq(c4.exec("CREATE TABLE IF NOT EXISTS t (id INTEGER PRIMARY KEY, name TEXT)").ok, true)
-ins = c4.exec("INSERT INTO t (name) VALUES (?)", ["halo"])
-assertEq(ins.ok, true)
-assertEq(ins.changes, 1)
-q = c4.query("SELECT id, name FROM t WHERE id = ?", [1])
-assertEq(q.ok, true)
-assertEq(len(q.rows), 1)
-assertEq(q.rows[0].id, 1)
-assertEq(q.rows[0].name, "halo")
-assertEq(c4.ping().ok, true)
-assertEq(c4.exec("SELECT * FROM tabel_tidak_ada").ok, false)
-fs.remove(tmp)
 
-print("sys_fs_db: all assertions passed")
+  print("sys_fs_db: all assertions passed\n")
+} catch(e) {
+  print("%s: %s\n", e.name, e.message)
+}

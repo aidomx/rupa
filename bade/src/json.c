@@ -76,8 +76,15 @@ static void appendEscaped(char **buffer, size_t *length, size_t *capacity, const
   }
 }
 
+static void appendNewlineIndent(char **buffer, size_t *length, size_t *capacity,
+                                int indent, int depth) {
+  appendChar(buffer, length, capacity, '\n');
+  for (int i = 0; i < indent * depth; i++)
+    appendChar(buffer, length, capacity, ' ');
+}
+
 static void stringifyValue(RuntimeValue value, char **buffer, size_t *length,
-                           size_t *capacity) {
+                           size_t *capacity, int indent, int depth) {
   char number[64];
   switch (value.type) {
   case VALUE_NULL:
@@ -99,16 +106,31 @@ static void stringifyValue(RuntimeValue value, char **buffer, size_t *length,
     appendEscaped(buffer, length, capacity, value.as.string);
     appendChar(buffer, length, capacity, '"');
     break;
-  case VALUE_ARRAY:
+  case VALUE_ARRAY: {
+    bool pretty = indent > 0 && value.as.array.length > 0;
     appendChar(buffer, length, capacity, '[');
     for (int i = 0; i < value.as.array.length; i++) {
       if (i > 0)
         appendChar(buffer, length, capacity, ',');
-      stringifyValue(value.as.array.items[i], buffer, length, capacity);
+      if (pretty)
+        appendNewlineIndent(buffer, length, capacity, indent, depth + 1);
+      stringifyValue(value.as.array.items[i], buffer, length, capacity, indent,
+                     depth + 1);
     }
+    if (pretty)
+      appendNewlineIndent(buffer, length, capacity, indent, depth);
     appendChar(buffer, length, capacity, ']');
     break;
-  case VALUE_OBJECT:
+  }
+  case VALUE_OBJECT: {
+    bool pretty = indent > 0;
+    int fields = 0;
+    for (struct RuntimeObjectEntry *entry = value.as.object.entries; entry;
+         entry = entry->next) {
+      if (!entry->key || entry->key[0] == '\0') continue;
+      fields++;
+    }
+    if (fields == 0) pretty = false;
     appendChar(buffer, length, capacity, '{');
     {
       bool first = true;
@@ -120,16 +142,22 @@ static void stringifyValue(RuntimeValue value, char **buffer, size_t *length,
         if (!entry->key || entry->key[0] == '\0') continue;
         if (!first)
           appendChar(buffer, length, capacity, ',');
+        if (pretty)
+          appendNewlineIndent(buffer, length, capacity, indent, depth + 1);
         first = false;
         appendChar(buffer, length, capacity, '"');
         appendEscaped(buffer, length, capacity, entry->key);
         appendChar(buffer, length, capacity, '"');
         appendChar(buffer, length, capacity, ':');
-        stringifyValue(entry->value, buffer, length, capacity);
+        if (pretty) appendChar(buffer, length, capacity, ' ');
+        stringifyValue(entry->value, buffer, length, capacity, indent, depth + 1);
       }
     }
+    if (pretty)
+      appendNewlineIndent(buffer, length, capacity, indent, depth);
     appendChar(buffer, length, capacity, '}');
     break;
+  }
   default:
     appendText(buffer, length, capacity, "null");
     break;
@@ -141,11 +169,15 @@ InterpreterResult jsonStringify(int argc, RuntimeValue *argv,
   (void)env;
   if (argc < 1 || !argv)
     return jsonTypeError(error, "json.stringify() expects a value");
+  int indent = 0;
+  if (argc >= 2 && argv[1].type == VALUE_NUMBER && argv[1].as.number > 0) {
+    indent = argv[1].as.number > 10 ? 10 : (int)argv[1].as.number;
+  }
   size_t length = 0, capacity = 128;
   char *buffer = calloc(capacity, 1);
   if (!buffer)
     return resultNormal(valueNull());
-  stringifyValue(argv[0], &buffer, &length, &capacity);
+  stringifyValue(argv[0], &buffer, &length, &capacity, indent, 0);
   RuntimeValue result = valueString(buffer);
   free(buffer);
   return resultNormal(result);
@@ -338,7 +370,7 @@ InterpreterResult stdJsonInit(Node *node, int id, RuntimeEnv *env,
   (void)id;
   (void)env;
   (void)error;
-  addEntry(&entries, "stringify", jsonStringify, 1);
+  addEntry(&entries, "stringify", jsonStringify, 2);
   addEntry(&entries, "parse", jsonParse, 1);
   addEntry(&entries, "valid", jsonValid, 1);
   addEntry(&entries, "keys", jsonKeys, 1);

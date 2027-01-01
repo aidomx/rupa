@@ -2,6 +2,8 @@
 // Level primitive dibawa dari fsbase (native), level tinggi ditulis di sini.
 
 import fsbase from rupa
+import os from rupa
+import strings from rupa
 
 /* ==================== Primitive passthrough ==================== */
 
@@ -55,6 +57,11 @@ mkdir(path) {
 
 exists(path) {
   return fsbase.exists(path)
+}
+
+// Daftar isi direktori (passthrough os.listdir).
+listdir(path) {
+  return os.listdir(path)
 }
 
 size(path) {
@@ -173,4 +180,15 @@ move(src, dst) {
   if !copy(src, dst):
     return false
   return fsbase.remove(src)
+}
+
+// Ganti semua kemunculan `from` dengan `to` di file. Return true bila file
+// berubah, false bila tidak ada kemunculan (file tidak ditulis ulang).
+edit(path, from, to) {
+  text = fsbase.read(path)
+  updated = strings.replaceAll(text, from, to)
+  if updated == text:
+    return false
+  fsbase.write(path, updated)
+  return true
 }

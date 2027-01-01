@@ -33,7 +33,7 @@ FILE *printStreamOf(RuntimeValue v) {
 
 static bool isSpecChar(char c) {
   switch (c) {
-  case 's': case 'd': case 'i': case 'u': case 'x': case 'X': case 'o':
+  case 's': case 'b': case 'd': case 'i': case 'u': case 'x': case 'X': case 'o':
   case 'f': case 'F': case 'e': case 'E': case 'g': case 'G': case 'c':
   case 'p': case '%':
     return true;
@@ -109,6 +109,14 @@ static int formatOneSpec(char **out, size_t *len, size_t *cap, const char *fmt,
       }
     }
     valuePrintTo(out, len, cap, arg);
+    *argUsed = true;
+    return consumed;
+  }
+
+  /* %b — boolean: nilai truthy dicetak true/false. */
+  if (spec == 'b') {
+    if (valueSpecRejected(arg, error)) return consumed;
+    printBufAppend(out, len, cap, valueTruthy(arg) ? "true" : "false");
     *argUsed = true;
     return consumed;
   }
