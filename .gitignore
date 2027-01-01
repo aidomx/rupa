@@ -34,3 +34,6 @@ todos
 # Experiment by rupa language
 experiment/*
 !.gitignore
+
+# App by rupa language (local only)
+apps
