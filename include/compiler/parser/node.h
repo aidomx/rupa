@@ -98,6 +98,8 @@ int createNot(struct Node *root, int operandId);
  */
 int createAssignment(struct Node *root, int left, int type, int right);
 int createAssignmentConst(struct Node *root, int left, int type, int right, bool isConst);
+int createAssignmentFull(struct Node *root, int left, int type, int right, bool isConst,
+                         bool isBorrow);
 int createConditionalAssignment(struct Node *root, int target, int value);
 int createThen(struct Node *root, int condition, int result);
 int createFallback(struct Node *root, int primary, int fallback);

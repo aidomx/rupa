@@ -257,6 +257,8 @@ typedef struct RtLayout {
   uint32_t addrErrNull, lenErrNull;
   uint32_t addrErrArray, lenErrArray;
   uint32_t addrConstErr, lenConstErr;
+  uint32_t addrConstRedeclErr, lenConstRedeclErr;
+  uint32_t addrAliasErr, lenAliasErr;
   uint32_t addrKeyStatus, lenKeyStatus;
   uint32_t addrKeyData, lenKeyData;
   uint32_t addrKeyError, lenKeyError;
@@ -313,6 +315,7 @@ typedef struct FrameMap {
   uint32_t maxCallArgs;
   uint32_t lockBase;
   uint32_t presBase;
+  uint32_t siteBase;
   bool isEntry;
 } FrameMap;
 
@@ -576,6 +579,7 @@ IRValue *fmValueByName(FrameMap *m, const char *name);
 uint32_t fmAdd(FrameMap *m, IRValue *v, bool isParam, bool *ok);
 uint32_t fmOff(FrameMap *m, IRValue *v);
 uint32_t fmLockOff(FrameMap *m, IRValue *v);
+uint32_t fmSiteOff(FrameMap *m, IRValue *v);
 void collectFrameValue(FrameMap *m, IRValue *v, bool *ok);
 void collectFrameFunc(FrameMap *m, IRFunction *fn, bool *ok);
 void collectConstsFunc(ConstList *cl, IRFunction *fn);
@@ -605,6 +609,10 @@ void emitCheckLock(Cg *cg, WBuf *b, FrameMap *fm, uint32_t baseLocal,
                           IRValue *target, CgErr *err, const char *fnName);
 void emitSetLock(WBuf *b, FrameMap *fm, uint32_t baseLocal,
                         IRValue *target);
+void emitCheckConstDecl(Cg *cg, WBuf *b, FrameMap *fm, uint32_t baseLocal,
+                        IRValue *target, int nodeSite);
+void emitSetSite(WBuf *b, FrameMap *fm, uint32_t baseLocal,
+                 IRValue *target, int nodeSite);
 void emitPresenceSet(WBuf *b, FrameMap *fm, uint32_t baseLocal,
                             const char *name, int present);
 void emitPresenceMark(WBuf *b, FrameMap *fm, uint32_t baseLocal,

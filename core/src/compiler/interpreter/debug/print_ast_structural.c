@@ -18,7 +18,8 @@ bool printStructuralAst(Node *node, int index, int level) {
   }
   case NODE_ASSIGN:
     printIndent(level);
-    printf("Assignment:%s\n", n->assign.isConst ? " (const)" : "");
+    printf("Assignment:%s%s\n", n->assign.isConst ? " (const)" : "",
+           n->assign.isBorrow ? " (borrow)" : "");
     printIndent(level + 1);
     printf("Target:\n");
     if (n->assign.target >= 0 && n->assign.target < node->length)

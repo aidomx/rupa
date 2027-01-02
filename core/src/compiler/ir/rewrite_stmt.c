@@ -261,9 +261,23 @@ static void buildDestructure(IRBuilder *b, Node *node, const AstNode *a, int id)
   }
 }
 
+static bool rhsIsIdentifierNode(Node *node, int id) {
+  if (!node || id < 0 || id >= node->length) return false;
+  NodeType t = node->ast[id].type;
+  return t == NODE_IDENTIFIER || t == NODE_LITERAL_ID;
+}
+
+static bool rhsMayAliasHandle(Node *node, int id) {
+  if (!node || id < 0 || id >= node->length) return false;
+  NodeType t = node->ast[id].type;
+  return t == NODE_IDENTIFIER || t == NODE_LITERAL_ID ||
+         t == NODE_MEMBER || t == NODE_SUBSCRIPT;
+}
+
 void buildAssign(IRBuilder *b, Node *node, const AstNode *a, int id) {
   (void)node;
   const char *name = nodeName(b->astRef, a->assign.target);
+  bool rhsAlias = rhsMayAliasHandle(b->astRef, a->assign.value);
 
   /* Write-through string slot (design/str_memory.txt): name = "rudi" /
    * name = dupl(...) pada handle string (new String()) — decision butuh env
@@ -277,7 +291,15 @@ void buildAssign(IRBuilder *b, Node *node, const AstNode *a, int id) {
       const char *declared = scopeTypeOf(b, tname);
       char probe[1];
       bool valueIsHandle = memoryNewTypeName(b->astRef, a->assign.value, probe, sizeof(probe));
-      if (declared && !strcmp(declared, "string") && !valueIsHandle) {
+      /* Borrow atau RHS yang bisa membawa handle ke string slot perlu
+       * runtime penuh: interpreter memutuskan tolak/alias. */
+      if (declared && !strcmp(declared, "string") &&
+          (a->assign.isBorrow || rhsAlias)) {
+        irEmit(b->block, irInterp(id, nullType()));
+        return;
+      }
+      if (!a->assign.isConst && !a->assign.isBorrow && declared &&
+          !strcmp(declared, "string") && !valueIsHandle) {
         /* Write-through string slot: tulis value ke slot handle yang
          * sudah ada (op native IR_STRSLOT_SET — registry v3 memutuskan). */
         IRValue *slotPtr = scopeFind(b, tname);
@@ -289,7 +311,31 @@ void buildAssign(IRBuilder *b, Node *node, const AstNode *a, int id) {
     }
   }
 
-  IRValue *value = buildNode(b, a->assign.value);
+  /* Borrow handle dari slot string (mis. borow ke target non-string)
+   * butuh nilai handle mentah, bukan read-through string. */
+  if (a->assign.isBorrow && rhsIsIdentifierNode(b->astRef, a->assign.value)) {
+    const char *srcName = nodeName(b->astRef, a->assign.value);
+    const char *srcType = srcName ? scopeTypeOf(b, srcName) : NULL;
+    if (srcType && !strcmp(srcType, "string")) {
+      if (name) {
+        if (!scopeFind(b, name)) newLocal(b, name);
+        if (!scopeTypeOf(b, name)) scopeSetType(b, name, "string");
+      }
+      irEmit(b->block, irInterp(id, nullType()));
+      return;
+    }
+  }
+
+  IRValue *value = NULL;
+  if (rhsIsIdentifierNode(b->astRef, a->assign.value)) {
+    const char *srcName = nodeName(b->astRef, a->assign.value);
+    const char *srcType = srcName ? scopeTypeOf(b, srcName) : NULL;
+    if (srcType && !strcmp(srcType, "string")) {
+      value = scopeFind(b, srcName);
+      if (!value) value = newLocal(b, srcName);
+    }
+  }
+  if (!value) value = buildNode(b, a->assign.value);
   if (!name || !value) return;
 
   /* Const binding: flag di store (irStoreAt) — executor mengunci slot
@@ -343,8 +389,10 @@ void buildAssign(IRBuilder *b, Node *node, const AstNode *a, int id) {
   }
 
   /* nodeId = statement assign (bukan node value) — lokasi ConstError
-   * menunjuk baris assignment, bukan ekspresi sisi kanan. */
-  irEmit(b->block, irStoreAt(slot, value, a->assign.isConst, id));
+   * menunjuk baris assignment, bukan ekspresi sisi kanan. rejectAlias
+   * menolak pinjam handle implisit (RHS selain call); `borrow` meloloskannya. */
+  irEmit(b->block, irStoreFull(slot, value, a->assign.isConst, a->assign.isBorrow,
+                               rhsAlias && !a->assign.isBorrow, id));
   /* `pub x = 10` (design namespace): binding publik — export surface. */
   if (a->assign.isPub && name) irEmit(b->block, irMarkPub(irGlobal(nullType(), name)));
 }
@@ -506,7 +554,8 @@ void buildAnnotation(IRBuilder *b, Node *node, const AstNode *a) {
     scopeSetType(b, name, typeName);
   }
 
-  irEmit(b->block, irStore(slot, value));
+  bool rhsAlias = rhsMayAliasHandle(b->astRef, a->annotation.value);
+  irEmit(b->block, irStoreFull(slot, value, false, false, rhsAlias, -1));
 }
 
 /* ==================== Print & return ==================== */

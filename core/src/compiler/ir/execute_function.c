@@ -142,13 +142,68 @@ RuntimeValue execFunction(IRMachine *m, IRFunction *fn, RuntimeValue *args, int 
           const char *name = (target && target->kind != IR_VALUE_TEMP) ? target->data.name : NULL;
           const char *canon = (target && target->kind != IR_VALUE_TEMP) ? target->canon : NULL;
           RuntimeValue value = machineGetFast(&frame, i->data.store.value);
-          bool writeOk;
+          if (!i->data.store.isConst && !i->data.store.isBorrow &&
+              target && target->kind != IR_VALUE_TEMP && name &&
+              value.type != VALUE_PTR) {
+            RuntimeValue old;
+            bool haveOld = canon ? semGetCanon(frame.env, canon, target->nameHash, &old)
+                                 : semGet(frame.env, name, &old);
+            if (haveOld && old.type == VALUE_PTR && old.as.ptr) {
+              if (frame.error) {
+                static char message[256];
+                snprintf(message, sizeof(message),
+                         "cannot overwrite memory handle '%s' with a non-handle value",
+                         name);
+                int line = 0, row = 0;
+                if (i->data.store.nodeId >= 0 && i->data.store.nodeId < m->astRef->length) {
+                  line = m->astRef->ast[i->data.store.nodeId].line;
+                  row = m->astRef->ast[i->data.store.nodeId].row;
+                }
+                addError(frame.error, (ErrorInfo){.code = "MemoryError",
+                                                  .message = message,
+                                                  .line = line,
+                                                  .row = row,
+                                                  .type = ERR_MEMORY});
+              }
+              if (frameTryRecover(&frame, &next)) break;
+              machineHalt(&frame);
+              machineFree(&frame);
+              return valueNull();
+            }
+          }
+          if (!i->data.store.isConst && !i->data.store.isBorrow &&
+              i->data.store.rejectAlias && value.type == VALUE_PTR) {
+            if (frame.error) {
+              static char message[256];
+              snprintf(message, sizeof(message),
+                       "cannot borrow memory handle into '%s'; use 'borrow'",
+                       name ? name : "?");
+              int line = 0, row = 0;
+              if (i->data.store.nodeId >= 0 && i->data.store.nodeId < m->astRef->length) {
+                line = m->astRef->ast[i->data.store.nodeId].line;
+                row = m->astRef->ast[i->data.store.nodeId].row;
+              }
+              addError(frame.error, (ErrorInfo){.code = "MemoryError",
+                                                .message = message,
+                                                .line = line,
+                                                .row = row,
+                                                .type = ERR_MEMORY});
+            }
+            if (frameTryRecover(&frame, &next)) break;
+            machineHalt(&frame);
+            machineFree(&frame);
+            return valueNull();
+          }
+          bool writeOk = true;
+          SemConstStatus constStatus = SEM_CONST_OK;
           if (i->data.store.isConst) {
             if (canon)
-              semSetConstCanon(frame.env, canon, target->nameHash, value);
+              constStatus = semSetConstAtCanon(frame.env, canon, target->nameHash,
+                                               value, i->data.store.nodeId);
             else
-              semSetConst(frame.env, name, value);
-            writeOk = true;
+              constStatus = semSetConstAt(frame.env, name, value,
+                                          i->data.store.nodeId);
+            writeOk = constStatus == SEM_CONST_OK;
           } else {
             /* Cek const + tulis dalam satu lookup (cache binding frame);
              * jalur lambat tetap semIsConst penuh. */
@@ -157,7 +212,10 @@ RuntimeValue execFunction(IRMachine *m, IRFunction *fn, RuntimeValue *args, int 
           if (!writeOk) {
             if (frame.error) {
               static char message[256];
-              snprintf(message, sizeof(message), "cannot reassign const variable '%s'",
+              snprintf(message, sizeof(message),
+                       constStatus == SEM_CONST_REDECLARED
+                           ? "cannot redeclare const variable '%s'"
+                           : "cannot reassign const variable '%s'",
                        name ? name : "?");
               int line = 0, row = 0;
               if (i->data.store.nodeId >= 0 && i->data.store.nodeId < m->astRef->length) {

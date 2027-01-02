@@ -235,6 +235,70 @@ void emitSetLock(WBuf *b, FrameMap *fm, uint32_t baseLocal,
   opStoreI32(b, 0);
 }
 
+/* Cek deklarasi const: binding hidup dari deklarasi lain (mutable atau
+ * const beda site) ditolak; re-init site yang sama (loop) sah. */
+void emitCheckConstDecl(Cg *cg, WBuf *b, FrameMap *fm, uint32_t baseLocal,
+                        IRValue *target, int nodeSite) {
+  if (!target || target->kind == IR_VALUE_TEMP ||
+      target->kind == IR_VALUE_CONSTANT || target->kind == IR_VALUE_FUNCTION)
+    return;
+  uint32_t lo = fmLockOff(fm, target);
+  if (lo == UINT32_MAX) return;
+  /* if (locked) { if (site != nodeSite) die redeclare } */
+  opLocalGet(b, baseLocal);
+  if (lo) { opI32Const(b, (int32_t)lo); opI32Add(b); }
+  opLoadI32(b, 0);
+  opIf(b, 0x40);
+  uint32_t so = fmSiteOff(fm, target);
+  if (so != UINT32_MAX) {
+    opLocalGet(b, baseLocal);
+    if (so) { opI32Const(b, (int32_t)so); opI32Add(b); }
+    opLoadI32(b, 0);
+    opI32Const(b, nodeSite);
+    opI32Ne(b);
+    opIf(b, 0x40);
+    opI32Const(b, (int32_t)cg->rt.addrConstRedeclErr);
+    opI32Const(b, (int32_t)cg->rt.lenConstRedeclErr);
+    opCall(b, H_DIE);
+    opEnd(b);
+  }
+  opEnd(b);
+  /* if (!locked && present) die redeclare */
+  if (target->data.name) {
+    int pi = fmPresIdx(fm, target->data.name);
+    if (pi >= 0) {
+      opLocalGet(b, baseLocal);
+      if (lo) { opI32Const(b, (int32_t)lo); opI32Add(b); }
+      opLoadI32(b, 0);
+      opI32Eqz(b);
+      opIf(b, 0x40);
+      uint32_t po = fm->presBase + (uint32_t)pi * 4;
+      opLocalGet(b, baseLocal);
+      if (po) { opI32Const(b, (int32_t)po); opI32Add(b); }
+      opLoadI32(b, 0);
+      opIf(b, 0x40);
+      opI32Const(b, (int32_t)cg->rt.addrConstRedeclErr);
+      opI32Const(b, (int32_t)cg->rt.lenConstRedeclErr);
+      opCall(b, H_DIE);
+      opEnd(b);
+      opEnd(b);
+    }
+  }
+}
+
+void emitSetSite(WBuf *b, FrameMap *fm, uint32_t baseLocal,
+                 IRValue *target, int nodeSite) {
+  if (!target || target->kind == IR_VALUE_TEMP ||
+      target->kind == IR_VALUE_CONSTANT || target->kind == IR_VALUE_FUNCTION)
+    return;
+  uint32_t so = fmSiteOff(fm, target);
+  if (so == UINT32_MAX) return;
+  opLocalGet(b, baseLocal);
+  if (so) { opI32Const(b, (int32_t)so); opI32Add(b); }
+  opI32Const(b, nodeSite);
+  opStoreI32(b, 0);
+}
+
 /* Tandai status present binding bernama (dipakai store/result & unbind). */
 void emitPresenceSet(WBuf *b, FrameMap *fm, uint32_t baseLocal,
                             const char *name, int present) {
@@ -275,8 +339,9 @@ uint32_t frameSizeOf(FrameMap *fm) {
   uint32_t cells = (uint32_t)(fm->count * 16);
   uint32_t locks = (uint32_t)(fm->count * 4);
   uint32_t pres = (uint32_t)(fm->presCount * 4);
+  uint32_t sites = (uint32_t)(fm->count * 4);
   uint32_t scratch = fm->maxCallArgs * 4;
-  uint32_t scratchOff = (cells + locks + pres + 7u) & ~7u;
+  uint32_t scratchOff = (cells + locks + pres + sites + 7u) & ~7u;
   uint32_t total = scratchOff + scratch + 8; /* +8 cadangan alignment */
   return (total + 15u) & ~15u;
 }
@@ -917,10 +982,12 @@ void emitFunction(Cg *cg, IRFunction *fn, uint32_t fnIdx, bool isEntry,
   uint32_t ownEnvCount = (uint32_t)ownCaps.count;
   fm.lockBase = (uint32_t)(fm.count * 16);
   fm.presBase = fm.lockBase + (uint32_t)(fm.count * 4);
+  fm.siteBase = fm.presBase + (uint32_t)(fm.presCount * 4);
   uint32_t lockBase = fm.lockBase;
   uint32_t presBase = fm.presBase;
+  uint32_t siteBase = fm.siteBase;
   uint32_t scratchOff =
-      (presBase + (uint32_t)(fm.presCount * 4) + 7u) & ~7u;
+      (siteBase + (uint32_t)(fm.count * 4) + 7u) & ~7u;
   uint32_t frameSize = frameSizeOf(&fm);
 
   WBuf b;
@@ -968,6 +1035,11 @@ void emitFunction(Cg *cg, IRFunction *fn, uint32_t fnIdx, bool isEntry,
     opLocalGet(&b, baseLocal);
     if (lo) { opI32Const(&b, (int32_t)lo); opI32Add(&b); }
     opI32Const(&b, 0);
+    opStoreI32(&b, 0);
+    uint32_t so = siteBase + (uint32_t)(v * 4);
+    opLocalGet(&b, baseLocal);
+    if (so) { opI32Const(&b, (int32_t)so); opI32Add(&b); }
+    opI32Const(&b, -1);
     opStoreI32(&b, 0);
   }
   for (size_t p = 0; p < fm.presCount; p++) {
@@ -1029,12 +1101,30 @@ void emitFunction(Cg *cg, IRFunction *fn, uint32_t fnIdx, bool isEntry,
       case IR_STORE: {
         IRValue *t = i->data.store.target;
         if (t && t->kind == IR_VALUE_FUNCTION) break;
-        if (!i->data.store.isConst)
+        if (!i->data.store.isBorrow && i->data.store.rejectAlias) {
+          emitValPtr(cg, &b, &fm, baseLocal, i->data.store.value, err, fnName);
+          opLoadI32(&b, 0);
+          opI32Const(&b, TAG_PTR);
+          opI32Eq(&b);
+          opIf(&b, 0x40);
+          opI32Const(&b, (int32_t)cg->rt.addrAliasErr);
+          opI32Const(&b, (int32_t)cg->rt.lenAliasErr);
+          opCall(&b, H_DIE);
+          opUnreachable(&b);
+          opEnd(&b);
+        }
+        if (i->data.store.isConst)
+          emitCheckConstDecl(cg, &b, &fm, baseLocal, t,
+                             i->data.store.nodeId);
+        else
           emitCheckLock(cg, &b, &fm, baseLocal, t, err, fnName);
         emitCopyCell(&b, cg, &fm, baseLocal, t, i->data.store.value, err,
                      fnName);
         emitPresenceMark(&b, &fm, baseLocal, t);
-        if (i->data.store.isConst) emitSetLock(&b, &fm, baseLocal, t);
+        if (i->data.store.isConst) {
+          emitSetLock(&b, &fm, baseLocal, t);
+          emitSetSite(&b, &fm, baseLocal, t, i->data.store.nodeId);
+        }
         break;
       }
       case IR_ADD:
@@ -1612,6 +1702,13 @@ void emitFunction(Cg *cg, IRFunction *fn, uint32_t fnIdx, bool isEntry,
           opLocalGet(&b, baseLocal);
           if (lockOff) { opI32Const(&b, (int32_t)lockOff); opI32Add(&b); }
           opI32Const(&b, 0);
+          opStoreI32(&b, 0);
+        }
+        uint32_t siteOff = fmSiteOff(&fm, ut);
+        if (siteOff != UINT32_MAX) {
+          opLocalGet(&b, baseLocal);
+          if (siteOff) { opI32Const(&b, (int32_t)siteOff); opI32Add(&b); }
+          opI32Const(&b, -1);
           opStoreI32(&b, 0);
         }
         if (ut->data.name)

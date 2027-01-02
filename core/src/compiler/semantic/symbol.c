@@ -216,6 +216,7 @@ bool semDeclare(RuntimeEnv *env, const char *name, const char *type) {
   b->name = (char *)semIntern(name);
   b->type = type ? gcstrdup(type) : NULL;
   b->value = valueNull();
+  b->constSite = -1;
   b->next = env->bindings;
   env->bindings = b;
   envHashInsert(env, b);
@@ -253,22 +254,32 @@ bool semIsImport(const RuntimeEnv *env, const char *name) {
   return b ? b->isImport : false;
 }
 
-bool semSetConst(RuntimeEnv *env, const char *name, RuntimeValue value) {
-  if (!env || !name) return false;
+SemConstStatus semSetConstAt(RuntimeEnv *env, const char *name,
+                             RuntimeValue value, int site) {
+  if (!env || !name) return SEM_CONST_FAILED;
 
   RuntimeBinding *b = semFindLocal(env, name);
+  bool created = false;
   if (!b) {
-    if (!semDeclare(env, name, NULL)) return false;
+    if (!semDeclare(env, name, NULL)) return SEM_CONST_FAILED;
     b = semFindLocal(env, name);
+    created = true;
   }
-  if (!b) return false;
-  /* Deklarasi const selalu menulis + mengunci ulang: re-init sah di
-   * setiap iterasi loop / call fungsi (slot lama di-reset). Tulis
-   * menghidupkan binding dead (sejajar semSet/semSetCanon). */
+  if (!b) return SEM_CONST_FAILED;
+  /* Re-init sah hanya dari site deklarasi yang sama (loop/function
+   * call) atau binding yang sudah dead. Binding mutable hidup atau
+   * const dari site lain = redeclaration. */
+  if (!created && !b->dead && (b->isConst ? b->constSite != site : true))
+    return SEM_CONST_REDECLARED;
   b->isConst = true;
+  b->constSite = site;
   b->value = value;
   b->dead = false;
-  return true;
+  return SEM_CONST_OK;
+}
+
+bool semSetConst(RuntimeEnv *env, const char *name, RuntimeValue value) {
+  return semSetConstAt(env, name, value, -1) == SEM_CONST_OK;
 }
 
 bool semIsConst(RuntimeEnv *env, const char *name) {
@@ -319,17 +330,28 @@ bool semIsConstCanon(RuntimeEnv *env, const char *canon, unsigned long canonHash
   return b ? b->isConst : false;
 }
 
+SemConstStatus semSetConstAtCanon(RuntimeEnv *env, const char *canon,
+                                  unsigned long canonHash, RuntimeValue value,
+                                  int site) {
+  if (!env || !canon) return SEM_CONST_FAILED;
+  RuntimeBinding *b = semFindLocalCanon(env, canon, canonHash);
+  bool created = false;
+  if (!b) {
+    if (!semDeclare(env, canon, NULL)) return SEM_CONST_FAILED;
+    b = semFindLocalCanon(env, canon, canonHash);
+    created = true;
+  }
+  if (!b) return SEM_CONST_FAILED;
+  if (!created && !b->dead && (b->isConst ? b->constSite != site : true))
+    return SEM_CONST_REDECLARED;
+  b->isConst = true;
+  b->constSite = site;
+  b->value = value;
+  b->dead = false;
+  return SEM_CONST_OK;
+}
+
 bool semSetConstCanon(RuntimeEnv *env, const char *canon, unsigned long canonHash,
                       RuntimeValue value) {
-  if (!env || !canon) return false;
-  RuntimeBinding *b = semFindLocalCanon(env, canon, canonHash);
-  if (!b) {
-    if (!semDeclare(env, canon, NULL)) return false;
-    b = semFindLocalCanon(env, canon, canonHash);
-  }
-  if (!b) return false;
-  /* Sejajar semSetConst: deklarasi const selalu menulis + mengunci. */
-  b->isConst = true;
-  b->value = value;
-  return true;
+  return semSetConstAtCanon(env, canon, canonHash, value, -1) == SEM_CONST_OK;
 }

@@ -28,6 +28,15 @@ x = 1; y = 2
 x = 1, y = 2
 ```
 
+Alias handle memori — `borrow`:
+
+```rupa
+s1 = mc(64)
+borrow s2 = s1      // alias eksplisit; s2 = s1 ditolak
+```
+
+Lihat [Memory](memory/index.md) untuk aturan handle.
+
 Publikasi binding — `pub` (sejak 2026-09-28):
 
 ```rupa

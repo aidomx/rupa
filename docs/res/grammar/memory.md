@@ -188,6 +188,7 @@ Program:
 
 | Bentuk | Node | Keterangan |
 |--------|------|------------|
+| `borrow x = y` | Assignment (`isBorrow`) | Alias handle eksplisit; `x = y` tanpa borrow ditolak untuk handle |
 | `new T(...)` | Call (callee `new`) | Arg 1 = nama tipe, tidak dievaluasi |
 | `del(...)` | Call (callee `del`) | Handle / variadic / `ArrayLiteral` |
 | `mc(n)` / `mcc(c, s)` / `remc(p, n)` | Call | Fungsi native biasa, argumen dievaluasi |

@@ -3,25 +3,23 @@
 int grammarParseAssignment(Request *r, int a, int b, int *pos) {
   Token *t = r->tokens;
 
-  /* `const x: number = 1` / `const x = 1`: keyword const di-posisi a,
-   * declaration sesungguhnya mulai a+1. Flag lexer isConst memberitahu
-   * kata `const` sudah diproses — tapi karena posisi statement tetap a,
-   * deteksi di sini berbasis token KEYWORD("const"). */
+  /* Prefix deklarasi: `const`, `borrow`, `pub` (boleh berurutan).
+   * `const x = 1` mengunci binding; `borrow x = y` membolehkan alias
+   * handle; `pub x = 10` export surface module. */
   bool isConst = false;
-  if (t->data[a].type == KEYWORD && t->data[a].value &&
-      !strcmp(t->data[a].value, "const")) {
-    isConst = true;
-    a++;
-    while (a < b && grammarIsWhitespace(t, a))
-      a++;
-  }
-
-  /* `pub x = 10` (design namespace): binding publik — ikut export
-   * surface module. Boleh dikombinasikan dengan const. */
+  bool isBorrow = false;
   bool isPub = false;
-  if (t->data[a].type == KEYWORD && t->data[a].value &&
-      !strcmp(t->data[a].value, "pub")) {
-    isPub = true;
+  for (;;) {
+    if (t->data[a].type != KEYWORD || !t->data[a].value) break;
+    if (!strcmp(t->data[a].value, "const")) {
+      isConst = true;
+    } else if (!strcmp(t->data[a].value, "borrow")) {
+      isBorrow = true;
+    } else if (!strcmp(t->data[a].value, "pub")) {
+      isPub = true;
+    } else {
+      break;
+    }
     a++;
     while (a < b && grammarIsWhitespace(t, a))
       a++;
@@ -171,8 +169,7 @@ int grammarParseAssignment(Request *r, int a, int b, int *pos) {
     if (t->data[a].type == IDENTIFIER && t->data[a].safetyType)
       type = createTypeNode(r->node, t->data[a].safetyType);
     if (l >= 0) {
-      int id = isConst ? createAssignmentConst(r->node, l, type, rr, true)
-                       : createAssignment(r->node, l, type, rr);
+      int id = createAssignmentFull(r->node, l, type, rr, isConst, isBorrow);
       if (id >= 0 && isPub)
         r->node->ast[id].assign.isPub = true;
       return id;

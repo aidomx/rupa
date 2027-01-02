@@ -1,0 +1,67 @@
+// Kontrak handle memori: assignment handle mentah tidak boleh meminjam
+// implisit. Alias wajib lewat `borrow`; `new String()` ikut aturan ini.
+
+// MC / new T: alias implisit ditolak, `borrow` membolehkan alias.
+a = new Number(2)
+caught = ""
+try {
+  b = a
+} catch(e) {
+  caught = type(e)
+}
+assertEq(caught != "", true)
+borrow b = a
+a[0] = 7
+assertEq(b[0], 7)
+
+caught = ""
+try {
+  del(a)
+  b[0]
+} catch(e) {
+  caught = type(e)
+}
+assertEq(caught != "", true)
+assertEq(caught != "null", true)
+
+buf = mc(16)
+caught = ""
+try {
+  buf2 = buf
+} catch(e) {
+  caught = type(e)
+}
+assertEq(caught != "", true)
+borrow buf2 = buf
+buf[0] = 9
+assertEq(buf2[0], 9)
+
+// Rebind handle mentah ke nilai non-handle ditolak; handle tetap utuh.
+caught = ""
+try {
+  buf = "x"
+} catch(e) {
+  caught = type(e)
+}
+assertEq(caught != "", true)
+assertType(buf, "ptr")
+
+// Handle string: assignment dari variabel handle string ditolak;
+// `borrow` mengikat slot yang sama (baca/tulis terlihat lewat alias).
+s1 = new String(64)
+s1 = "hello"
+caught = ""
+try {
+  s2 = s1
+} catch(e) {
+  caught = type(e)
+}
+assertEq(caught != "", true)
+borrow s2 = s1
+assertEq(s2, "hello")
+s1 = "prit"
+assertEq(s2, "prit")
+s2 = "Hello world"
+assertEq(s1, "Hello world")
+
+println("string_handle_alias: all assertions passed")

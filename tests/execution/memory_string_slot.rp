@@ -20,18 +20,18 @@ assertType(name, "string")
 assertEq("X" + name, "Xrudi")
 assertEq(sizeof(name), 8)
 
-// Write-through: ptr hasil dupl ditulis ke slot
-p = dupl("kartika")
-name = p
+// Write-through: hasil dupl baru (call) ditulis ke slot
+name = dupl("kartika")
 assertEq(name, "kartika")
 
 // compare membaca slot
 assertEq(compare(name, "kartika"), 0)
 
-// Reassignment handle string (new String()) string (handle swap)
+// Reassignment handle string (new String()) dari slot lain: salinan
+// nilai lewat dupl (borrow hanya untuk alias eksplisit).
 other: string = new String()
 other = "kita"
-name = other
+name = dupl(other)
 assertEq(name, "kita")
 
 // Tulis ulang slot dari handle yang sama

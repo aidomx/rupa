@@ -136,6 +136,7 @@ static void optimizeFunction(IRFunction *fn) {
     while (i) {
       IRInstruction *next = i->next;
       if (next && next->op == IR_STORE && !next->data.store.isConst &&
+          !next->data.store.isBorrow && !next->data.store.rejectAlias &&
           fusableBinary(i->op) && i->result &&
           i->result->kind == IR_VALUE_TEMP &&
           next->data.store.value == i->result &&

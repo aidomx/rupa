@@ -22,6 +22,7 @@ struct AstAssignment {
   int type; // -1 jika tidak ada explicit type annotation
   int value;
   bool isConst; /* `const x: number = 1` — binding immutable (ConstError saat reassign) */
+  bool isBorrow; /* `borrow x = y` — binding alias handle tanpa penolakan alias */
   bool isPub; /* `pub x = 10` — binding publik (design namespace: export
                  surface dari member pub saja) */
 };

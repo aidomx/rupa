@@ -61,6 +61,12 @@ void rtInit(RtLayout *rt) {
       rtAppendString(rt, "TypeError: expected array\n", &rt->lenErrArray);
   rt->addrConstErr = rtAppendString(
       rt, "ConstError: cannot reassign const variable\n", &rt->lenConstErr);
+  rt->addrConstRedeclErr = rtAppendString(
+      rt, "ConstError: cannot redeclare const variable\n",
+      &rt->lenConstRedeclErr);
+  rt->addrAliasErr = rtAppendString(
+      rt, "MemoryError: cannot borrow memory handle implicitly; use 'borrow'\n",
+      &rt->lenAliasErr);
   rt->addrErrCount = rtAppendString(
       rt, "TypeError: count must be a positive number\n", &rt->lenErrCount);
   rt->addrErrBounds = rtAppendString(

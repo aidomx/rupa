@@ -22,8 +22,10 @@ inisialisasi — konstanta, nilai yang dihitung sekali, atau invariant.
 - Deklarasi `const x = v` menulis **dan mengunci** slot `x`.
 - Assignment biasa (`x = ...`) ke slot terkunci ditolak saat eksekusi
   mencapai store tersebut — statement sebelum tetap berjalan normal.
-- Deklarasi const di dalam loop / fungsi **re-init sah** di setiap
-  iterasi atau call (slot lama di-reset, lalu dikunci ulang).
+- Deklarasi `const` baru untuk nama yang sudah punya binding hidup
+  (mutable atau const dari deklarasi lain) ditolak sebagai redeclaration.
+- Deklarasi const yang sama di dalam loop / fungsi **re-init sah** di
+  setiap iterasi atau call (site deklarasi sama, lalu dikunci ulang).
 
 ```rupa
 const x: number = 1
@@ -35,5 +37,5 @@ x = 10     # ConstError: cannot reassign const variable 'x'
 
 | Error       | Kondisi                                            |
 | ----------- | -------------------------------------------------- |
-| `ConstError` | Assignment biasa ke binding yang sudah const-locked |
+| `ConstError` | Assignment biasa ke binding const, atau redeclaration const |
 | `TypeError`  | Anotasi tipe setelah `const` tidak cocok dengan nilai |

@@ -133,6 +133,12 @@ uint32_t fmLockOff(FrameMap *m, IRValue *v) {
   return UINT32_MAX;
 }
 
+uint32_t fmSiteOff(FrameMap *m, IRValue *v) {
+  for (size_t i = 0; i < m->count; i++)
+    if (m->vars[i].v == v) return m->siteBase + (uint32_t)(i * 4);
+  return UINT32_MAX;
+}
+
 void collectFrameValue(FrameMap *m, IRValue *v, bool *ok) {
   if (!v) return;
   if (v->kind == IR_VALUE_CONSTANT || v->kind == IR_VALUE_FUNCTION ||

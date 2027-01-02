@@ -16,6 +16,7 @@ const char *keywordList[] = {
     "pub",       // pub — deklarasi publik (design fn: default private) db { export ... }
     "enum",     // enum TokenType { ... }
     "const",    // const x: number = 1 — binding immutable
+    "borrow",   // borrow x = y — binding alias handle
     "return",   // return
     "break",    // keluar dari loop
     "continue", // lanjut iterasi loop
@@ -47,6 +48,7 @@ KeywordType keywordType[] = {
     KEYWORD_PUB,       // pub
     KEYWORD_ENUM,      // enum
     KEYWORD_CONST,     // const
+    KEYWORD_BORROW,    // borrow
     KEYWORD_RETURN,    // return
     KEYWORD_BREAK,     // break
     KEYWORD_CONTINUE,  // continue

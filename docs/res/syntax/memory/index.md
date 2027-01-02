@@ -28,6 +28,48 @@ tetap bisa diindeks `x[i]`.
 berikutnya = MemoryError. `del(x)` melepas handle; view ke dalam struct
 tidak boleh di-`remc`/`del` — lepas owner-nya.
 
+## Handle, alias, dan `borrow`
+
+Keluarga handle `new T(...)`, `mc`, `mcc`, `remc`, `dupl`, dan
+`new String()` tidak boleh dipinjam implisit lewat assignment:
+
+```rupa
+s1 = mc(64)
+s2 = s1             # MemoryError: butuh 'borrow'
+borrow s2 = s1      # sah: alias eksplisit ke blok yang sama
+```
+
+- `s2 = s1` untuk handle mentah ditolak dengan `MemoryError`.
+- `borrow s2 = s1` mengikat alias ke handle yang sama; perubahan lewat
+  satu nama terlihat lewat nama lain.
+- `new String()` ikut aturan ini: `s2 = s1` ditolak, `borrow s2 = s1`
+  membagi slot string yang sama.
+- Alokasi baru tetap boleh langsung: `s2 = mc(64)`, `s2 = new Number(2)`,
+  `s2 = dupl("teks")`.
+- Salinan independen untuk string: `dupl(s1)`; untuk blok mentah: alokasi
+  baru (`new T` / `mc`) lalu salin.
+
+## Handle, alias, dan `borrow`
+
+Keluarga handle `new T(...)`, `mc`, `mcc`, `remc`, `dupl`, dan
+`new String()` tidak boleh dipinjam implisit lewat assignment:
+
+```rupa
+s1 = mc(64)
+s2 = s1             # MemoryError: butuh 'borrow'
+borrow s2 = s1      # sah: alias eksplisit ke blok yang sama
+```
+
+- `s2 = s1` untuk handle mentah ditolak dengan `MemoryError`.
+- `borrow s2 = s1` mengikat alias ke handle yang sama; perubahan lewat
+  satu nama terlihat lewat nama lain.
+- `new String()` ikut aturan ini: `s2 = s1` ditolak, `borrow s2 = s1`
+  membagi slot string yang sama.
+- Alokasi baru tetap boleh langsung: `s2 = mc(64)`, `s2 = new Number(2)`,
+  `s2 = dupl("teks")`.
+- Salinan independen untuk string: `dupl(s1)`; untuk blok mentah: alokasi
+  baru (`new T` / `mc`) lalu salin.
+
 ## Apa hasilnya?
 
 ```rupa

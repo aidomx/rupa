@@ -3,6 +3,7 @@
 void fmtAssign(Formatter *f, Node *node, int id) {
   AstNode *n = &node->ast[id];
   if (n->assign.isConst) fmtStr(f, "const ");
+  if (n->assign.isBorrow) fmtStr(f, "borrow ");
   fmtNode(f, node, n->assign.target);
   if (n->assign.type >= 0) {
     fmtStr(f, ": ");

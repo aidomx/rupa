@@ -32,6 +32,8 @@ static const char *keyword_name(KeywordType type) {
     return "enum";
   case KEYWORD_CONST:
     return "const";
+  case KEYWORD_BORROW:
+    return "borrow";
   case KEYWORD_RETURN:
     return "return";
   case KEYWORD_BREAK:
@@ -116,6 +118,10 @@ int processKeyword(State *state, KeywordType type, int start, int next, int end,
     /* const x: number = 1 — token KEYWORD cukup; grammar yang
      * menyusun NODE_ASSIGN dengan isConst. */
     state->input->flags->isConst = true;
+    break;
+  case KEYWORD_BORROW:
+    /* borrow x = y — token KEYWORD cukup; grammar yang menyusun
+     * NODE_ASSIGN dengan isBorrow. */
     break;
   case KEYWORD_VOID:
     /* void muncul sebagai return-type annotation: `foo(): void { }`.

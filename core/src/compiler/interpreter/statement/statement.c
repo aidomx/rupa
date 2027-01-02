@@ -32,6 +32,52 @@ static const char *typeOf(Node *n, int id) {
 }
 
 /* Nama marker (`@onclick:abc` disimpan sebagai satu literal id). */
+static const char *valueName(Node *n, int id) {
+  if (!n || id < 0 || id >= n->length) return NULL;
+  AstNode *a = &n->ast[id];
+  if (a->type == NODE_IDENTIFIER) return a->identifier.name;
+  if (a->type == NODE_LITERAL_ID) return a->string.value;
+  return NULL;
+}
+
+static bool nodeIsCallExpr(Node *n, int id) {
+  return n && id >= 0 && id < n->length && n->ast[id].type == NODE_CALL;
+}
+
+static bool nodeIsIdentifierExpr(Node *n, int id) {
+  if (!n || id < 0 || id >= n->length) return false;
+  NodeType t = n->ast[id].type;
+  return t == NODE_IDENTIFIER || t == NODE_LITERAL_ID;
+}
+
+static bool rejectImplicitBorrow(Node *n, int stmtId, const char *target, Error *x) {
+  static char message[256];
+  snprintf(message, sizeof(message),
+           "cannot borrow memory handle into '%s'; use 'borrow'",
+           target ? target : "?");
+  if (x)
+    addError(x, (ErrorInfo){.code = "MemoryError",
+                            .message = message,
+                            .line = (stmtId >= 0 && stmtId < n->length) ? n->ast[stmtId].line : 0,
+                            .row = (stmtId >= 0 && stmtId < n->length) ? n->ast[stmtId].row : 0,
+                            .type = ERR_MEMORY});
+  return false;
+}
+
+static bool rejectHandleOverwrite(Node *n, int stmtId, const char *target, Error *x) {
+  static char message[256];
+  snprintf(message, sizeof(message),
+           "cannot overwrite memory handle '%s' with a non-handle value",
+           target ? target : "?");
+  if (x)
+    addError(x, (ErrorInfo){.code = "MemoryError",
+                            .message = message,
+                            .line = (stmtId >= 0 && stmtId < n->length) ? n->ast[stmtId].line : 0,
+                            .row = (stmtId >= 0 && stmtId < n->length) ? n->ast[stmtId].row : 0,
+                            .type = ERR_MEMORY});
+  return false;
+}
+
 static const char *markerName(Node *n, int id) {
   if (!n || id < 0 || id >= n->length) return NULL;
   AstNode *a = &n->ast[id];
@@ -156,13 +202,39 @@ InterpreterResult interpretStatement(Node *n, int id, RuntimeEnv *e, Error *x) {
                                 .type = ERR_TYPE_MISMATCH});
       return resultFlow(FLOW_ERROR, valueNull());
     }
-    InterpreterResult r = interpretNode(n, a->assign.value, e, x);
-    if (r.flow != FLOW_NORMAL) return r;
+    bool rhsIdent = nodeIsIdentifierExpr(n, a->assign.value);
+    RuntimeValue rawSource = valueNull();
+    bool haveRawSource = false;
+    if (rhsIdent) {
+      const char *srcName = valueName(n, a->assign.value);
+      if (srcName) haveRawSource = semGet(e, srcName, &rawSource);
+    }
+    InterpreterResult r;
+    if (a->assign.isBorrow && haveRawSource) {
+      /* Borrow mengambil handle mentah (bukan read-through string slot). */
+      r = resultNormal(rawSource);
+    } else {
+      r = interpretNode(n, a->assign.value, e, x);
+      if (r.flow != FLOW_NORMAL) return r;
+    }
+    if (!a->assign.isBorrow) {
+      /* Handle mentah tidak boleh dipinjam implisit lewat assignment.
+       * RHS identifier dicek dari nilai binding mentah agar string slot
+       * (new String) juga ikut aturan borrow. */
+      if ((haveRawSource && rawSource.type == VALUE_PTR) ||
+          (r.value.type == VALUE_PTR && !nodeIsCallExpr(n, a->assign.value))) {
+        rejectImplicitBorrow(n, id, k, x);
+        return resultFlow(FLOW_ERROR, valueNull());
+      }
+    }
+    RuntimeValue oldBinding = valueNull();
+    bool hasOldBinding = k && semGet(e, k, &oldBinding);
     /* Kontrak type dicatat SEBELUM validasi nilai: deklarasi bertipe
      * yang gagal tetap mengikat nama + type, sehingga assignment
      * berikutnya (`ws = 1` setelah `ws: FILE = ...` gagal) divalidasi
      * dan ditolak, bukan jadi deklarasi implisit baru tanpa type. */
-    if (k && a->assign.type >= 0) semDeclare(e, k, typeOf(n, a->assign.type));
+    if (k && a->assign.type >= 0 && !a->assign.isConst)
+      semDeclare(e, k, typeOf(n, a->assign.type));
     if (a->assign.type >= 0) {
       analyzerSetErrorLocation(n, a->assign.type);
       /* Handle VALUE_PTR: view type check via registry v3 — scalar
@@ -198,10 +270,14 @@ InterpreterResult interpretStatement(Node *n, int id, RuntimeEnv *e, Error *x) {
                              memoryNewTypeName(n, a->assign.value, newType,
                                                sizeof(newType));
       (void)newType;
-      if (!declaredType && valueIsNewAlloc) {
-        semDeclare(e, k, newType);
+      /* Deklarasi const tidak boleh pre-declare binding mutable: semSetConstAt
+       * yang membuat/memeriksa binding, lalu tipe dipasang setelah write. */
+      if (!a->assign.isConst) {
+        if (!declaredType && valueIsNewAlloc) {
+          semDeclare(e, k, newType);
+        }
+        if (declaredType) semDeclare(e, k, declaredType);
       }
-      if (declaredType) semDeclare(e, k, declaredType);
 
       /* Write-through string slot (design/str_memory.txt): name = "rudi"
        * / name = dupl(...) menulis ke slot handle string —
@@ -211,11 +287,22 @@ InterpreterResult interpretStatement(Node *n, int id, RuntimeEnv *e, Error *x) {
         bool slotCandidate =
             r.value.type != VALUE_PTR ||
             (r.value.as.ptr && !gcregtype(r.value.as.ptr));
-        RuntimeValue old;
-        if (slotCandidate && semGet(e, k, &old) && old.type == VALUE_PTR && old.as.ptr) {
-          if (memoryStringSlotWrite(k, old.as.ptr, r.value, x))
-            return resultNormal(old);
+        if (!a->assign.isConst && !a->assign.isBorrow && slotCandidate &&
+            hasOldBinding && oldBinding.type == VALUE_PTR && oldBinding.as.ptr) {
+          if (memoryStringSlotWrite(k, oldBinding.as.ptr, r.value, x))
+            return resultNormal(oldBinding);
         }
+      }
+
+      /* Handle target tidak boleh hilang diam-diam karena ditimpa nilai
+       * non-handle (mis. s1 = mc(64); s1 = "Alice"). Write-through ke
+       * slot string sudah ditangani di atas dan tetap mempertahankan
+       * handle. */
+      if (!a->assign.isConst && !a->assign.isBorrow &&
+          hasOldBinding && oldBinding.type == VALUE_PTR && oldBinding.as.ptr &&
+          r.value.type != VALUE_PTR) {
+        rejectHandleOverwrite(n, id, k, x);
+        return resultFlow(FLOW_ERROR, valueNull());
       }
 
       /* Reassignment handle Contract: VALUE_PTR vs declared scalar type
@@ -246,11 +333,29 @@ InterpreterResult interpretStatement(Node *n, int id, RuntimeEnv *e, Error *x) {
           !validateDeclaredType(n, a->assign.value, e, k, r.value, x))
         return resultFlow(FLOW_ERROR, valueNull());
       if (a->assign.isConst) {
-        /* Deklarasi const: tulis + kunci slot. Binding lama (iterasi
-         * loop / call berikutnya) di-reset — deklarasi selalu menang. */
-        semSetConst(e, k, r.value);
+        /* Deklarasi const: tolak redeclaration atas binding hidup dari
+         * deklarasi lain; re-init site yang sama (loop/call) tetap sah. */
+        SemConstStatus cs = semSetConstAt(e, k, r.value, id);
+        if (cs == SEM_CONST_REDECLARED) {
+          static char message[256];
+          snprintf(message, sizeof(message), "cannot redeclare const variable '%s'", k);
+          if (x)
+            addError(x, (ErrorInfo){.code = "ConstError",
+                                    .message = message,
+                                    .line = n->ast[id].line,
+                                    .row = n->ast[id].row,
+                                    .type = ERR_TYPE_MISMATCH});
+          return resultFlow(FLOW_ERROR, valueNull());
+        }
+        if (cs != SEM_CONST_OK) return resultFlow(FLOW_ERROR, valueNull());
+        if (declaredType) semDeclare(e, k, declaredType);
+        else if (valueIsNewAlloc) semDeclare(e, k, newType);
       } else {
         semSet(e, k, r.value);
+        if (a->assign.isBorrow && !semType(e, k) && r.value.type == VALUE_PTR &&
+            r.value.as.ptr && gcregtype(r.value.as.ptr) &&
+            !strcmp(gcregtype(r.value.as.ptr), "string"))
+          semDeclare(e, k, "string");
       }
       /* `pub x = 10` (design namespace): binding publik — ikut export
        * surface module (buildWholeEnvValue / namespace bare). */
@@ -299,9 +404,21 @@ InterpreterResult interpretStatement(Node *n, int id, RuntimeEnv *e, Error *x) {
                                   .type = ERR_TYPE_MISMATCH});
         return resultFlow(FLOW_ERROR, valueNull());
       }
-      if (a->asDestructure.isConst)
-        semSetConst(e, k, item);
-      else
+      if (a->asDestructure.isConst) {
+        SemConstStatus cs = semSetConstAt(e, k, item, id);
+        if (cs == SEM_CONST_REDECLARED) {
+          static char message[256];
+          snprintf(message, sizeof(message), "cannot redeclare const variable '%s'", k);
+          if (x)
+            addError(x, (ErrorInfo){.code = "ConstError",
+                                    .message = message,
+                                    .line = n->ast[id].line,
+                                    .row = n->ast[id].row,
+                                    .type = ERR_TYPE_MISMATCH});
+          return resultFlow(FLOW_ERROR, valueNull());
+        }
+        if (cs != SEM_CONST_OK) return resultFlow(FLOW_ERROR, valueNull());
+      } else
         semSet(e, k, item);
       if (a->asDestructure.isPub) semMarkPub(e, k);
     }
@@ -328,8 +445,20 @@ InterpreterResult interpretStatement(Node *n, int id, RuntimeEnv *e, Error *x) {
       return resultNormal(valueNull());
     }
 
+    bool annRhsIdent = nodeIsIdentifierExpr(n, a->annotation.value);
+    RuntimeValue annRawSource = valueNull();
+    bool annHaveRaw = false;
+    if (annRhsIdent) {
+      const char *srcName = valueName(n, a->annotation.value);
+      if (srcName) annHaveRaw = semGet(e, srcName, &annRawSource);
+    }
     InterpreterResult r = interpretNode(n, a->annotation.value, e, x);
     if (r.flow != FLOW_NORMAL) return r;
+    if ((annHaveRaw && annRawSource.type == VALUE_PTR) ||
+        (r.value.type == VALUE_PTR && !nodeIsCallExpr(n, a->annotation.value))) {
+      rejectImplicitBorrow(n, id, k, x);
+      return resultFlow(FLOW_ERROR, valueNull());
+    }
     /* Sama seperti NODE_ASSIGN: type mengikat walau nilai awalnya
      * ditolak, supaya reassignment berikutnya tetap divalidasi. */
     if (k) semDeclare(e, k, type);

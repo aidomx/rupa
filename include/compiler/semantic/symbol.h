@@ -10,6 +10,7 @@ struct RuntimeBinding {
   char *type;
   RuntimeValue value;
   bool isConst;  /* `const x = 1` — semSet setelah init ditolak (ConstError) */
+  int constSite; /* statement node id deklarasi const; -1 = non-site (param) */
   bool isImport; /* binding hasil `import` — hidden di whole-env export kecuali
                     opt-in via policy `-> { import: public }` */
   bool isPub;    /* `pub x = 10` / `pub a() {}` — binding publik (design fn
@@ -94,6 +95,22 @@ bool semIsImport(const RuntimeEnv *env, const char *name);
  * @return true jika write berhasil.
  */
 bool semSetConst(RuntimeEnv *env, const char *name, RuntimeValue value);
+
+typedef enum {
+  SEM_CONST_OK = 0,
+  SEM_CONST_REDECLARED = 1,
+  SEM_CONST_FAILED = 2
+} SemConstStatus;
+
+/*
+ * @brief Deklarasi const dengan pelacakan site statement.
+ *
+ * Re-init hanya sah bila binding berasal dari site const yang sama
+ * (loop/function call) atau binding sudah dead. Binding mutable atau
+ * const dari site lain yang masih hidup = SEM_CONST_REDECLARED.
+ */
+SemConstStatus semSetConstAt(RuntimeEnv *env, const char *name,
+                             RuntimeValue value, int site);
 
 /**
  * @brief Cek apakah binding bernama ini const.
@@ -186,6 +203,10 @@ bool semIsConstCanon(RuntimeEnv *env, const char *canon, unsigned long canonHash
  */
 bool semSetConstCanon(RuntimeEnv *env, const char *canon, unsigned long canonHash,
                       RuntimeValue value);
+
+SemConstStatus semSetConstAtCanon(RuntimeEnv *env, const char *canon,
+                                  unsigned long canonHash, RuntimeValue value,
+                                  int site);
 
 /* ====================== Async Event Loop ==================== */
 

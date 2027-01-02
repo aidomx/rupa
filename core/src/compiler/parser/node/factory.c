@@ -221,6 +221,12 @@ int createAssignment(Node *root, int left, int type, int right) {
 
 /* Varian const: `const x: number = 1` — binding immutable. */
 int createAssignmentConst(Node *root, int left, int type, int right, bool isConst) {
+  return createAssignmentFull(root, left, type, right, isConst, false);
+}
+
+/* Varian lengkap: const + borrow (`borrow x = y`). */
+int createAssignmentFull(Node *root, int left, int type, int right, bool isConst,
+                         bool isBorrow) {
   if (!root || left < 0 || right < 0)
     return -1;
 
@@ -229,7 +235,8 @@ int createAssignmentConst(Node *root, int left, int type, int right, bool isCons
       .assign.target = left,
       .assign.type = type,
       .assign.value = right,
-      .assign.isConst = isConst};
+      .assign.isConst = isConst,
+      .assign.isBorrow = isBorrow};
 
   return createAst(root, node);
 }

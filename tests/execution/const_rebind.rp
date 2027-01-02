@@ -1,0 +1,57 @@
+// const: reassignment dan redeclaration ditolak; re-init site yang sama
+// di dalam loop tetap sah.
+
+// Reassignment ke binding const = ConstError.
+const locked = 1
+caught = ""
+try {
+  locked = 2
+} catch(e) {
+  caught = e.code
+}
+assertEq(caught, "ConstError")
+assertEq(locked, 1)
+
+// const setelah binding mutable = redeclaration, bukan menimpa.
+mutable = 1
+caught = ""
+try {
+  const mutable = 2
+} catch(e) {
+  caught = e.code
+}
+assertEq(caught, "ConstError")
+assertEq(mutable, 1)
+
+// Dua deklarasi const berbeda untuk nama sama = redeclaration.
+const first = 10
+caught = ""
+try {
+  const first = 20
+} catch(e) {
+  caught = e.code
+}
+assertEq(caught, "ConstError")
+assertEq(first, 10)
+
+// Deklarasi const yang sama diulang tiap iterasi loop = sah.
+sum = 0
+for i = 0; i < 3 {
+  const t = i * 2
+  sum = sum + t
+}
+assertEq(sum, 6)
+
+// const di dalam fungsi juga terkunci per binding.
+f(): number {
+  const v = 5
+  try {
+    v = 6
+  } catch(e) {
+    return v
+  }
+  return 0
+}
+assertEq(f(), 5)
+
+println("const_rebind: all assertions passed")

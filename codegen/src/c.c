@@ -370,6 +370,8 @@ static void emitAstNode(FILE *fp, int id, AstNode *a) {
     fprintf(fp, "  n->ast[%d].assign.value = %d;\n", id, a->assign.value);
     fprintf(fp, "  n->ast[%d].assign.isConst = %s;\n", id,
             a->assign.isConst ? "true" : "false");
+    fprintf(fp, "  n->ast[%d].assign.isBorrow = %s;\n", id,
+            a->assign.isBorrow ? "true" : "false");
     fprintf(fp, "  n->ast[%d].assign.isPub = %s;\n", id,
             a->assign.isPub ? "true" : "false");
     break;
@@ -766,12 +768,15 @@ static void emitInstruction(CGen *g, IRInstruction *i, const char *env, const ch
         row = g->ast->ast[i->data.store.nodeId].row;
       }
       const char *isC = i->data.store.isConst ? "true" : "false";
+      const char *isB = i->data.store.isBorrow ? "true" : "false";
+      const char *ra = i->data.store.rejectAlias ? "true" : "false";
+      int site = i->data.store.nodeId;
       if (slotAvailable()) {
         fprintf(fp, "  if (!rupa_storec(%s, ", env);
         cstr(fp, i->data.store.target->data.name);
         fputs(", ", fp);
         emitValue(g, NULL, i->data.store.value, env);
-        fprintf(fp, ", %s, %s, %d, %d, ", isC, err, line, row);
+        fprintf(fp, ", %s, %s, %s, %s, %d, %d, %d, ", isC, isB, ra, err, line, row, site);
         printSlotRef(fp, allocSlot());
         fputs(")) goto rupa_fail_dispatch;\n", fp);
       } else {
@@ -779,7 +784,7 @@ static void emitInstruction(CGen *g, IRInstruction *i, const char *env, const ch
         cstr(fp, i->data.store.target->data.name);
         fputs(", ", fp);
         emitValue(g, NULL, i->data.store.value, env);
-        fprintf(fp, ", %s, %s, %d, %d)) goto rupa_fail_dispatch;\n", isC, err, line, row);
+        fprintf(fp, ", %s, %s, %s, %s, %d, %d, %d)) goto rupa_fail_dispatch;\n", isC, isB, ra, err, line, row, site);
       }
     }
     break;
@@ -823,10 +828,11 @@ static void emitInstruction(CGen *g, IRInstruction *i, const char *env, const ch
         row = g->ast->ast[i->storeNodeId].row;
       }
       if (slotAvailable()) {
-        fprintf(fp, ", false, %s, %d, %d, &rupa_slots_%d[%u])) return valueNull();\n",
-                err, line, row, g_slotArr, fusedSlot);
+        fprintf(fp, ", false, false, false, %s, %d, %d, %d, &rupa_slots_%d[%u])) return valueNull();\n",
+                err, line, row, i->storeNodeId, g_slotArr, fusedSlot);
       } else {
-        fprintf(fp, ", false, %s, %d, %d)) return valueNull();\n", err, line, row);
+        fprintf(fp, ", false, false, false, %s, %d, %d, %d)) return valueNull();\n", err, line, row,
+                i->storeNodeId);
       }
     } else if (i->result && i->result->kind == IR_VALUE_TEMP) {
       fputs(";\n", fp);
@@ -1060,14 +1066,14 @@ static void emitHelpers(CGen *g) {
   fputs("static void rupa_ref_error(Error *e,const char *name){ if(!e||!name) return; static char msg[256]; snprintf(msg,sizeof(msg),\"%s is not defined\",name); rupa_add_error(e,\"ReferenceError\",msg,ERR_UNDEFINED_VAR); }\n", fp);
   fputs("static RuntimeValue rupa_get(RuntimeEnv *env, const char *name, Error *e) { RuntimeValue v=valueNull(); if(!semGet(env,name,&v)) rupa_ref_error(e,name); return v; }\n", fp);
   fputs("static void rupa_set(RuntimeEnv *env,const char *name,RuntimeValue v,bool c){ if(c) semSetConst(env,name,v); else semSet(env,name,v); }\n", fp);
-  fputs("static bool rupa_store(RuntimeEnv *env,const char *name,RuntimeValue v,bool c,Error *e,int line,int row){ if(c){semSetConst(env,name,v);return true;} if(semIsConst(env,name)){ if(e){ static char msg[256]; snprintf(msg,sizeof(msg),\"cannot reassign const variable '%s'\",name?name:\"?\"); ErrorInfo info; memset(&info,0,sizeof(info)); info.code=\"ConstError\"; info.message=msg; info.line=line; info.row=row; info.type=ERR_TYPE_MISMATCH; addError(e,info);} return false;} semSet(env,name,v);return true; }\n", fp);
+  fputs("static bool rupa_store(RuntimeEnv *env,const char *name,RuntimeValue v,bool c,bool b,bool ra,Error *e,int line,int row,int site){ if(!b && ra && v.type==VALUE_PTR){ if(e){ static char msg[256]; snprintf(msg,sizeof(msg),\"cannot borrow memory handle into '%s'; use 'borrow'\",name?name:\"?\"); ErrorInfo info; memset(&info,0,sizeof(info)); info.code=\"MemoryError\"; info.message=msg; info.line=line; info.row=row; info.type=ERR_MEMORY; addError(e,info);} return false;} if(c){ SemConstStatus cs=semSetConstAt(env,name,v,site); if(cs==SEM_CONST_OK) return true; if(e){ static char msg[256]; snprintf(msg,sizeof(msg),\"%s const variable '%s'\",cs==SEM_CONST_REDECLARED?\"cannot redeclare\":\"cannot reassign\",name?name:\"?\"); ErrorInfo info; memset(&info,0,sizeof(info)); info.code=\"ConstError\"; info.message=msg; info.line=line; info.row=row; info.type=ERR_TYPE_MISMATCH; addError(e,info);} return false;} if(semIsConst(env,name)){ if(e){ static char msg[256]; snprintf(msg,sizeof(msg),\"cannot reassign const variable '%s'\",name?name:\"?\"); ErrorInfo info; memset(&info,0,sizeof(info)); info.code=\"ConstError\"; info.message=msg; info.line=line; info.row=row; info.type=ERR_TYPE_MISMATCH; addError(e,info);} return false;} semSet(env,name,v);return true; }\n", fp);
   fputs("static RuntimeValue rupa_binary(const char *op,RuntimeValue a,RuntimeValue b,Error *e){ bool ok=false; RuntimeValue v=valueBinaryApply(op,a,b,&ok); if(!ok&&e) addRuntimeError(e,ERR_TYPE_MISMATCH,op,\"invalid operands\"); return v; }\n", fp);
   fputs("static RuntimeValue rupa_neg(RuntimeValue v){ if(v.type==VALUE_NUMBER)return valueNumber(-v.as.number); if(v.type==VALUE_DECIMAL)return valueDecimal(-v.as.decimal); return valueNull(); }\n", fp);
   fputs("static RuntimeValue valueCompare(const char *op,RuntimeValue a,RuntimeValue b){ bool r=false; if(!strcmp(op,\"==\"))r=valueEquals(a,b); else if(!strcmp(op,\"!=\"))r=!valueEquals(a,b); else if((a.type==VALUE_NUMBER||a.type==VALUE_DECIMAL)&&(b.type==VALUE_NUMBER||b.type==VALUE_DECIMAL)){double x=a.type==VALUE_DECIMAL?a.as.decimal:(double)a.as.number,y=b.type==VALUE_DECIMAL?b.as.decimal:(double)b.as.number; if(!strcmp(op,\"<\"))r=x<y; else if(!strcmp(op,\"<=\"))r=x<=y; else if(!strcmp(op,\">\"))r=x>y; else if(!strcmp(op,\">=\"))r=x>=y;} return valueBoolean(r); }\n", fp);
   fputs("static const char *rupa_param_name(Node *node,int id){ return annotationParamName(node,id); }\n", fp);
   fputs("typedef struct { RuntimeEnv *env; unsigned long version; RuntimeBinding *b; bool local; } RupaSlot;\n", fp);
   fputs("static RuntimeValue rupa_getc(RuntimeEnv *env, const char *name, RupaSlot *s, Error *e) { if (s->env == env && s->version == env->version && s->b && !s->b->dead) return s->b->value; RuntimeBinding *b = semFind(env, name); if (!b) { rupa_ref_error(e, name); return valueNull(); } s->env = env; s->version = env->version; s->b = b; s->local = (semFindLocal(env, name) == b); return b->value; }\n", fp);
-  fputs("static bool rupa_storec(RuntimeEnv *env, const char *name, RuntimeValue v, bool c, Error *e, int line, int row, RupaSlot *s) { if (!c && s->env == env && s->version == env->version && s->local && s->b && !s->b->dead && !s->b->isConst) { s->b->value = v; return true; } if (!rupa_store(env, name, v, c, e, line, row)) return false; if (!c) { RuntimeBinding *b = semFindLocal(env, name); s->env = env; s->version = env->version; s->b = b; s->local = (b != NULL); } return true; }\n", fp);
+  fputs("static bool rupa_storec(RuntimeEnv *env, const char *name, RuntimeValue v, bool c, bool b, bool ra, Error *e, int line, int row, int site, RupaSlot *s) { if (!c && (!ra || b || v.type != VALUE_PTR) && s->env == env && s->version == env->version && s->local && s->b && !s->b->dead && !s->b->isConst) { s->b->value = v; return true; } if (!rupa_store(env, name, v, c, b, ra, e, line, row, site)) return false; if (!c) { RuntimeBinding *b2 = semFindLocal(env, name); s->env = env; s->version = env->version; s->b = b2; s->local = (b2 != NULL); } return true; }\n", fp);
   fputs("static RuntimeValue rupa_cmp_num(RuntimeValue a, RuntimeValue b, int op, const char *name) { if (a.type == VALUE_NUMBER && b.type == VALUE_NUMBER) { long long x = a.as.number, y = b.as.number; bool r = op == 0 ? x == y : op == 1 ? x != y : op == 2 ? x < y : op == 3 ? x <= y : op == 4 ? x > y : x >= y; return valueBoolean(r); } return valueCompare(name, a, b); }\n", fp);
   fputs("static RuntimeValue rupa_eq(RuntimeValue a, RuntimeValue b) { return rupa_cmp_num(a, b, 0, \"==\"); }\n", fp);
   fputs("static RuntimeValue rupa_ne(RuntimeValue a, RuntimeValue b) { return rupa_cmp_num(a, b, 1, \"!=\"); }\n", fp);

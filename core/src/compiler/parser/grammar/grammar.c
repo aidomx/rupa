@@ -119,9 +119,11 @@ int grammarParseStatementBody(Request *r, int a, int b, int limit, int *pos) {
     if ((id = grammarParseLoop(r, a, b, limit, pos)) != GRAMMAR_NO_MATCH) return id;
     if ((id = grammarParseEnum(r, a, b, limit, pos)) != GRAMMAR_NO_MATCH) return id;
     if ((id = grammarParseModule(r, a, b, limit, pos)) != GRAMMAR_NO_MATCH) return id;
-    /* `const x: number = 1` — keyword const membuka assignment decl;
-     * didelegasikan ke grammarParseAssignment (mengonsumsi keyword). */
-    if (t->data[a].value && !strcmp(t->data[a].value, "const")) {
+    /* `const x: number = 1` / `borrow x = y` — keyword membuka
+     * assignment decl; didelegasikan ke grammarParseAssignment
+     * (mengonsumsi keyword). */
+    if (t->data[a].value && (!strcmp(t->data[a].value, "const") ||
+                              !strcmp(t->data[a].value, "borrow"))) {
       if ((id = grammarParseAssignment(r, a, b, pos)) != GRAMMAR_NO_MATCH) return id;
     }
   }

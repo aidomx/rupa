@@ -215,11 +215,18 @@ IRInstruction *irStore(IRValue *target, IRValue *value) {
  * pertama (executor menolak store berikutnya via ConstError); nodeId =
  * lokasi AST untuk error reassignment. */
 IRInstruction *irStoreAt(IRValue *target, IRValue *value, bool isConst, int nodeId) {
+  return irStoreFull(target, value, isConst, false, false, nodeId);
+}
+
+IRInstruction *irStoreFull(IRValue *target, IRValue *value, bool isConst, bool isBorrow,
+                           bool rejectAlias, int nodeId) {
   IRInstruction *i = newInstruction(IR_STORE);
   if (!i) return NULL;
   i->data.store.target = target;
   i->data.store.value = value;
   i->data.store.isConst = isConst;
+  i->data.store.isBorrow = isBorrow;
+  i->data.store.rejectAlias = rejectAlias;
   i->data.store.nodeId = nodeId;
   return i;
 }

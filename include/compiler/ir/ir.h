@@ -48,7 +48,9 @@ struct IRInstruction {
       IRValue *target;
       IRValue *value;
       bool isConst; /* `const x = v` — store deklarasi mengunci slot setelah write */
-      int nodeId;   /* AST id assignment — lokasi ConstError */
+      bool isBorrow; /* `borrow x = y` — store alias handle tanpa penolakan */
+      bool rejectAlias; /* tolak store VALUE_PTR tanpa borrow (RHS non-call) */
+      int nodeId;   /* AST id assignment — lokasi ConstError/MemoryError */
     } store;
     struct {
       IRValue *object;
@@ -257,6 +259,8 @@ IRInstruction *irConst(IRValue *result, IRValue *value);
 IRInstruction *irLoad(IRValue *result, IRValue *source);
 IRInstruction *irStore(IRValue *target, IRValue *value);
 IRInstruction *irStoreAt(IRValue *target, IRValue *value, bool isConst, int nodeId);
+IRInstruction *irStoreFull(IRValue *target, IRValue *value, bool isConst, bool isBorrow,
+                           bool rejectAlias, int nodeId);
 IRInstruction *irBinary(IROpcode op, IRValue *result, IRValue *left, IRValue *right);
 IRInstruction *irUnary(IROpcode op, IRValue *result, IRValue *value);
 IRInstruction *irMemberGet(IRValue *result, IRValue *object, const char *member);

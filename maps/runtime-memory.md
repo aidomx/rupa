@@ -116,6 +116,132 @@ RUPA_GC=0 ./bin/rupa experiment/bench_render.rp 200
 ./bin/rupa -e 'println("%s", fs.read("/tmp/x"))' # backslash utuh (butuh import fs)
 ```
 
+## 5.1 Kontrak handle memori (`new T`, `mc`, `mcc`, `remc`, `dupl`, `new String`)
+
+Keputusan: alias handle wajib **eksplisit dengan `borrow`**. Assignment
+biasa dari handle yang sudah ada ditolak dengan `MemoryError`.
+
+- `s1 = mc(64); s2 = s1` ditolak (`MemoryError: cannot borrow memory handle into 's2'; use 'borrow'`).
+- `borrow s2 = s1` mengikat alias ke handle yang sama; mutasi lewat satu
+  nama terlihat lewat nama lain selama blok hidup.
+- Alokasi baru boleh langsung ditugaskan tanpa borrow: `s2 = mc(64)`,
+  `s2 = new Number(2)`, `s2 = dupl("teks")`, dan hasil call lain (RHS
+  `NODE_CALL`) dianggap membawa handle baru/pemilik.
+- Registry GC adalah penjaga kepemilikan. `del(a)` / `remc(a, ...)`
+  menandai blok lama dibebaskan/diganti; akses berikutnya lewat alias lama
+  ditolak dengan error runtime, bukan membaca pointer dangling. Tidak ada
+  double-free karena `del` memeriksa registry.
+- `new String()` adalah handle string first-class dan ikut aturan borrow:
+  `s2 = s1` ditolak; `borrow s2 = s1` membagi slot yang sama (write-through
+  dan read-through terlihat di kedua nama). Assignment string literal atau
+  `dupl(...)` ke slot tetap menulis isi slot.
+- Salinan independen memakai `dupl()` (string) atau alokasi baru (`new T` /
+  `mc`). Tidak ada deep-copy implisit untuk blok mentah.
+- Handle tidak boleh ditimpa nilai non-handle (`s1 = mc(64); s1 = "Alice"`):
+  ditolak dengan `MemoryError: cannot overwrite memory handle 's1' with a
+  non-handle value`. Write-through slot string (`new String()`) tetap sah
+  karena menulis isi slot, bukan mengganti binding.
+- Implementasi: AST `assign.isBorrow`, parser keyword `borrow`, interpreter
+  `NODE_ASSIGN`/`NODE_ANNOTATION`, IR `store.isBorrow/rejectAlias`, mesin IR,
+  backend C (`rupa_store`/`rupa_storec`), WASM Track B dan `wasm32-c`.
+  RHS yang bisa membawa handle dicek dari tipe AST (`Identifier`, `Literal
+  ID`, `Member`, `Subscript`); slot string yang di-borrow di-trampoline ke
+  interpreter agar memakai handle mentah.
+
+Test regresi: `tests/execution/string_handle_alias.rp`,
+`tests/execution/memory_string_slot.rp`, `tests/execution/memory_*.rp`.
+
+### 5.1.1 Alur keputusan assignment handle
+
+```text
+NODE_ASSIGN (statement.c)
+  ├─ RHS handle
+  │    ├─ borrow                          → alias ke handle yang sama
+  │    ├─ identifier/member/subscript     → rejectImplicitBorrow
+  │    └─ RHS NODE_CALL (new/mc/dupl/...) → alokasi baru, boleh
+  └─ RHS non-handle
+       ├─ oldBinding PTR + slot string bisa ditulis → memoryStringSlotWrite
+       │                                              (write-through, handle tetap)
+       ├─ oldBinding PTR + selain itu               → rejectHandleOverwrite
+       │                                              (MemoryError)
+       └─ biasa                                     → semSet / store
+
+IR store (execute_function.c)
+  ├─ nilai non-PTR + old binding PTR → MemoryError overwrite handle
+  └─ rejectAlias + nilai PTR         → MemoryError borrow
+```
+
+| Titik keputusan | Lokasi | Keputusan |
+|---|---|---|
+| Cek borrow implisit | `statement.c:53 rejectImplicitBorrow` (dipanggil di `:226`, `:459`) | Handle dari identifier/member/subscript tanpa `borrow` ditolak; RHS `NODE_CALL` lolos. |
+| Cek overwrite non-handle | `statement.c:67 rejectHandleOverwrite` (dipanggil di `:304`) | Binding lama `VALUE_PTR` tidak boleh diganti nilai non-handle. Pesan tanpa saran `del()`. |
+| Write-through slot string | `statement.c:282` → `bade/src/memory_member.c : memoryStringSlotWrite` | Dijalankan sebelum guard overwrite; hanya berhasil bila handle lama punya slot string bertipe. |
+| Guard store IR | `core/src/compiler/ir/execute_function.c:151` | Nilai non-`VALUE_PTR` ke binding lama `VALUE_PTR` = `MemoryError`, sebelum tulis. |
+| `del(...)` | `bade/src/memory_builtin.c:91 delHandle` | Hanya `gcfree(ptr)`; tidak menghapus binding karena menerima value, bukan referensi variabel. |
+| Backend C native | `codegen/src/c.c:1069 rupa_store`, `:1076 rupa_storec` | Baru punya guard borrow implisit; guard overwrite non-handle belum ada. |
+| Backend WASM | `codegen/src/wasm/wasm_codegen.c:1104`, `wasm_c_backend.c:400 rt_store` | Baru punya guard borrow implisit; guard overwrite non-handle belum ada. |
+
+## 5.2 Analisis kasus: handle ditimpa nilai non-handle
+
+Gejala awal: `s1 = mc(64)` lalu `s1 = "Alice"` membuat handle lama hilang
+diam-diam. Di C, rebind serupa membuat `free()` menerima pointer literal:
+compiler hanya memberi warning compile-time (`-Wfree-nonheap-object`), lalu
+runtime abort (`free(): invalid pointer`). Keputusan Rupa: **tolak tegas**
+dengan `MemoryError`, bukan warning, agar kontrak kepemilikan tidak dilanggar.
+
+Alur analisis saat muncul gejala serupa:
+
+1. Tentukan bentuk RHS. Identifier/member/subscript = pinjam handle (butuh
+   `borrow`); `NODE_CALL` = alokasi baru (boleh); non-handle = kandidat
+   overwrite.
+2. Cek binding lama lewat `semGet` sebelum store. Bila `VALUE_PTR` dan RHS
+   non-handle, cek dulu apakah handle punya slot string (`memoryStringSlotWrite`).
+   Berhasil = write-through; gagal = `rejectHandleOverwrite`.
+3. Ulangi pemeriksaan yang sama di jalur IR (`execute_function.c`). Jalur C/WASM
+   belum punya guard overwrite; jangan menganggap paritas sudah lengkap.
+4. Untuk pesan error, jangan sarankan `del()`: `del(s1)` hanya membebaskan blok,
+   binding `s1` tetap `VALUE_PTR` (dangling) dan `s1 = "Alice"` tetap ditolak.
+   Rekomendasi `use del() first` sudah dihapus 2 Jan 2027.
+5. Ingat pengecualian: `s1 = dupl("Alice")` lolos tanpa `del()` karena RHS call
+   dianggap alokasi baru; handle lama diganti handle baru.
+
+| File | Peran |
+|---|---|
+| `core/src/compiler/interpreter/statement/statement.c` | Urutan guard `NODE_ASSIGN`: borrow implisit → write-through slot → overwrite non-handle → store biasa. |
+| `core/src/compiler/ir/execute_function.c` | Guard runtime store IR untuk overwrite handle dan alias implisit. |
+| `bade/src/memory_member.c` | `memoryStringSlotWrite`/`Read`: write-through dan read-through slot string. |
+| `bade/src/memory_builtin.c` | `delHandle` (hanya `gcfree`), `builtinDupl` (alokasi baru), `builtinCompare`. |
+| `codegen/src/c.c` | `rupa_store`/`rupa_storec`; guard borrow ada, guard overwrite belum. `IR_STRSLOT_*` belum didukung. |
+| `codegen/src/wasm/wasm_codegen.c`, `codegen/src/wasm/wasm_c_backend.c` | `rt_store`; guard borrow ada, guard overwrite belum. |
+| `tests/execution/string_handle_alias.rp` | Regresi borrow, alias, dan penolakan `buf = "x"` pada handle. |
+| `experiment/rebind.c` | Reproduksi C pembanding (warning `free` pada literal); bukan bagian build/test. |
+
+Verifikasi yang dipakai:
+
+```bash
+satria -w -j4
+
+bin/rupa - <<'RP'
+s1 = mc(64)
+s1 = "Alice"      # MemoryError di baris ini
+println(s1)       # <ptr> — handle lama tetap utuh
+del(s1)           # ok
+RP
+
+# fokus regresi (ID saat analisis 2 Jan 2027)
+./bin/rupa test exec 11,30,31,32,50
+```
+
+Batas yang masih ada pada kasus ini:
+
+- Guard overwrite non-handle hanya ada di interpreter dan mesin IR.
+- `del(s1)` tidak melepas binding; untuk memakai nama itu sebagai non-handle,
+  pakai variabel baru. Rebind setelah `del()` tetap ditolak.
+- `s1 = dupl("Alice")` menimpa binding handle lama dengan handle baru tanpa
+  `del()`; blok lama tidak dibebaskan manual (menunggu GC bila tidak ada root).
+- Backend C native belum mendukung `IR_STRSLOT_GET`/`IR_STRSLOT_SET`, sehingga
+  program dengan string slot masih gagal di backend ini.
+
 ## 6. Batas yang masih ada
 
 - Collector konservatif: integer yang kebetulan menyerupai pointer dapat

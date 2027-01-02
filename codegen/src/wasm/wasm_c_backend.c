@@ -397,20 +397,30 @@ static const char *kRuntimePrelude =
 "  }\n"
 "  return v;\n"
 "}\n"
-"static void rt_store(Val *dst, int *locked, int *present, int isConst, Val v, const char *name) {\n"
-"  if (*locked) {\n"
+"static void rt_store(Val *dst, int *locked, int *site, int *present, int isConst, int nodeSite, int isBorrow, int rejectAlias, Val v, const char *name) {\n"
+"  if (!isBorrow && rejectAlias && v.tag == T_PTR) {\n"
+"    rt_fail(\"MemoryError\", \"cannot borrow memory handle implicitly; use 'borrow'\");\n"
+"  }\n"
+"  if (isConst) {\n"
+"    if ((*locked && *site != nodeSite) || (!*locked && present && *present)) {\n"
+"      char msg[160];\n"
+"      snprintf(msg, sizeof(msg), \"cannot redeclare const variable '%s'\", name);\n"
+"      rt_fail(\"ConstError\", msg);\n"
+"    }\n"
+"  } else if (*locked) {\n"
 "    char msg[160];\n"
 "    snprintf(msg, sizeof(msg), \"cannot reassign const variable '%s'\", name);\n"
 "    rt_fail(\"ConstError\", msg);\n"
 "  }\n"
 "  *dst = v;\n"
 "  if (present) *present = 1;\n"
-"  if (isConst) *locked = 1;\n"
+"  if (isConst) { *locked = 1; *site = nodeSite; }\n"
 "}\n"
-"static void rt_unbind(Val *dst, int *locked, int *present, int cond) {\n"
+"static void rt_unbind(Val *dst, int *locked, int *site, int *present, int cond) {\n"
 "  if (!cond) return;\n"
 "  *dst = v_null();\n"
 "  *locked = 0;\n"
+"  *site = -1;\n"
 "  if (present) *present = 0;\n"
 "}\n"
 "static int rt_is_spec(char c) {\n"
@@ -1540,6 +1550,10 @@ static void emitValueExpr(CBuf *out, FuncMap *m, IRValue *v, CErr *err,
   }
 }
 
+static int g_storeNodeSite = -1;
+static int g_storeBorrow = 0;
+static int g_storeRejectAlias = 0;
+
 static void emitAssign(CBuf *out, FuncMap *m, IRValue *target, IRValue *value,
                        bool isConst, const char *valueExpr, CErr *err,
                        const char *fnName) {
@@ -1571,11 +1585,17 @@ static void emitAssign(CBuf *out, FuncMap *m, IRValue *target, IRValue *value,
       cbAppend(out, name);
     cbAppend(out, ", &lock_");
     cbAppend(out, name + 1);
+    cbAppend(out, ", &site_");
+    cbAppend(out, name + 1);
     cbAppend(out, ", ");
     if (pidx >= 0) cbAppendf(out, "&pres_%d", pidx);
     else cbAppend(out, "NULL");
     cbAppend(out, ", ");
     cbAppend(out, isConst ? "1" : "0");
+    cbAppendf(out, ", %d, ", isConst ? g_storeNodeSite : -1);
+    cbAppend(out, g_storeBorrow ? "1" : "0");
+    cbAppend(out, ", ");
+    cbAppend(out, g_storeRejectAlias ? "1" : "0");
     cbAppend(out, ", ");
     cbAppend(out, valueExpr);
     cbAppend(out, ", ");
@@ -1733,6 +1753,7 @@ static void emitFunction(CBuf *out, IRModule *ir, IRFunction *fn, int fnIdx,
   for (size_t i = 0; i < map.count; i++) {
     Var *v = &map.vars[i];
     cbAppendf(out, "  int lock_%s = 0;\n", v->name + 1);
+    cbAppendf(out, "  int site_%s = -1;\n", v->name + 1);
   }
   for (size_t i = 0; i < map.presCount; i++) {
     cbAppendf(out, "  int pres_%zu = %d;\n", i,
@@ -1764,8 +1785,14 @@ static void emitFunction(CBuf *out, IRModule *ir, IRFunction *fn, int fnIdx,
         CBuf val;
         cbInit(&val);
         emitValueExpr(&val, &map, i->data.store.value, err, fname);
+        g_storeNodeSite = i->data.store.nodeId;
+        g_storeBorrow = i->data.store.isBorrow ? 1 : 0;
+        g_storeRejectAlias = i->data.store.rejectAlias ? 1 : 0;
         emitAssign(out, &map, t, i->data.store.value, i->data.store.isConst,
                    val.data ? val.data : "v_null()", err, fname);
+        g_storeNodeSite = -1;
+        g_storeBorrow = 0;
+        g_storeRejectAlias = 0;
         cbFree(&val);
         break;
       }
@@ -2039,7 +2066,7 @@ static void emitFunction(CBuf *out, IRModule *ir, IRFunction *fn, int fnIdx,
           cbAppendf(out, "gv_%d", uv->globalIdx);
         else
           cbAppend(out, un);
-        cbAppendf(out, ", &lock_%s, ", un + 1);
+        cbAppendf(out, ", &lock_%s, &site_%s, ", un + 1, un + 1);
         if (pidx >= 0) cbAppendf(out, "&pres_%d", pidx);
         else cbAppend(out, "NULL");
         cbAppendf(out, ", rt_truthy(%s));\n",

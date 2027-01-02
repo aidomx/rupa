@@ -112,6 +112,22 @@ condition `counter < len(arr)`; `rev len(arr)` dengan init
 `counter = len(arr)` dan condition `counter > 0`. Bentuk `{ ... }`
 maupun `:` sama-sama berlaku.
 
+## For dengan init dan kondisi
+
+Header `for` menerima bentuk `init; cond` (tanpa wajib kurung):
+
+```rupa
+for j = 0; j < m {
+    print(j)
+}
+```
+
+Increment bawaan +1 untuk `for` dan -1 untuk `rev`. Segmen ketiga
+opsional (`init; cond; step`) mengganti increment bawaan; semicolon
+penutup gaya C (`for j = 0; j < m; {`) diabaikan. Bentuk ini diparse
+lewat jalur semicolon (`grammar_loop.c`), sedangkan `while` dan `for`
+tanpa init memakai jalur kondisi biasa.
+
 ## While loop
 
 Source:
