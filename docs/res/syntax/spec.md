@@ -11,7 +11,8 @@ rupa spec web        # generate spec.example target web
 rupa spec android    # target lain: android, software, ios
 rupa spec -e         # enkripsi spec.example -> spec (default sha512)
 rupa spec -e sha256  # dengan algo lain
-rupa spec -d         # decrypt spec kembali ke spec.example
+rupa spec -e --no-passwd --secret='kunci-lokal'
+rupa spec -d --secret='kunci-lokal'
 ```
 
 Nama utama adalah `spec` dan `spec.example` (terlihat, tanpa titik di
@@ -24,8 +25,9 @@ nama pasangan yang sama (sumber visible → `spec`, sumber lama →
 ## Kapan digunakan?
 
 Saat proyek class dibuat dan dijalankan lewat `rupa go`. `spec.example`
-adalah templat plaintext untuk diisi nilai asli; `spec` adalah
-konfigurasi yang dibaca `rupa go` saat eksekusi (fallback `.spec`).
+adalah data plaintext lokal; jangan bagikan atau commit file itu. `spec`
+adalah konfigurasi terenkripsi yang dibaca `rupa go` saat eksekusi
+(fallback `.spec`) dan yang dibagikan ke repo.
 
 ## Apa hasilnya?
 
@@ -74,19 +76,22 @@ dev/build` menghasilkan `dist/app.wasm` + bridge + `index.html` +
 `manifest.json`). Format lama `settings:` berbentuk daftar (`- host: ...`)
 tetap diterima parser, jadi `.spec` lama tidak perlu diubah.
 
-Isi nilai asli di file itu, lalu `rupa spec -e` mengenkripsinya menjadi
-`spec` — password diminta dua kali (hidden, tidak muncul di layar):
+Isi nilai asli di `spec.example`, lalu enkripsi lokal:
 
 ```rupa
-rupa-spec-enc: sha512
-check: <16 hex digest plaintext>
-<hex payload>
+rupa spec -e --no-passwd --secret='kunci-lokal'
 ```
 
-Format `spec` sama dengan `spec.example` (parser yang sama), jadi
-mengenkripsi tidak mengubah arti konfigurasi — `rupa go` yang menemukan
-header `rupa-spec-enc:` akan meminta password dulu, dan **berhenti bila
-password salah** (tidak jalan dengan nilai default).
+Opsi `--secret` menambahkan kunci yang tidak disimpan dalam file;
+`rupa spec -d --secret=...` memerlukan kunci itu untuk menulis kembali
+`spec.example`. `rupa go` juga memerlukannya lewat environment
+`RUPA_SPEC_SECRET`, dan berhenti dengan error jika belum tersedia atau
+kuncinya salah. Opsi `rupa go dev/build --secret=...` dapat dipakai untuk
+override satu kali; opsi ini juga menerima bentuk `--secret VALUE`.
+Sebaiknya gunakan environment karena argumen command line dapat terlihat
+di daftar proses. Jangan commit nilai kunci; simpan sebagai GitHub Actions
+secret `RUPA_SPEC_SECRET` untuk workflow build. Enkripsi berbasis password
+tetap didukung.
 
 ### settings: database dan server
 
@@ -98,7 +103,22 @@ tidak boleh terbaca sembarangan — kasus yang sama dengan `.env` yang
 tidak sengaja ter-upload.
 
 `settings.secretKey` diekspos ke user code sebagai
-`spec.settings.secretKey` (string, atau `null` bila kosong/`-`). Contoh:
+`spec.settings.secretKey` (string, atau `null` bila kosong/`-`).
+
+Metadata aplikasi juga dapat dibaca dari `spec.meta`, atau diletakkan di
+`settings` bila ingin dikelola bersama konfigurasi:
+
+```rupa
+meta: {
+  googleVerify: {
+    name: "google-site-verification",
+    content: "token"
+  }
+}
+```
+
+Nilainya tersedia sebagai `spec.meta.googleVerify.name/content`, atau
+`spec.settings.googleVerify.name/content` bila ditaruh di `settings`.
 
 ```rupa
 import spec from rupa
@@ -247,6 +267,7 @@ rupa go dev     # debug=true, release=false; cari serve.rp,
                 # "/" → app/main.rp (atau main.rp), path lain → app/<path>.rp,
                 # fallback file statis, parse ulang tiap request (hot reload)
 rupa go build   # debug=false, release=true; emisi statis dari serve.rp
+rupa go build --secret="$RUPA_SPEC_SECRET" # override kunci untuk sekali jalan
 ```
 
 `rupa go build` menjalankan `serve.rp` dalam mode build: `app.listen`

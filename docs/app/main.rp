@@ -210,6 +210,19 @@ const DOC_LIST_ID = SITE_ROOT + "/#documentation"
 const LICENSE_URL = REPO_URL + "/blob/dev/LICENSE"
 
 const SITE_DESCRIPTION = "Dokumentasi bahasa pemrograman Rupa: bahasa fullstack ringan (~1.5 MB) berbasis C untuk CLI, SSR, dan WebAssembly, lengkap dengan sintaks, modul bawaan, dan struktur proyek."
+googleVerifyMeta() {
+  verify = spec.meta.googleVerify
+  if type(verify) != "object" {
+    verify = spec.settings.googleVerify
+  }
+  if type(verify) != "object" || type(verify.name) != "string" ||
+     type(verify.content) != "string" || verify.name == "" || verify.content == "" ||
+     verify.content == "-" {
+    return { name: "", content: "" }
+  }
+  return { name: verify.name, content: verify.content }
+}
+
 loadMetaSource() {
   path = spec.root + "/res/meta.rpx"
   if !fs.exists(path) {
@@ -536,6 +549,7 @@ pageSlots(title, body, key) {
     description = summaryOf(body)
     canonical = absUrl(key)
   }
+  googleVerify = googleVerifyMeta()
   pageMeta = metaBuilder.build(META_SOURCE, {
     title: title,
     description: description,
@@ -544,6 +558,8 @@ pageSlots(title, body, key) {
     ogTitle: title + " — Rupa",
     ogDescription: description,
     ogUrl: canonical,
+    googleVerifyName: googleVerify.name,
+    googleVerifyContent: googleVerify.content,
     schema: schemaFor(title, key, body)
   })
   contentClass = ""

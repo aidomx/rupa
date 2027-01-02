@@ -50,7 +50,10 @@ static RuntimeValue specPortValue(const char *s) {
 /* Helper rupa go: bangun object settings bertag dari GoSpec. */
 RuntimeValue specModuleBuild(const char *host, const char *port, const char *protocol,
                              const char *dbhost, const char *dbport, const char *dbname,
-                             const char *dbuser, const char *secretKey, const char *domain,
+                             const char *dbuser, const char *secretKey,
+                             const char *googleVerifyName, const char *googleVerifyContent,
+                             const char *settingsGoogleVerifyName,
+                             const char *settingsGoogleVerifyContent, const char *domain,
                              const char *root, const char *viewEngine, const char *buildDest,
                              const char *buildBase) {
   RuntimeValue settings = valueObject(NULL);
@@ -65,10 +68,28 @@ RuntimeValue specModuleBuild(const char *host, const char *port, const char *pro
    * modul session bisa menolak jalan tanpa key (bukan memakai '-' palsu). */
   bool hasSecret = secretKey && *secretKey && strcmp(secretKey, "-") != 0;
   valueObjectSet(&settings, "secretKey", hasSecret ? valueString(secretKey) : valueNull());
+  RuntimeValue settingsVerify = valueObject(NULL);
+  if (settingsGoogleVerifyName || settingsGoogleVerifyContent) {
+    valueObjectSet(&settingsVerify, "name",
+                   valueString(settingsGoogleVerifyName ? settingsGoogleVerifyName : ""));
+    valueObjectSet(&settingsVerify, "content",
+                   valueString(settingsGoogleVerifyContent ? settingsGoogleVerifyContent : ""));
+  }
+  valueObjectSet(&settings, "googleVerify", settingsVerify);
   specTagObject(&settings);
 
   RuntimeValue mod = valueObject(NULL);
   valueObjectSet(&mod, "settings", settings);
+  RuntimeValue meta = valueObject(NULL);
+  if (googleVerifyName || googleVerifyContent) {
+    RuntimeValue verify = valueObject(NULL);
+    valueObjectSet(&verify, "name",
+                   valueString(googleVerifyName ? googleVerifyName : ""));
+    valueObjectSet(&verify, "content",
+                   valueString(googleVerifyContent ? googleVerifyContent : ""));
+    valueObjectSet(&meta, "googleVerify", verify);
+  }
+  valueObjectSet(&mod, "meta", meta);
   valueObjectSet(&mod, "domain", valueString(domain ? domain : "-"));
   valueObjectSet(&mod, "target", valueString("-"));
   /* Root project absolut (dari .spec root, di-resolve rupa go) —

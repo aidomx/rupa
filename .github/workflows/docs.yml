@@ -36,6 +36,7 @@ jobs:
         env:
           # GitHub Pages: project site dilayani di /<repo>/, user site di /.
           DOCS_BASE: ${{ endsWith(github.repository, '.github.io') && '/' || format('/{0}/', github.event.repository.name) }}
+          RUPA_SPEC_SECRET: ${{ secrets.RUPA_SPEC_SECRET }}
         run: ../bin/rupa go build
 
       - name: Upload artifact

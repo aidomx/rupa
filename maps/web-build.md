@@ -14,6 +14,15 @@ Keduanya sudah ter-build dan ter-serve; `go dev` sudah watch + rebuild +
 reload otomatis (polling); bridge generated memuat binding DOM + platform
 host. Target web non-WASM (`serve.rp`) tetap jalur lama.
 
+Konfigurasi `meta.googleVerify` dan `settings.googleVerify` dibaca oleh
+`goSpecLoad` dan diekspos sebagai `spec.meta.googleVerify` /
+`spec.settings.googleVerify`. Map bertingkat harus dipisah pada koma level
+terluar agar `name` dan `content` tetap satu objek; verifikasi integrasi
+terlihat pada meta tag hasil `rupa go build`. Workflow docs memakai `spec`
+terenkripsi yang sudah disiapkan lokal; `RUPA_SPEC_SECRET` disuplai dari
+GitHub Actions secret saat build dan tidak pernah ditulis ke file. Lokal,
+`rupa go dev/build --secret=...` dapat menjadi override satu kali.
+
 ## Diagram alur
 
 ```text

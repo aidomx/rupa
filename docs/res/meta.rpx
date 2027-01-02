@@ -18,9 +18,9 @@ openGraphUrl = { property: "og:url", content: "{{ogUrl}}" }
 openGraphTitle = { property: "og:title", content: "{{ogTitle}}" }
 openGraphDescription = { property: "og:description", content: "{{ogDescription}}" }
 twitterCard = { name: "twitter:card", content: "summary" }
-googleSiteVerification = {
-  name: "google-site-verification",
-  content: "p2vx9suS0sJXyd7YLEfW1bRaZvqhy84HRl2rgMPFE4k"
+googleVerify = {
+  name: "{{googleVerifyName}}",
+  content: "{{googleVerifyContent}}"
 }
 favicon = "https://aidomx.github.io/rupa/assets/rupa_logo.webp"
 schema = {{schema}}

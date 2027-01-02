@@ -71,6 +71,11 @@ typedef struct GoAlias {
   char *target; /* belum di-resolve; lihat goSpecResolveAliases */
 } GoAlias;
 
+typedef struct GoGoogleVerify {
+  char *name;
+  char *content;
+} GoGoogleVerify;
+
 typedef struct GoSettings {
   char *vps[GO_SPEC_MAX_VPS]; /* daftar item "- vps:" (design web) */
   int vpsCount;
@@ -85,6 +90,7 @@ typedef struct GoSettings {
   char *dbpass;
   /* Kunci rahasia aplikasi (mis. session): .spec.settings.secretKey. */
   char *secretKey;
+  GoGoogleVerify googleVerify;
 } GoSettings;
 
 typedef struct GoBuild {
@@ -126,6 +132,7 @@ typedef struct GoSpec {
   bool encryptedFailed;
   /* `wasm: true` — proyek web client WASM (Track B): `rupa go dev/build`
    * meng-emit app.wasm + rupa-host.js + index.html + manifest.json. */
+  GoGoogleVerify googleVerify;
   bool wasm;
 } GoSpec;
 
@@ -136,6 +143,7 @@ typedef struct GoOptions {
   bool detail;        /* -d */
   bool auditJs;       /* --audit-js: gagal bila source punya file JS */
   bool haveTarget;
+  const char *specSecret;
 } GoOptions;
 
 static const char *goTargets[] = {"android", "web", "software", "ios"};
@@ -191,6 +199,24 @@ static void goSettingsAddVps(GoSpec *c, const char *value) {
   if (!c || !value || !*value) return;
   if (c->settings.vpsCount >= GO_SPEC_MAX_VPS) return;
   c->settings.vps[c->settings.vpsCount++] = gcstrdup(value);
+}
+
+static void goSpecParseGoogleVerify(GoGoogleVerify *verify, const char *value);
+
+static void goSpecSetGoogleVerifyField(GoGoogleVerify *verify, const char *key,
+                                       const char *value) {
+  if (!verify || !key || !value) return;
+  char *entry = goSpecTrim((char *)value);
+  size_t len = strlen(entry);
+  if (len >= 2 && ((entry[0] == '"' && entry[len - 1] == '"') ||
+                   (entry[0] == '\'' && entry[len - 1] == '\''))) {
+    entry[len - 1] = '\0';
+    entry++;
+  }
+  if (!strcmp(key, "name"))
+    verify->name = gcstrdup(entry);
+  else if (!strcmp(key, "content"))
+    verify->content = gcstrdup(entry);
 }
 
 static void goSpecHotAdd(GoSpec *c, const char *path) {
@@ -266,11 +292,23 @@ static void goSpecApply(GoSpec *c, const char *section, const char *subsection,
       else if (!strcmp(key, "dbuser")) c->settings.dbuser = gcstrdup(value);
       else if (!strcmp(key, "dbpass")) c->settings.dbpass = gcstrdup(value);
       else if (!strcmp(key, "secretKey")) c->settings.secretKey = gcstrdup(value);
+      else if (!strcmp(key, "googleVerify"))
+        goSpecParseGoogleVerify(&c->settings.googleVerify, value);
       else if (!strcmp(key, "vps"))
         goSettingsAddVps(c, value); /* "- vps: ssh@host" — nilai di header */
     } else if (!strcmp(subsection, "vps")) {
       goSettingsAddVps(c, value);
+    } else if (!strcmp(subsection, "googleVerify")) {
+      goSpecSetGoogleVerifyField(&c->settings.googleVerify, key, value);
     }
+    return;
+  }
+
+  if (section && !strcmp(section, "meta")) {
+    if (!subsection && !strcmp(key, "googleVerify"))
+      goSpecParseGoogleVerify(&c->googleVerify, value);
+    else if (subsection && !strcmp(subsection, "googleVerify"))
+      goSpecSetGoogleVerifyField(&c->googleVerify, key, value);
     return;
   }
 
@@ -483,7 +521,7 @@ static int goSpecSplitItems(const char *s, char items[][512], int max) {
           goSpecFlushItem(cur, &len, items, &count, max);
           continue;
         }
-      } else if ((ch == ',' || ch == '\n') && depth <= 1) {
+      } else if ((ch == ',' || ch == '\n') && depth == 0) {
         goSpecFlushItem(cur, &len, items, &count, max);
         continue;
       }
@@ -494,12 +532,27 @@ static int goSpecSplitItems(const char *s, char items[][512], int max) {
   return count;
 }
 
+static void goSpecParseGoogleVerify(GoGoogleVerify *verify, const char *value) {
+  if (!verify || !value) return;
+  char items[16][512];
+  int count = goSpecSplitItems(value, items, 16);
+  for (int i = 0; i < count; i++) {
+    char *colon = goSpecFindColon(items[i]);
+    if (!colon) continue;
+    *colon = '\0';
+    char *key = goSpecTrim(items[i]);
+    char *entry = goSpecTrim(colon + 1);
+    goSpecSetGoogleVerifyField(verify, key, entry);
+  }
+}
+
 static void goSpecApplyMap(GoSpec *c, const char *section, const char *key,
                            const char *value) {
   const char *target = section;
   if ((!target || !*target) && key &&
       (!strcmp(key, "settings") || !strcmp(key, "alias_paths") ||
-       !strcmp(key, "view") || !strcmp(key, "build")))
+       !strcmp(key, "view") || !strcmp(key, "build") ||
+       !strcmp(key, "meta")))
     target = key;
   if (!target || !*target) return;
 
@@ -594,7 +647,15 @@ static void goSpecProcessLine(GoSpec *c, char *line, int indent, char *section,
     return;
   }
   if (!quotedValue && value[0] == '{') {
-    goSpecApplyMap(c, sec, k, value);
+    if (sec && ((!strcmp(sec, "meta") || !strcmp(sec, "settings")) &&
+                !strcmp(k, "googleVerify"))) {
+      GoGoogleVerify *verify = !strcmp(sec, "meta")
+                                   ? &c->googleVerify
+                                   : &c->settings.googleVerify;
+      goSpecParseGoogleVerify(verify, value);
+    } else {
+      goSpecApplyMap(c, sec, k, value);
+    }
     return;
   }
   goSpecApply(c, sec, subsection[0] ? subsection : NULL, k, value);
@@ -668,7 +729,7 @@ static bool goSpecFindInDir(const char *dir, char *out, size_t cap) {
   return false;
 }
 
-static GoSpec goSpecLoad(void) {
+static GoSpec goSpecLoad(const char *secretOverride) {
   GoSpec c = goSpecDefaults();
   char cwd[PATH_MAX];
   if (!getcwd(cwd, sizeof(cwd))) return c;
@@ -717,6 +778,17 @@ static GoSpec goSpecLoad(void) {
     }
     hex++;
     /* Format: header algo, baris "check: <16hex>", lalu payload hex. */
+    bool noPasswd = !strncmp(hex, "password: none\n", 15);
+    if (noPasswd) hex += 15;
+    bool secretRequired = !strncmp(hex, "secret: required\n", 17);
+    if (secretRequired) hex += 17;
+    if (noPasswd && !secretRequired) {
+      fprintf(stderr,
+              "rupa go: spec passwordless tanpa secret ditolak; enkripsi ulang dengan --secret\n");
+      c.encryptedFailed = true;
+      free(content);
+      return c;
+    }
     const char *checkHex = NULL;
     if (!strncmp(hex, "check: ", 7)) {
       checkHex = hex + 7;
@@ -729,14 +801,29 @@ static GoSpec goSpecLoad(void) {
       }
       hex = nl + 1;
     }
-    char pass[256];
-    if (!specPromptPassword("spec password: ", pass, sizeof(pass)) || !*pass) {
-      fprintf(stderr, "rupa go: password kosong — spec terenkripsi tidak dibuka\n");
-      c.encryptedFailed = true;
-      free(content);
-      return c;
+    char pass[256] = {0};
+    const char *decryptKey = pass;
+    if (secretRequired) {
+      const char *secret = secretOverride && *secretOverride
+                               ? secretOverride
+                               : getenv("RUPA_SPEC_SECRET");
+      if (!secret || !*secret) {
+        fprintf(stderr,
+                "rupa go: RUPA_SPEC_SECRET diperlukan untuk spec terenkripsi ini\n");
+        c.encryptedFailed = true;
+        free(content);
+        return c;
+      }
+      decryptKey = secret;
+    } else if (!noPasswd) {
+      if (!specPromptPassword("spec password: ", pass, sizeof(pass)) || !*pass) {
+        fprintf(stderr, "rupa go: password kosong — spec terenkripsi tidak dibuka\n");
+        c.encryptedFailed = true;
+        free(content);
+        return c;
+      }
     }
-    char *plain = specDecryptText(algo, pass, checkHex, hex);
+    char *plain = specDecryptText(algo, decryptKey, checkHex, hex);
     memset(pass, 0, sizeof(pass));
     free(content);
     if (!plain) {
@@ -2366,6 +2453,7 @@ static void goHelp(void) {
   printf("Options:\n");
   printf("  -d          show detail error saat proses compile\n");
   printf("  --audit-js  audit 0%% JavaScript aplikasi (gagal bila source punya .js)\n");
+  printf("  --secret VALUE / --secret=VALUE  override RUPA_SPEC_SECRET\n");
 }
 
 int goCompile(const char *paths[], int length) {
@@ -2386,6 +2474,22 @@ int goCompile(const char *paths[], int length) {
     }
     if (!strcmp(a, "--audit-js")) {
       opt.auditJs = true;
+      continue;
+    }
+    if (!strcmp(a, "--secret")) {
+      if (++i >= length || !paths[i] || !*paths[i]) {
+        fprintf(stderr, "rupa go: --secret requires a non-empty value\n");
+        return 1;
+      }
+      opt.specSecret = paths[i];
+      continue;
+    }
+    if (!strncmp(a, "--secret=", 9)) {
+      opt.specSecret = a + 9;
+      if (!*opt.specSecret) {
+        fprintf(stderr, "rupa go: --secret requires a non-empty value\n");
+        return 1;
+      }
       continue;
     }
     if (!strcmp(a, "dev") || !strcmp(a, "build")) {
@@ -2421,7 +2525,7 @@ int goCompile(const char *paths[], int length) {
     return 1;
   }
 
-  GoSpec spec = goSpecLoad();
+  GoSpec spec = goSpecLoad(opt.specSecret);
   /* Kredensial asli ada di .spec terenkripsi — gagal membukanya berarti
    * konfigurasi tidak tersedia; jangan pernah jalan pakai defaults. */
   if (spec.encryptedFailed) return 1;
@@ -2534,7 +2638,10 @@ int goCompile(const char *paths[], int length) {
   specModuleProvide(specModuleBuild(
       spec.settings.host, spec.settings.port, spec.settings.protocol,
       spec.settings.dbhost, spec.settings.dbport, spec.settings.dbname,
-      spec.settings.dbuser, spec.settings.secretKey, spec.domain, spec.root,
+      spec.settings.dbuser, spec.settings.secretKey,
+      spec.googleVerify.name, spec.googleVerify.content,
+      spec.settings.googleVerify.name, spec.settings.googleVerify.content,
+      spec.domain, spec.root,
       spec.viewEngine, specBuildDest, spec.build.base));
 
   bool wasmWeb = spec.wasm &&

@@ -21,6 +21,8 @@ lib
 
 # Node modules
 docs/node_modules
+docs/spec.example
+docs/spec.example.out
 package-lock.json
 
 # Design, problems, todos for internal usage
