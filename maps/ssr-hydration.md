@@ -118,3 +118,19 @@ satria -w -j4 --dev
   (atau `@request`). Handler route menerima `req.form` dan menjawab; `construct()` tidak
   lagi memeriksa method.
 - Alias `@request` belum diuji.
+
+## Catatan 2 Jan 2027: routing file-based `[id]` (design/clientssr.md langkah 3)
+- `core/src/prompt/page.c` `pageResolvePath` sekarang menelusuri `app/` per
+  segmen: literal dulu (`<dir>/<seg>.rp`, `<dir>/<seg>/main.rp`,
+  `<dir>/<seg>/index.rp`), lalu folder dinamis `[nama]` (urut nama).
+- `/user/42` → `app/user/[id]/index.rp`; `/user/42/profile` →
+  `app/user/[id]/profile.rp`. Nilai segmen masuk ke `req.params.<nama>`
+  lewat `pageApplyRouteParams` di `pageRun`; segmen literal menang atas
+  dinamis (`/user/new` → `app/user/new.rp`).
+- Segmen `:param` pada route explicit `_` tetap dilewati seperti dulu
+  (`/card/:id` → `app/card.rp`/`main.rp`/`index.rp`).
+- Berlaku di `rupa go dev` tanpa `serve.rp` (server default). router
+  `http.createRouter`/`app.use`/`@routes` belum ada.
+- Verifikasi manual: proyek sementara port 8099, `GET /`, `/user`,
+  `/user/42`, `/user/42/profile`, `/user/new`, `/user/42/nope` → 200/200/
+  `user:42`/`profile:42`/`static-new`/404. Build `satria -w -j4` sukses.

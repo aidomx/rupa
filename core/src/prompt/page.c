@@ -265,54 +265,193 @@ void pageDevPrepare(const char *root) {
   }
 }
 
-/* Route → path file halaman. false bila tidak ada kandidat yang ada. */
-static bool pageResolvePath(const char *route, char *out, size_t cap) {
-  if (!route || route[0] != '/') return false;
-  if (strstr(route, "..")) return false;
+/* ==================== resolver path halaman ==================== */
 
-  /* Susun path relatif per segmen; segmen `:param` dilewati supaya
-   * `/card/:id` memakai app/card.rp / app/card/main.rp. */
-  char rel[512];
-  size_t used = 0;
-  rel[0] = '\0';
+#define PAGE_ROUTE_MAX_SEGMENTS 32
+#define PAGE_ROUTE_MAX_PARAMS 16
+#define PAGE_ROUTE_MAX_DYN 16
+
+typedef struct {
+  char segs[PAGE_ROUTE_MAX_SEGMENTS][256];
+  int count;
+} PageRouteSegments;
+
+typedef struct {
+  char name[64];
+  char value[256];
+} PageRouteParam;
+
+static bool pagePathIsFile(const char *path) {
+  struct stat st;
+  return stat(path, &st) == 0 && S_ISREG(st.st_mode);
+}
+
+static bool pagePathIsDir(const char *path) {
+  struct stat st;
+  return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
+}
+
+static bool pageJoinPath(char *out, size_t cap, const char *dir, const char *name) {
+  int n = snprintf(out, cap, "%s/%s", dir, name);
+  return n > 0 && (size_t)n < cap;
+}
+
+/* Nama folder dinamis `[nama]` → nama parameter. 0 bila bukan bentuk sah. */
+static size_t pageDynamicName(const char *name, char *out, size_t cap) {
+  if (!name || name[0] != '[') return 0;
+  const char *end = strchr(name + 1, ']');
+  if (!end || end[1] != '\0') return 0;
+  size_t len = (size_t)(end - (name + 1));
+  if (len == 0 || len >= cap) return 0;
+  if (!(isalpha((unsigned char)name[1]) || name[1] == '_')) return 0;
+  for (size_t i = 1; i < len; i++)
+    if (!(isalnum((unsigned char)name[1 + i]) || name[1 + i] == '_')) return 0;
+  memcpy(out, name + 1, len);
+  out[len] = '\0';
+  return len;
+}
+
+/* Pecah route menjadi segmen; segmen `:param` dilewati supaya
+ * `/card/:id` tetap memakai app/card.rp / app/card/main.rp. */
+static int pageSplitRoute(const char *route, PageRouteSegments *rs) {
+  if (!route || route[0] != '/') return -1;
+  if (strstr(route, "..")) return -1;
+  rs->count = 0;
   const char *src = route;
   while (*src == '/') src++;
   while (*src) {
     const char *end = strchr(src, '/');
     size_t len = end ? (size_t)(end - src) : strlen(src);
     if (len > 0 && src[0] != ':') {
-      if (used > 0) {
-        if (used + 1 >= sizeof(rel)) return false;
-        rel[used++] = '/';
-      }
-      if (used + len >= sizeof(rel)) return false;
-      memcpy(rel + used, src, len);
-      used += len;
-      rel[used] = '\0';
+      if (rs->count >= PAGE_ROUTE_MAX_SEGMENTS) return -1;
+      if (len >= sizeof(rs->segs[0])) return -1;
+      memcpy(rs->segs[rs->count], src, len);
+      rs->segs[rs->count][len] = '\0';
+      rs->count++;
     }
     if (!end) break;
     src = end + 1;
   }
+  return rs->count;
+}
 
-  char candidates[2][PATH_MAX];
+/* Coba file halaman akar untuk satu path dasar: `<base>.rp`, lalu
+ * `<base>/main.rp`, lalu `<base>/index.rp`. */
+static bool pageTryRootFile(const char *base, char *out, size_t cap) {
+  char candidate[PATH_MAX];
+  int n = snprintf(candidate, sizeof(candidate), "%s.rp", base);
+  if (n > 0 && (size_t)n < sizeof(candidate) && pagePathIsFile(candidate)) {
+    rupaCopyStr(out, cap, candidate);
+    return true;
+  }
+  n = snprintf(candidate, sizeof(candidate), "%s/main.rp", base);
+  if (n > 0 && (size_t)n < sizeof(candidate) && pagePathIsFile(candidate)) {
+    rupaCopyStr(out, cap, candidate);
+    return true;
+  }
+  n = snprintf(candidate, sizeof(candidate), "%s/index.rp", base);
+  if (n > 0 && (size_t)n < sizeof(candidate) && pagePathIsFile(candidate)) {
+    rupaCopyStr(out, cap, candidate);
+    return true;
+  }
+  return false;
+}
+
+static int pageStrCmp(const void *a, const void *b) {
+  return strcmp((const char *)a, (const char *)b);
+}
+
+/* Kumpulkan folder dinamis `[nama]` di `dir` (urut nama agar deterministik). */
+static int pageListDynamicDirs(const char *dir, char names[][256], int max) {
+  DIR *d = opendir(dir);
+  if (!d) return 0;
   int count = 0;
-  if (rel[0] == '\0') {
-    pageRootJoin(candidates[count++], PATH_MAX, "app/main.rp");
-  } else {
-    char tmp[PATH_MAX];
-    snprintf(tmp, sizeof(tmp), "app/%s.rp", rel);
-    pageRootJoin(candidates[count++], PATH_MAX, tmp);
-    snprintf(tmp, sizeof(tmp), "app/%s/main.rp", rel);
-    pageRootJoin(candidates[count++], PATH_MAX, tmp);
+  struct dirent *entry;
+  while ((entry = readdir(d)) != NULL && count < max) {
+    char param[64];
+    if (!pageDynamicName(entry->d_name, param, sizeof(param))) continue;
+    char full[PATH_MAX];
+    if (!pageJoinPath(full, sizeof(full), dir, entry->d_name)) continue;
+    if (!pagePathIsDir(full)) continue;
+    snprintf(names[count], 256, "%s", entry->d_name);
+    count++;
+  }
+  closedir(d);
+  if (count > 1) qsort(names, (size_t)count, 256, pageStrCmp);
+  return count;
+}
+
+/* Lewati segmen route dari `idx` di direktori `dir`: segmen literal dulu,
+ * lalu folder dinamis `[nama]`. Parameter dinamis dikumpulkan di `params`. */
+static bool pageResolveWalk(const char *dir, const PageRouteSegments *rs, int idx,
+                            char *out, size_t cap, PageRouteParam *params,
+                            int *paramCount, int depth) {
+  if (depth > PAGE_ROUTE_MAX_SEGMENTS || idx >= rs->count) return false;
+  const char *seg = rs->segs[idx];
+  bool last = (idx == rs->count - 1);
+
+  char base[PATH_MAX];
+  if (!pageJoinPath(base, sizeof(base), dir, seg)) return false;
+  if (last) {
+    if (pageTryRootFile(base, out, cap)) return true;
+  } else if (pagePathIsDir(base) &&
+             pageResolveWalk(base, rs, idx + 1, out, cap, params, paramCount, depth + 1)) {
+    return true;
   }
 
-  struct stat st;
-  for (int i = 0; i < count; i++)
-    if (stat(candidates[i], &st) == 0 && S_ISREG(st.st_mode)) {
-      rupaCopyStr(out, cap, candidates[i]);
+  char dynNames[PAGE_ROUTE_MAX_DYN][256];
+  int dynCount = pageListDynamicDirs(dir, dynNames, PAGE_ROUTE_MAX_DYN);
+  for (int i = 0; i < dynCount; i++) {
+    char param[64];
+    if (!pageDynamicName(dynNames[i], param, sizeof(param))) continue;
+    char dynDir[PATH_MAX];
+    if (!pageJoinPath(dynDir, sizeof(dynDir), dir, dynNames[i])) continue;
+    if (last) {
+      char rootOut[PATH_MAX];
+      if (!pageTryRootFile(dynDir, rootOut, sizeof(rootOut))) continue;
+      if (*paramCount >= PAGE_ROUTE_MAX_PARAMS) return false;
+      snprintf(params[*paramCount].name, sizeof(params[*paramCount].name), "%s", param);
+      snprintf(params[*paramCount].value, sizeof(params[*paramCount].value), "%s", seg);
+      (*paramCount)++;
+      rupaCopyStr(out, cap, rootOut);
       return true;
     }
+    if (*paramCount >= PAGE_ROUTE_MAX_PARAMS) continue;
+    int saved = *paramCount;
+    snprintf(params[saved].name, sizeof(params[saved].name), "%s", param);
+    snprintf(params[saved].value, sizeof(params[saved].value), "%s", seg);
+    *paramCount = saved + 1;
+    if (pageResolveWalk(dynDir, rs, idx + 1, out, cap, params, paramCount, depth + 1))
+      return true;
+    *paramCount = saved;
+  }
   return false;
+}
+
+/* Route → path file halaman. false bila tidak ada kandidat yang ada.
+ * Mengisi `params`/`paramCount` dengan segmen folder `[nama]` yang cocok. */
+static bool pageResolvePath(const char *route, char *out, size_t cap,
+                            PageRouteParam *params, int *paramCount) {
+  if (paramCount) *paramCount = 0;
+  PageRouteSegments rs;
+  int count = pageSplitRoute(route, &rs);
+  if (count < 0) return false;
+
+  if (count == 0) {
+    char mainPath[PATH_MAX];
+    pageRootJoin(mainPath, sizeof(mainPath), "app/main.rp");
+    if (!pagePathIsFile(mainPath)) return false;
+    rupaCopyStr(out, cap, mainPath);
+    return true;
+  }
+
+  char appDir[PATH_MAX];
+  pageRootJoin(appDir, sizeof(appDir), "app");
+  int localCount = 0;
+  PageRouteParam localParams[PAGE_ROUTE_MAX_PARAMS];
+  if (!params) params = localParams;
+  if (!paramCount) paramCount = &localCount;
+  return pageResolveWalk(appDir, &rs, 0, out, cap, params, paramCount, 0);
 }
 
 /* ==================== resolver nama controller ==================== */
@@ -778,9 +917,24 @@ page_call_entry:
   return true;
 }
 
+/* Isi `req.params` dengan parameter folder `[nama]` hasil resolusi route. */
+static void pageApplyRouteParams(RuntimeValue req, const PageRouteParam *params,
+                                 int count) {
+  if (count <= 0 || req.type != VALUE_OBJECT) return;
+  RuntimeValue paramsObj = valueNull();
+  if (!valueObjectGet(req, "params", &paramsObj) || paramsObj.type != VALUE_OBJECT)
+    paramsObj = valueObject(NULL);
+  for (int i = 0; i < count; i++)
+    valueObjectSet(&paramsObj, params[i].name, valueString(params[i].value));
+  valueObjectSet(&req, "params", paramsObj);
+}
+
 bool pageRun(const char *route, RuntimeValue req, RuntimeValue res, Error *error) {
   char path[PATH_MAX];
-  if (!pageResolvePath(route, path, sizeof(path))) return false;
+  PageRouteParam params[PAGE_ROUTE_MAX_PARAMS];
+  int paramCount = 0;
+  if (!pageResolvePath(route, path, sizeof(path), params, &paramCount)) return false;
+  pageApplyRouteParams(req, params, paramCount);
   return pageExecute(path, NULL, req, res, error);
 }
 

@@ -10,8 +10,16 @@ Saat `rupa go dev` berjalan di proyek web tanpa `serve.rp`, halaman dicari
 berdasarkan path:
 
 - `/` → `app/main.rp` (atau `main.rp` bila tidak ada);
-- `/about` → `app/about.rp` atau `app/about/main.rp`;
-- `/card` → `app/card.rp` atau `app/card/main.rp`.
+- `/about` → `app/about.rp`, `app/about/main.rp`, atau `app/about/index.rp`;
+- `/card` → `app/card.rp`, `app/card/main.rp`, atau `app/card/index.rp`;
+- `/user/42` → `app/user/[id]/index.rp` (parameter `id` = `42`);
+- `/user/42/profile` → `app/user/[id]/profile.rp` (parameter `id` = `42`).
+
+Folder `[nama]` mencocokkan satu segmen path dan nilainya tersedia di
+`req.params.nama` (selalu string, belum di-decode). `index.rp`/`main.rp`
+di dalam folder adalah akar rute. Segmen literal menang atas segmen
+dinamis, jadi `app/user/new.rp` dipakai untuk `/user/new` walau ada
+`app/user/[id]/index.rp`.
 
 Path yang tidak punya halaman dicoba sebagai file statis di akar proyek.
 Dengan `serve.rp`, `handle(method, path)` atau

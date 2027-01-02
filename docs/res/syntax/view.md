@@ -475,8 +475,12 @@ aplikasi:
 
 - `/` dijalankan dari entry project — `app/main.rp`, atau `main.rp` bila
   `app/main.rp` tidak ada;
-- path lain dicoba sebagai halaman otomatis: `/about` → `app/about.rp` atau
-  `app/about/main.rp`, `/card` → `app/card.rp` atau `app/card/main.rp`;
+- path lain dicoba sebagai halaman otomatis: `/about` → `app/about.rp`,
+  `app/about/main.rp`, atau `app/about/index.rp`; `/card` → `app/card.rp`,
+  `app/card/main.rp`, atau `app/card/index.rp`;
+- segmen dinamis memakai folder `[nama]`: `/user/42` →
+  `app/user/[id]/index.rp` dan `/user/42/profile` →
+  `app/user/[id]/profile.rp`, dengan nilai `id` di `req.params.id`;
 - bila tidak ada halaman yang cocok, file statis di akar project dilayani
   (termasuk `index.html` untuk `/`), mirip `python3 -m http.server`.
 

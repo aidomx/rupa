@@ -90,11 +90,11 @@ app.listen(spec.settings.port,
   sesuai jumlah yang dideklarasikan.
 - **`_` (atau tanpa argumen ke-2):** rute halaman otomatis. File dicari
   relatif cwd: `/` → `app/main.rp`, `/about` → `app/about.rp` lalu
-  `app/about/main.rp`, `/a/b` → `app/a/b.rp` lalu `app/a/b/main.rp`.
-  Segmen `:param` dilewati saat mencari file, jadi `/card/:id` memakai
-  `app/card.rp` lalu `app/card/main.rp`. Halaman dijalankan per request
-  (simpan file = request berikutnya pakai versi baru) lalu `main`
-  dipanggil.
+  `app/about/main.rp` lalu `app/about/index.rp`, `/a/b` → `app/a/b.rp`
+  lalu `app/a/b/main.rp` lalu `app/a/b/index.rp`. Segmen `:param`
+  dilewati saat mencari file, jadi `/card/:id` memakai `app/card.rp` lalu
+  `app/card/main.rp`. Halaman dijalankan per request (simpan file = request
+  berikutnya pakai versi baru) lalu `main` dipanggil.
 - **Handler string — controller:** string merujuk file di `app/`.
   `app.get('/login', 'Login')` menjalankan `app/login.rp` (function
   `main`, atau `class main.construct`). `app.post('/login',

@@ -235,6 +235,7 @@ browser: setInterval(fetch('/__rupa/dev'), 1000)
 | Lokasi | Keputusan |
 |---|---|
 | `bade/src/http_server.c` `httpDevStamp` / `httpDevStampDir` | XOR hash file `.rp/.rpx/.css/.js/.mjs/.html/.htm`; lewati hidden, `dist`, `build`, `node_modules`, `vendor`, `target`; depth maks 12 |
+| `core/src/prompt/page.c` `pageResolvePath` | Default dev tanpa `serve.rp`: halaman dicari per segmen; literal `<dir>/<seg>.rp` / `main.rp` / `index.rp`, lalu folder dinamis `[nama]` (nilai masuk `req.params.nama`). Catatan 2 Jan 2027, detail di `maps/ssr-hydration.md`. |
 | `bade/src/http_server.c` `httpDevInjectReload` | hanya status 200 + `Content-Type: text/html`; lewati halaman `rupa-host.js`; tambah `Cache-Control: no-store` |
 | `bade/src/http_server.c` `httpDevWatchThread` | thread detached saat `hot.reload` dan root bukan `dist/` wasm (cek `manifest.json`); bandingkan stamp tiap 400 ms dan cetak satu baris log saat berubah |
 | `core/src/prompt/go.c` `goDevServer` | meneruskan `spec->hot.reload` ke `httpRunDefaultDev` |
