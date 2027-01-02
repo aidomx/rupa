@@ -1,8 +1,11 @@
 <!-- Doctype ditambahkan renderDocument() di app/main.rp. -->
 <html lang="id" id="@document" class="Page {{pageClass}}">
+<head>
   {{{meta}}}
   {{{styles}}}
+</head>
 
+<body>
   <!-- Menu mobile: checkbox tanpa JS. Diletakkan sebelum .Layout agar
        sidebar bisa ditampilkan lewat :checked ~ .Layout .Sidebar. -->
   <input type="checkbox" id="navToggle" class="NavToggle">
@@ -40,4 +43,5 @@
     <p>© Dokumentasi Rupa — 2026</p>
     <p>Dibangun dengan Rupa dan modul markdown.</p>
   </footer>
+</body>
 </html>
