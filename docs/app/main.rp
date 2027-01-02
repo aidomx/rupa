@@ -1,6 +1,9 @@
 import json, strings from rupa
 import fs, spec from rupa
 import resources as r, renderAll, renderDocument from rupa.view
+import meta as metaBuilder from rupa.view
+import style as styleBuilder from rupa.view
+import sitemap as sitemapApi from rupa.view
 
 /**
  * app/main.rp — halaman dokumentasi Rupa (view.engine = markdown).
@@ -206,7 +209,17 @@ const SOFTWARE_ID = SITE_ROOT + "/#software"
 const DOC_LIST_ID = SITE_ROOT + "/#documentation"
 const LICENSE_URL = REPO_URL + "/blob/dev/LICENSE"
 
-const SITE_DESCRIPTION = "Dokumentasi bahasa pemrograman Rupa: syntax, grammar, modul bawaan, dan struktur proyek."
+const SITE_DESCRIPTION = "Dokumentasi bahasa pemrograman Rupa: bahasa fullstack ringan (~1.5 MB) berbasis C untuk CLI, SSR, dan WebAssembly, lengkap dengan sintaks, modul bawaan, dan struktur proyek."
+loadMetaSource() {
+  path = spec.root + "/res/meta.rpx"
+  if !fs.exists(path) {
+    print("meta: resource tidak ditemukan: " + path)
+    return ""
+  }
+  return fs.read(path)
+}
+
+const META_SOURCE = loadMetaSource()
 
 /* URL absolut untuk key halaman. Selalu memakai origin produksi, bukan
  * base build, karena @id/URL schema tidak boleh berubah antar-lingkungan.
@@ -337,20 +350,23 @@ pub robots() {
 
 /* sitemap.xml — semua halaman di NAV dengan URL kanonik absolut. */
 pub sitemap() {
-  out = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-  out = out + "<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n"
+  urls = []
   g = 0
   while g < NAV.length {
     i = 0
     while i < NAV[g].items.length {
       it = NAV[g].items[i]
-      out = out + "  <url><loc>" + absUrl(it.key) + "</loc></url>\n"
+      urls.push(absUrl(it.key))
       i = i + 1
     }
     g = g + 1
   }
-  out = out + "</urlset>\n"
-  return out
+  path = spec.root + "/res/sitemap.rpx"
+  if !fs.exists(path) {
+    print("sitemap: template tidak ditemukan: " + path)
+    return ""
+  }
+  return sitemapApi.build(fs.read(path), urls)
 }
 
 breadcrumbOf(title, key) {
@@ -478,7 +494,7 @@ schemaFor(title, key, html) {
   encoded = json.stringify(payload)
   /* `</script>` di dalam JSON akan menutup tag; amankan semua `</`. */
   encoded = strings.replaceAll(encoded, "</", "<\\/")
-  return "<script type=\"application/ld+json\">" + encoded + "</script>"
+  return encoded
 }
 
 /* --- CSS inline ---------------------------------------------------------
@@ -492,13 +508,13 @@ stylesheet() {
   }
   path = rootDir + "/styles/global.css"
   if fs.exists(path) {
-    return "<style>" + fs.read(path) + "</style>"
+    return styleBuilder.inlineCss(fs.read(path))
   }
   /* Fallback bila file hilang: tetap pakai stylesheet eksternal. */
-  return "<link rel=\"stylesheet\" href=\"/styles/global.css\">"
+  return styleBuilder.linkCss("/styles/global.css")
 }
 
-/* Slot layout: judul, isi markdown, sidebar, pager, schema, dan CSS. */
+/* Slot layout: metadata, isi markdown, sidebar, pager, dan CSS. */
 pageSlots(title, body, key) {
   prev = neighborOf(key, -1)
   next = neighborOf(key, 1)
@@ -515,13 +531,21 @@ pageSlots(title, body, key) {
     nextHref = hrefFor(next.key)
   }
   description = SITE_DESCRIPTION
-  seoLinks = ""
+  canonical = ""
   if key != "" {
     description = summaryOf(body)
-    url = absUrl(key)
-    seoLinks = "<link rel=\"canonical\" href=\"" + url + "\">\n" +
-    "  <meta property=\"og:url\" content=\"" + url + "\">"
+    canonical = absUrl(key)
   }
+  pageMeta = metaBuilder.build(META_SOURCE, {
+    title: title,
+    description: description,
+    robots: key == "" ? "noindex" : "index,follow",
+    canonical: canonical,
+    ogTitle: title + " — Rupa",
+    ogDescription: description,
+    ogUrl: canonical,
+    schema: schemaFor(title, key, body)
+  })
   contentClass = ""
   docClass = ""
   pageClass = ""
@@ -533,9 +557,7 @@ pageSlots(title, body, key) {
   return {
     title: title,
     body: body,
-    description: description,
-    seoLinks: seoLinks,
-    robots: key == "" ? "noindex" : "index,follow",
+    meta: pageMeta,
     navItems: navItems(key),
     contentClass: contentClass,
     docClass: docClass,
@@ -544,7 +566,6 @@ pageSlots(title, body, key) {
     prevHref: prevHref,
     nextTitle: nextTitle,
     nextHref: nextHref,
-    schema: schemaFor(title, key, body),
     styles: stylesheet()
   }
 }

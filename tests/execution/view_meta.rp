@@ -1,0 +1,29 @@
+import meta as metaBuilder from rupa.view
+
+o = "{"
+c = "}"
+titleSlot = o + o + "title" + c + c
+descriptionSlot = o + o + "description" + c + c
+urlSlot = o + o + "url" + c + c
+schemaSlot = o + o + "schema" + c + c
+source = "title = \"" + titleSlot + "\"\n" +
+  "description = \"" + descriptionSlot + "\"\n" +
+  "canonical = \"" + urlSlot + "\"\n" +
+  "schema = " + schemaSlot + "\n"
+rendered = metaBuilder.build(source, {
+  title: "Rupa <docs>",
+  description: "Docs & guides",
+  url: "https://example.test/docs?a=1&b=2",
+  schema: "{\"@type\":\"WebSite\"}"
+})
+assertEq(rendered,
+  "<title>Rupa &lt;docs&gt;</title>\n" +
+  "<meta name=\"description\" content=\"Docs &amp; guides\">\n" +
+  "<link rel=\"canonical\" href=\"https://example.test/docs?a=1&amp;b=2\">\n" +
+  "<script type=\"application/ld+json\">{\"@type\":\"WebSite\"}</script>\n")
+
+assertEq(metaBuilder.build("title = \"" + titleSlot + "\"\n",
+  {title: "a " + o + o + "url" + c + c}),
+  "<title>a " + o + o + "url" + c + c + "</title>\n")
+assertEq(metaBuilder.build("title = \"" + titleSlot + "\"\ncharset = UTF-8\n"),
+  "<meta charset=\"UTF-8\">\n")

@@ -9,3 +9,4 @@ export resources from ./resources -> {
 export render, renderAll, renderDocument, renderHydratable, addRids, renderHtml from ./render
 export style from ./style
 export meta from ./meta
+export sitemap from ./sitemap

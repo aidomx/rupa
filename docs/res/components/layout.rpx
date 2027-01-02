@@ -1,19 +1,7 @@
 <!-- Doctype ditambahkan renderDocument() di app/main.rp. -->
 <html lang="id" id="@document" class="Page {{pageClass}}">
-  {{{meta}}} 
-  <title>{{title}} — Rupa</title>
-  <meta name="description" content="{{description}}">
-  <meta name="robots" content="{{robots}}">
-  {{{seoLinks}}}
-  <meta property="og:type" content="website">
-  <meta property="og:site_name" content="Dokumentasi Rupa">
-  <meta property="og:locale" content="id_ID">
-  <meta property="og:title" content="{{title}} — Rupa">
-  <meta property="og:description" content="{{description}}">
-  <meta name="twitter:card" content="summary">
-  <link rel="icon" href="data:,">
+  {{{meta}}}
   {{{styles}}}
-  {{{schema}}}
 
   <!-- Menu mobile: checkbox tanpa JS. Diletakkan sebelum .Layout agar
        sidebar bisa ditampilkan lewat :checked ~ .Layout .Sidebar. -->

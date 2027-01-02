@@ -1,4 +1,4 @@
-import strings from rupa
+import json, strings from rupa
 
 /* meta.rpx → HTML <meta>.
  *
@@ -197,6 +197,8 @@ renderMeta(key, value) {
   t = value.trim()
   if t.startsWith("{") && t.endsWith("}") {
     pairs = parsePairs(t.slice(1, t.length - 1))
+    contentIndex = pairIndex(pairs, "content")
+    if contentIndex >= 0 && pairs[contentIndex].value == "" { return "" }
     if (key == "view" || key == "viewport") && pairIndex(pairs, "content") < 0 && pairIndex(pairs, "name") < 0 {
       return "<meta name=\"viewport\" content=\"" + escapeAttr(viewportContent(pairs)) + "\">"
     }
@@ -204,6 +206,7 @@ renderMeta(key, value) {
   }
 
   v = unquote(t)
+  if v == "" { return "" }
   if key == "content" || key == "charset" {
     return "<meta charset=\"" + escapeAttr(v) + "\">"
   }
@@ -213,8 +216,72 @@ renderMeta(key, value) {
   return "<meta name=\"" + escapeAttr(kebab(key)) + "\" content=\"" + escapeAttr(v) + "\">"
 }
 
+renderEntry(key, value) {
+  text = value.trim()
+  if key == "title" {
+    return "<title>" + escapeAttr(unquote(text)) + "</title>"
+  }
+  if key == "canonical" || key == "favicon" {
+    href = unquote(text)
+    if href == "" { return "" }
+    rel = key == "canonical" ? "canonical" : "icon"
+    return "<link rel=\"" + rel + "\" href=\"" + escapeAttr(href) + "\">"
+  }
+  if key == "schema" {
+    if text == "" { return "" }
+    return "<script type=\"application/ld+json\">" + text + "</script>"
+  }
+  return renderMeta(key, value)
+}
+
+/* Ganti {{name}} hanya di template sumber; nilai binding tidak diproses
+ * ulang sehingga placeholder di dalam konten tidak berubah tanpa sengaja. */
+interpolate(source, bindings) {
+  if type(bindings) != "object" { return source }
+  keys = json.keys(bindings)
+  out = ""
+  cursor = 0
+  while cursor < source.length {
+    start = source.indexOf("{{", cursor)
+    if start < 0 {
+      out = out + source.slice(cursor, source.length)
+      break
+    }
+    end = source.indexOf("}}", start + 2)
+    if end < 0 {
+      out = out + source.slice(cursor, source.length)
+      break
+    }
+    out = out + source.slice(cursor, start)
+    name = source.slice(start + 2, end).trim()
+    found = false
+    i = 0
+    while i < keys.length {
+      if keys[i] == name {
+        found = true
+        break
+      }
+      i = i + 1
+    }
+    if found {
+      value = bindings.get(name)
+      if type(value) == "string" {
+        out = out + value
+      } else if type(value) != "null" {
+        out = out + json.stringify(value)
+      }
+    } else {
+      out = out + source.slice(start, end + 2)
+    }
+    cursor = end + 2
+  }
+  return out
+}
+
 /* Ubah isi res/meta.rpx menjadi deretan tag <meta>. */
-pub build(source) {
+pub build(source, bindings) {
+  hasBindings = type(bindings) == "object"
+  source = interpolate(source, bindings)
   out = []
   lines = source.split("\n")
   i = 0
@@ -229,6 +296,15 @@ pub build(source) {
     key = line.slice(0, eq).trim()
     value = line.slice(eq + 1, line.length).trim()
     if key == "" || value == "" { continue }
+    if !hasBindings && value.contains("{{") && value.contains("}}") {
+      continue
+    }
+
+    if key == "schema" {
+      entry = renderEntry(key, value)
+      if entry != "" { out.push(entry) }
+      continue
+    }
 
     if value.startsWith("{") {
       depth = braceDepth(value)
@@ -239,7 +315,8 @@ pub build(source) {
       }
     }
 
-    out.push(renderMeta(key, value))
+    entry = renderEntry(key, value)
+    if entry != "" { out.push(entry) }
   }
 
   if out.length == 0 { return "" }

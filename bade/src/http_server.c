@@ -1184,6 +1184,8 @@ static bool httpTryRuntimeScript(const char *path, const HttpRequest *req,
 /* ==================== Process a pending request (called from main thread) ==================== */
 static unsigned long long httpDevStamp(const char *root);
 static void httpDevInjectReload(HttpResponse *res);
+static bool devReloadEnabled = false;
+static char devReloadRoot[PATH_MAX] = ".";
 
 static void processRequest(PendingRequest *pr) {
   ServerEntry *server = &serverTable[pr->server_id];
@@ -1198,6 +1200,15 @@ static void processRequest(PendingRequest *pr) {
   if (q) *q = '\0';
 
   HttpResponse *res = &pr->response;
+  if (devReloadEnabled && !appBuildMode && !strcmp(req.method, "GET") &&
+      routePathEquals(route_path, "/__rupa/dev")) {
+    char stampBuf[64];
+    int n = snprintf(stampBuf, sizeof(stampBuf), "%llu",
+                     httpDevStamp(devReloadRoot));
+    httpRespondStatus(res, 200, "text/plain; charset=utf-8");
+    if (n > 0) (void)httpBodyAssign(res, stampBuf, (size_t)n);
+    return;
+  }
   if (!strcmp(req.method, "GET") && httpTryRuntimeScript(route_path, &req, res)) return;
   RuntimeValue params = valueObject(NULL);
   RuntimeValue req_val = httpBuildReqObject(&req);
@@ -1215,15 +1226,6 @@ static void processRequest(PendingRequest *pr) {
      * Halaman di-parse ulang tiap request (hot reload), termasuk modul
      * lokal karena module cache di-reset. */
     if (server->default_dev) {
-      /* Endpoint stamp untuk auto reload browser (dev only). */
-      if (!strcmp(req.method, "GET") && routePathEquals(route_path, "/__rupa/dev")) {
-        char stampBuf[64];
-        int n = snprintf(stampBuf, sizeof(stampBuf), "%llu",
-                         httpDevStamp(server->default_root));
-        httpRespondStatus(res, 200, "application/json; charset=utf-8");
-        if (n > 0) (void)httpBodyAssign(res, stampBuf, (size_t)n);
-        return;
-      }
       pageDevPrepare(server->default_root);
       bool ok = false;
       if (routePathEquals(route_path, "/") && server->default_entry[0])
@@ -1283,6 +1285,7 @@ static void processRequest(PendingRequest *pr) {
     } else {
       httpApplyNotFound(res, req_val, res_val);
     }
+    httpDevInjectReload(res);
     return;
   }
 
@@ -1543,6 +1546,12 @@ void httpStopAllServers(void) {
 }
 
 void httpSetAppListenBlocking(bool block) { appListenBlocking = block; }
+
+void httpSetDevReload(const char *root, bool enabled) {
+  devReloadEnabled = enabled;
+  snprintf(devReloadRoot, sizeof(devReloadRoot), "%s",
+           (root && *root) ? root : ".");
+}
 
 /* ==================== static build (rupa go build) ==================== */
 /* `rupa go build` menjalankan serve.rp dalam mode build: app.listen tidak
@@ -2153,8 +2162,6 @@ static InterpreterResult appListen(int argc, RuntimeValue *argv, RuntimeEnv *env
  * sisipkan script kecil yang mem-polling `/__rupa/dev` (stamp dari mtime
  * file sumber). Stamp berubah = reload halaman. Nonaktif saat hot.reload
  * false atau `rupa go build` (build statis tidak menyertakan script). */
-static bool devReloadEnabled = false;
-
 /* Ekstensi file yang ikut menentukan stamp. */
 static bool httpDevWatchable(const char *name) {
   static const char *exts[] = {".rp", ".rpx", ".css", ".js", ".mjs", ".html", ".htm"};
@@ -2266,7 +2273,7 @@ static const char *httpDevFindCI(const char *hay, const char *needle) {
 
 /* Sisipkan script polling sebelum `</body>` (atau di akhir dokumen). */
 static void httpDevInjectReload(HttpResponse *res) {
-  if (!devReloadEnabled || !res || res->status != 200) return;
+  if (!devReloadEnabled || appBuildMode || !res || res->status != 200) return;
   if (!res->body || res->body_len <= 0 || !res->headers_buf) return;
   if (!httpDevFindCI(res->headers_buf, "Content-Type: text/html")) return;
   /* Halaman wasm memakai reload sendiri lewat manifest.json. */
@@ -2278,7 +2285,7 @@ static void httpDevInjectReload(HttpResponse *res) {
       "{cache:\"no-store\"}).then(function(r){return r.text()})"
       ".then(function(t){t=t.trim();if(!s){s=t;return}"
       "if(t!==s)location.reload()}).catch(function(){})}"
-      "setInterval(p,1000)})()</script>\n";
+      "p();setInterval(p,1000)})()</script>\n";
   size_t slen = strlen(script);
   const char *at = httpDevFindCI(res->body, "</body>");
   size_t pos = at ? (size_t)(at - res->body) : (size_t)res->body_len;
@@ -2346,7 +2353,7 @@ int httpRunDefaultDev(const char *entry, const char *root, int port, bool hotRel
     return 1;
   }
 
-  devReloadEnabled = hotReload;
+  httpSetDevReload(root, hotReload);
 
   printf("serve: http://127.0.0.1:%d (dev server default — %s)\n", port,
          (entry && *entry) ? entry : "static files");

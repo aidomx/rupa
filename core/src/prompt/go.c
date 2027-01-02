@@ -1818,6 +1818,28 @@ static bool goAssetScanDir(const char *srcDir, const char *relBase,
   return ok;
 }
 
+static bool goCopyProjectAssets(const char *destDir) {
+  const char *root = goProjectRoot();
+  if (!root || !*root) root = ".";
+
+  char src[PATH_MAX * 2], dest[PATH_MAX * 2];
+  int srcLen = snprintf(src, sizeof(src), "%s/assets", root);
+  int destLen = snprintf(dest, sizeof(dest), "%s/assets", destDir);
+  if (srcLen < 0 || (size_t)srcLen >= sizeof(src) || destLen < 0 ||
+      (size_t)destLen >= sizeof(dest))
+    return false;
+
+  goRemoveTree(dest);
+  struct stat st;
+  if (stat(src, &st) != 0) return errno == ENOENT;
+  if (!S_ISDIR(st.st_mode)) return false;
+
+  GoAssetList assets = {0};
+  bool ok = goAssetScanDir(src, "assets", destDir, &assets, 0);
+  goAssetListFree(&assets);
+  return ok;
+}
+
 /* Sisipkan query `?v=<hash>` pada referensi `assets/style.css` di HTML.
  * Dipakai untuk halaman SSR hasil serveBuild agar cache busting sama
  * dengan shell client-only dan manifest. */
@@ -2617,6 +2639,11 @@ int goCompile(const char *paths[], int length) {
       if (s != 2) {
         status = s;
         handled = true;
+        if (status == 0 && !goCopyProjectAssets(buildDest)) {
+          fprintf(stderr, "rupa go: gagal menyalin assets proyek ke %s\n",
+                  buildDest);
+          return 1;
+        }
       } else if (opt.detail || specRelease) {
         printf("rupa go: build: serve.rp bukan app-style — fallback\n");
       }

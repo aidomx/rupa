@@ -1,0 +1,24 @@
+import strings from rupa
+
+/* sitemap.rpx → XML.
+ *
+ * Template must contain a `{{{urls}}}` slot. `urls` is an array of
+ * absolute URL strings; each becomes one escaped <url><loc> entry.
+ */
+xmlEscape(value) {
+  out = strings.replaceAll(value, "&", "&amp;")
+  out = strings.replaceAll(out, "<", "&lt;")
+  out = strings.replaceAll(out, ">", "&gt;")
+  out = strings.replaceAll(out, "\"", "&quot;")
+  return strings.replaceAll(out, "'", "&apos;")
+}
+
+pub build(source, urls) {
+  entries = ""
+  i = 0
+  while i < urls.length {
+    entries = entries + "  <url><loc>" + xmlEscape(urls[i]) + "</loc></url>\n"
+    i = i + 1
+  }
+  return strings.replaceAll(source, "{{{urls}}}", entries)
+}

@@ -38,6 +38,8 @@ extern pthread_mutex_t serverMutex;
 
 /* Runner dev: app.listen() tidak memblokir supaya serve.c bisa reload. */
 void httpSetAppListenBlocking(bool block);
+/* Mode dev: endpoint stamp dan browser reload untuk app-style serve.rp. */
+void httpSetDevReload(const char *root, bool enabled);
 /* Mode build (`rupa go build`): app.listen() tidak bind — app hanya
  * mengisi route table untuk emisi statis. */
 void httpSetBuildMode(bool on);

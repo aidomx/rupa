@@ -1,0 +1,6 @@
+import style as styleBuilder from rupa.view
+
+assertEq(styleBuilder.inlineCss("body { color: red; }"),
+  "<style>body { color: red; }</style>")
+assertEq(styleBuilder.linkCss("/styles/site.css?a=1&b=2"),
+  "<link rel=\"stylesheet\" href=\"/styles/site.css?a=1&amp;b=2\">")

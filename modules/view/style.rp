@@ -162,3 +162,18 @@ pub buildCss(source) {
   if out.length == 0 { return "" }
   return strings.join(out, "\n\n") + "\n"
 }
+
+escapeAttr(value) {
+  out = strings.replaceAll(value, "&", "&amp;")
+  out = strings.replaceAll(out, "\"", "&quot;")
+  out = strings.replaceAll(out, "<", "&lt;")
+  return strings.replaceAll(out, ">", "&gt;")
+}
+
+pub inlineCss(source) {
+  return "<style>" + source + "</style>"
+}
+
+pub linkCss(href) {
+  return "<link rel=\"stylesheet\" href=\"" + escapeAttr(href) + "\">"
+}

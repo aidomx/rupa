@@ -458,6 +458,18 @@ int serveRun(const char *path, const char *watchExtra, int portFallback, bool de
   /* Runner memiliki proses: app.listen() jangan memblokir, supaya
    * serve.c bisa memantau file dan mengeksekusi ulang serve.rp. */
   httpSetAppListenBlocking(false);
+  char projectRoot[PATH_MAX];
+  snprintf(projectRoot, sizeof(projectRoot), "%s", path ? path : ".");
+  char *rootSlash = strrchr(projectRoot, '/');
+  if (rootSlash) {
+    if (rootSlash == projectRoot)
+      rootSlash[1] = '\0';
+    else
+      *rootSlash = '\0';
+  } else {
+    snprintf(projectRoot, sizeof(projectRoot), ".");
+  }
+  httpSetDevReload(projectRoot, hotReload);
 
   /* Path watch: hot.list dari .spec, atau default serve.rp + entry. */
   const char *defaultPaths[2];

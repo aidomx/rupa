@@ -1,9 +1,26 @@
 # Meta global docs. Diterjemahkan otomatis ke tag <meta> lewat
 # slot {{{meta}}} di res/components/layout.rpx.
 # charset -> <meta charset>, viewport -> <meta name="viewport">.
+title = "{{title}} — Rupa"
+description = "{{description}}"
+robots = "{{robots}}"
+canonical = "{{canonical}}"
 charset = "UTF-8"
 viewport = {
   width: "device-width",
   initialScale: 1
 }
 themeColor = "#2563eb"
+openGraphType = { property: "og:type", content: "website" }
+openGraphSiteName = { property: "og:site_name", content: "Dokumentasi Rupa" }
+openGraphLocale = { property: "og:locale", content: "id_ID" }
+openGraphUrl = { property: "og:url", content: "{{ogUrl}}" }
+openGraphTitle = { property: "og:title", content: "{{ogTitle}}" }
+openGraphDescription = { property: "og:description", content: "{{ogDescription}}" }
+twitterCard = { name: "twitter:card", content: "summary" }
+googleSiteVerification = {
+  name: "google-site-verification",
+  content: "p2vx9suS0sJXyd7YLEfW1bRaZvqhy84HRl2rgMPFE4k"
+}
+favicon = "https://aidomx.github.io/rupa/assets/rupa_logo.webp"
+schema = {{schema}}
